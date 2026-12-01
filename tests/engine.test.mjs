@@ -43,14 +43,41 @@ import {
   formIabTaxReserve,
   buyHqProperty,
   installBuildingUpgrade,
-  advanceMonth
+  advanceMonth,
+  advanceMonthsBatch,
+  resolveWorldEvent,
+  buildFounderDiploma,
+  performSchoolStudy,
+  performSchoolExtraTask,
+  joinSchoolClub,
+  chooseSchoolGraduation,
+  interactWithParents,
+  selectYouthSideJob,
+  foundYouthStartup,
+  runYouthStartupAction,
+  transitionYouthStartup,
+  setDreamCareer,
+  takeTmsExam,
+  startSecondChanceSchool,
+  startCareerEducation,
+  doEducationAction,
+  startCareerJob,
+  promoteCareerJob,
+  launchBigCompanyFromLifecycle,
+  doLifeWellnessAction,
+  toggleCivicRole,
+  enterRetirement,
+  finishLifeLegacy
 } from '../public/js/engine.js';
+import { MODERN_CAREERS, computeGpa, checkCareerEligibility, getAgeYears } from '../public/js/youth_and_lifecycle.js';
 
 test('Keinerlei Namens-Hinweise auf die Referenz-Webseite in allen Modulen (inkl. v6)', async () => {
   const files = [
     'public/index.html',
     'public/js/data.js',
     'public/js/life_and_proptech.js',
+    'public/js/youth_and_lifecycle.js',
+    'public/js/lifecycle_views.js',
     'public/js/realestate_company.js',
     'public/js/sector_profiles.js',
     'public/js/operations_and_growth.js',
@@ -320,4 +347,147 @@ test('Audit-Regressionsschutz: IAB-Verbrauch, Autokauf-Kosten, Objektverkauf-Ein
   g.gameOverReason = 'bankrupt';
   const mBankrupt = computeMetrics(g);
   assert.equal(mBankrupt.totalFounderWealth, mBankrupt.priv.privateNetWorth);
+});
+
+test('Ultimativer Lebensweg (Start mit 14): Elternhaus, Schule, Nebenjobs, Jugend-Startup & Skalierung ab 18', () => {
+  const g = createNewGame({
+    ultimateLifePath: true,
+    lifecycleDifficulty: 'realistic',
+    founderName: 'Mia'
+  });
+
+  // Startet mit 14 im Elternhaus (0 EUR Miete) in der 8. Klasse ohne grosse Firma
+  assert.equal(g.lifecycle.enabled, true);
+  assert.equal(getAgeYears(g.lifecycle.ageMonths), 14);
+  assert.equal(g.lifecycle.hasBigCompany, false);
+  assert.equal(g.privateLife.homeId, 'parents-home');
+  assert.equal(g.lifecycle.school.gradeClass, 8);
+  assert.equal(computeMetrics(g).priv.housingOutflow, 0);
+
+  // Unter 18 darf man noch nicht ausziehen
+  assert.equal(changePrivateHome(g, 'wg', false).ok, false);
+
+  // Lernen verbessert Note, Referat & AG funktionieren
+  const gpaBefore = computeGpa(g.lifecycle.school.grades);
+  assert.equal(performSchoolStudy(g, 'math_it').ok, true);
+  assert.ok(computeGpa(g.lifecycle.school.grades) < gpaBefore);
+  assert.equal(joinSchoolClub(g, 'schuelerfirma').ok, true);
+  assert.equal(performSchoolExtraTask(g, 'presentation').ok, true);
+
+  // Nebenjob ab 14 klappt, ab 16 noch gesperrt
+  assert.equal(selectYouthSideJob(g, 'local-social').ok, false);
+  assert.equal(selectYouthSideJob(g, 'senior-tech').ok, true);
+  advanceMonth(g);
+  assert.ok(g.privateLife.savings > 300);
+
+  // Eltern-Vertrauen & Startup-Einwilligung (§ 112 BGB) -> Jugend-Startup gruenden!
+  assert.equal(interactWithParents(g, 'help-home').ok, true);
+  assert.equal(interactWithParents(g, 'ask-startup-consent').ok, true);
+  assert.equal(interactWithParents(g, 'ask-loan').ok, true);
+  assert.equal(foundYouthStartup(g, 'indie-apps', 'TeenDev').ok, true);
+  assert.equal(runYouthStartupAction(g, 'promote').ok, true);
+  assert.equal(runYouthStartupAction(g, 'hire-friend').ok, true);
+
+  // Mit 18 Jahren: Jugend-Startup ins grosse GruenderWerk-HQ skalieren!
+  g.lifecycle.ageMonths = 18 * 12;
+  const scaled = transitionYouthStartup(g, 'scale-big');
+  assert.equal(scaled.ok, true);
+  assert.equal(g.lifecycle.hasBigCompany, true);
+  assert.equal(g.view, 'tower');
+  assert.ok(g.cash > 10000);
+});
+
+test('Moderne Berufswelt, Schulabschluesse, 2. Bildungsweg, TMS & Karriere-Perks', () => {
+  const g = createNewGame({
+    ultimateLifePath: true,
+    lifecycleDifficulty: 'realistic'
+  });
+
+  // Alle 13 modernen Berufe definiert und pruefbar
+  assert.ok(MODERN_CAREERS.length >= 13);
+  const med = MODERN_CAREERS.find((c) => c.id === 'medizin');
+  const solar = MODERN_CAREERS.find((c) => c.id === 'solar-elektroniker');
+  assert.equal(setDreamCareer(g, 'medizin').ok, true);
+
+  // Mit 16 & Realschule (Schnitt 2.1): Solar-Elektroniker geht, Medizin noch nicht
+  g.lifecycle.ageMonths = 17 * 12;
+  g.lifecycle.school.gradeClass = 10;
+  g.lifecycle.school.grades = { math_it: 2.0, languages: 2.0, science: 2.0, econ_law: 2.2, craft_art: 2.0 };
+  assert.equal(chooseSchoolGraduation(g, 'graduate').ok, true);
+  assert.equal(g.lifecycle.school.highestDegree, 'realschule');
+  assert.equal(checkCareerEligibility(g.lifecycle, solar).eligible, true);
+  assert.equal(checkCareerEligibility(g.lifecycle, med).eligible, false);
+
+  // 2. Bildungsweg (Abitur nachholen) + TMS-Test schalten Medizin realistisch frei!
+  g.privateLife.savings = 2000;
+  assert.equal(takeTmsExam(g).ok, true);
+  assert.equal(startSecondChanceSchool(g, 'abitur').ok, true);
+  g.lifecycle.education.examScore = 95;
+  g.lifecycle.education.monthsDone = g.lifecycle.education.monthsTotal - 1;
+  advanceMonth(g);
+  assert.equal(g.lifecycle.school.highestDegree, 'abitur');
+  assert.equal(checkCareerEligibility(g.lifecycle, med).eligible, true);
+
+  // Ausbildung zum Solar-Elektroniker abschliessen, arbeiten & befoerdern + Meisterbrief
+  assert.equal(startCareerEducation(g, 'solar-elektroniker').ok, true);
+  g.lifecycle.education.monthsDone = g.lifecycle.education.monthsTotal - 1;
+  advanceMonth(g);
+  assert.ok(g.lifecycle.education.completedCareers.includes('solar-elektroniker'));
+  assert.equal(startCareerJob(g, 'solar-elektroniker').ok, true);
+  assert.equal(g.job.employed, true);
+  const salBefore = g.job.grossMonthlySalary;
+  assert.equal(promoteCareerJob(g).ok, true);
+  assert.ok(g.job.grossMonthlySalary > salBefore);
+  g.privateLife.savings = 5000;
+  g.actionsLeft = 2;
+  assert.equal(doEducationAction(g, 'meister').ok, true);
+  assert.equal(g.lifecycle.education.hasMeister, true);
+});
+
+test('Komplettes Leben (14 -> 85+): Vorspulen stoppt bei Events, Kinder wachsen mit, Fuehrerschein, Rente & Nachfolge', () => {
+  const g = createNewGame({
+    ultimateLifePath: true,
+    lifecycleDifficulty: 'relaxed'
+  });
+
+  // Multi-Monats-Vorspulen funktioniert sauber
+  const batch = advanceMonthsBatch(g, 3);
+  assert.equal(batch.ok, true);
+  assert.ok(batch.monthsAdvanced >= 1);
+
+  // Mit 22: Fuehrerschein, Auszug, Partnerschaft, Kind mit eigenem Profil
+  g.lifecycle.ageMonths = 22 * 12;
+  g.privateLife.savings = 80000;
+  g.actionsLeft = 3;
+  assert.equal(doLifeWellnessAction(g, 'drivers-license').ok, true);
+  assert.equal(changePrivateHome(g, 'city-apt', false).ok, true);
+  assert.equal(selectPrivateCar(g, 'compact').ok, true);
+  g.privateLife.relationshipStage = 3;
+  assert.equal(advanceRelationshipAction(g, 'have-child').ok, true);
+  assert.equal(g.lifecycle.childrenProfiles.length, 1);
+
+  // Kind waechst auf 15 Jahre -> loest Jugend-Startup-Spiegel-Event aus!
+  g.lifecycle.childrenProfiles[0].ageMonths = 15 * 12 - 1;
+  advanceMonth(g);
+  assert.ok(g.pendingEventModal && g.pendingEventModal.id.startsWith('child-startup-'));
+  assert.equal(resolveWorldEvent(g, 0).ok, true);
+
+  // Mit 46: Ehrenamt + Grossunternehmen gruenden
+  g.lifecycle.ageMonths = 46 * 12;
+  assert.equal(toggleCivicRole(g, 'local-council').ok, true);
+  assert.equal(launchBigCompanyFromLifecycle(g, 'ki-suite', 'LebensWerk AI', 5000).ok, true);
+  assert.equal(g.lifecycle.hasBigCompany, true);
+
+  // Mit 67: Ruhestand inkl. Familien-Nachfolge an erwachsenes Kind & Lebens-Urkunde!
+  g.lifecycle.ageMonths = 67 * 12;
+  g.lifecycle.childrenProfiles[0].ageMonths = 25 * 12;
+  g.lifecycle.careerContributionMonths = 35 * 12;
+  const ret = enterRetirement(g, 'family');
+  assert.equal(ret.ok, true);
+  assert.equal(g.lifecycle.retired, true);
+  assert.ok(g.lifecycle.pensionMonthly >= 2000);
+  const fin = finishLifeLegacy(g);
+  assert.equal(fin.gameOver, true);
+  const dip = buildFounderDiploma(g);
+  assert.ok(dip.summary.includes('Lebens-Chronik'));
 });

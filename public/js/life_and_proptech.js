@@ -4,7 +4,40 @@
 // 3) Immobilien-Startup Projektentwicklung (Ankauf, Sanierung/Neubau, KfW-Zuschuss, Verkauf vs. Mietbestand)
 // 4) Feingranulares Marketing-Steuerpult & Assistentin Nova (Autopilot-Delegation)
 
+import {
+  YOUTH_SIDE_JOBS,
+  MODERN_CAREERS,
+  CIVIC_ROLES,
+  getDifficultyConfig,
+  getAgeYears,
+  computeYouthStartupMetrics
+} from './youth_and_lifecycle.js';
+
 export const PRIVATE_HOMES = [
+  {
+    id: 'parents-home',
+    name: 'Zimmer im Elternhaus',
+    emoji: '🏠',
+    monthlyRent: 0,
+    purchasePrice: null,
+    happinessBonus: 2,
+    minFamilySize: 1,
+    maxFamilySize: 1,
+    lifecycleOnly: true,
+    desc: 'Wohnen bei den Eltern: Unter 18 komplett kostenlos inkl. Essen — ab 18 nur kleines Kostgeld (180 €/Mon.).'
+  },
+  {
+    id: 'student-dorm',
+    name: 'Studentenwohnheim / Azubi-Zimmer',
+    emoji: '🎓',
+    monthlyRent: 380,
+    purchasePrice: null,
+    happinessBonus: 1,
+    minFamilySize: 1,
+    maxFamilySize: 1,
+    lifecycleOnly: true,
+    desc: 'Erste eigene vier Wände ab 18 — günstig, direkt am Campus oder Betrieb, ideal für den Aufbruch!'
+  },
   {
     id: 'wg',
     name: 'Gemütliches WG-Zimmer',
@@ -305,11 +338,16 @@ export function createInitialAssistantState() {
   };
 }
 
-// Berechnet die monatliche Privat-Bilanz (Netto-Einkommen aus Hauptjob + GF-Gehalt + Kindergeld - Wohnen - Auto - Familie)
+// Berechnet die monatliche Privat-Bilanz (Netto-Einkommen aus Hauptjob + GF-Gehalt + Kindergeld + Lebensweg-Quellen - Wohnen - Auto - Familie)
 export function computePrivateFinances(state) {
   const job = state.job;
   const life = state.privateLife;
-  const home = PRIVATE_HOMES.find((h) => h.id === life.homeId) || PRIVATE_HOMES[0];
+  const lc = state.lifecycle;
+  const isLc = Boolean(lc && lc.enabled);
+  const ageYears = isLc ? getAgeYears(lc.ageMonths) : 28;
+  const diff = isLc ? getDifficultyConfig(lc.difficulty) : null;
+
+  const home = PRIVATE_HOMES.find((h) => h.id === life.homeId) || PRIVATE_HOMES.find((h) => h.id === 'wg') || PRIVATE_HOMES[0];
   const car = PRIVATE_CARS.find((c) => c.id === life.carId) || PRIVATE_CARS[0];
 
   const activeJobGross = job.employed ? Math.round(job.grossMonthlySalary * (job.hoursPct / 100)) : 0;
@@ -324,17 +362,84 @@ export function computePrivateFinances(state) {
   const netEarnedIncome = Math.round(totalPersonalGross * (1 - personalTaxAndSocialRate));
   const kindergeld = life.children * 255;
   const zuschuss = job.gruendungszuschussMonthsLeft > 0 ? 1500 : 0;
-  const totalPrivateInflow = netEarnedIncome + kindergeld + zuschuss;
+
+  // Lebensweg-spezifische Privat-Einnahmen
+  let allowanceIncome = 0;
+  let sideJobIncome = 0;
+  let youthStartupProfit = 0;
+  let educationIncome = 0;
+  let scholarshipIncome = 0;
+  let pensionIncome = 0;
+  let civicOutflow = 0;
+
+  if (isLc) {
+    if (lc.parents.livingWithParents && (ageYears < 18 || lc.school.inSchool)) {
+      allowanceIncome = lc.parents.allowance || 0;
+    }
+    if (lc.school.scholarshipMonthly > 0 && (lc.school.inSchool || lc.education.active)) {
+      scholarshipIncome = lc.school.scholarshipMonthly;
+    }
+    if (lc.sideJob.activeJobId && !job.employed && !lc.retired) {
+      const sj = YOUTH_SIDE_JOBS.find((j) => j.id === lc.sideJob.activeJobId);
+      if (sj) sideJobIncome = Math.round(sj.monthlyPay * diff.payMult);
+    }
+    if (lc.youthStartup && !lc.youthStartup.scaledToBig && !lc.youthStartup.soldFor) {
+      youthStartupProfit = computeYouthStartupMetrics(lc.youthStartup).monthlyProfit;
+    }
+    if (lc.education.active && lc.education.careerId) {
+      const c = MODERN_CAREERS.find((x) => x.id === lc.education.careerId);
+      if (c && (lc.education.mode === 'ausbildung' || lc.education.mode === 'dual' || lc.education.mode === 'quereinstieg')) {
+        educationIncome = Math.round((c.traineeSalary || 0) * 0.8 * diff.payMult);
+      } else if (lc.education.mode === 'uni') {
+        educationIncome = lc.education.bafoegMonthly || 0;
+      }
+    }
+    if (lc.retired) {
+      pensionIncome = lc.pensionMonthly || 0;
+    }
+    for (const rId of lc.civicRoles || []) {
+      const r = CIVIC_ROLES.find((x) => x.id === rId);
+      if (r) civicOutflow += r.cost || 0;
+    }
+  }
+
+  const totalPrivateInflow =
+    netEarnedIncome +
+    kindergeld +
+    zuschuss +
+    allowanceIncome +
+    sideJobIncome +
+    youthStartupProfit +
+    educationIncome +
+    scholarshipIncome +
+    pensionIncome;
 
   // Wohnkosten (bei Zusammenleben Stage >= 3 steuert Partner:in 30% zur Miete/Rate bei!)
   const partnerShareFactor = life.relationshipStage >= 3 ? 0.7 : 1.0;
-  const rawHousingCost = life.homeOwned
+  let rawHousingCost = life.homeOwned
     ? Math.round((life.homeMortgage * 0.052) / 12) + 240 // Zins + Tilgung + Hausgeld
     : home.monthlyRent;
+  if (isLc && home.id === 'parents-home') {
+    rawHousingCost = ageYears < 18 ? 0 : 180; // Unter 18 frei, ab 18 kleines Kostgeld!
+  }
   const housingOutflow = Math.round(rawHousingCost * partnerShareFactor);
 
-  const carPrivateOutflow = car.monthlyCost;
-  const familyAndLiving = life.baseLivingFoodHealth + life.children * 420 + (life.relationshipStage >= 1 ? 140 : 0);
+  const carPrivateOutflow = isLc && ageYears < 18 && car.id === 'bike' ? 0 : car.monthlyCost;
+  let baseLiving = life.baseLivingFoodHealth;
+  if (isLc) {
+    if (home.id === 'parents-home' && ageYears < 18) baseLiving = 0;
+    else if (home.id === 'parents-home') baseLiving = 260;
+    else if (ageYears < 25) baseLiving = 490;
+  }
+  // Nur Kinder unter 20 kosten Unterhalt zu Hause
+  const dependentKids = isLc && lc.childrenProfiles.length > 0
+    ? lc.childrenProfiles.filter((k) => k.ageMonths < 20 * 12).length
+    : life.children;
+  const familyAndLiving =
+    baseLiving +
+    dependentKids * 420 +
+    (life.relationshipStage >= 1 && (!isLc || ageYears >= 18) ? 140 : 0) +
+    civicOutflow;
 
   const totalPrivateOutflow = housingOutflow + carPrivateOutflow + familyAndLiving;
   const monthlySavingsDelta = totalPrivateInflow - totalPrivateOutflow;
@@ -353,6 +458,13 @@ export function computePrivateFinances(state) {
     netEarnedIncome,
     kindergeld,
     zuschuss,
+    allowanceIncome,
+    sideJobIncome,
+    youthStartupProfit,
+    educationIncome,
+    scholarshipIncome,
+    pensionIncome,
+    civicOutflow,
     totalPrivateInflow,
     housingOutflow,
     carPrivateOutflow,

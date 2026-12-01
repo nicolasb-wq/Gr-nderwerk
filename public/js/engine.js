@@ -52,6 +52,27 @@ import {
   COST_RD_UPGRADES,
   clampReduction
 } from './operations_and_growth.js';
+import {
+  LIFECYCLE_DIFFICULTIES,
+  SCHOOL_SUBJECTS,
+  SCHOOL_DEGREES,
+  SCHOOL_CLUBS,
+  YOUTH_SIDE_JOBS,
+  YOUTH_STARTUPS,
+  MODERN_CAREERS,
+  CIVIC_ROLES,
+  getDifficultyConfig,
+  getDegreeObj,
+  getAgeYears,
+  formatAgeLabel,
+  computeGpa,
+  checkCareerEligibility,
+  createInitialLifecycleState,
+  addBiographyEntry,
+  bumpInterest,
+  computeYouthStartupMetrics,
+  createChildProfile
+} from './youth_and_lifecycle.js';
 import { createRng, clamp } from './prng.js';
 
 export function ensureV6State(state) {
@@ -79,6 +100,9 @@ export function ensureV6State(state) {
   if (!Array.isArray(state.employeeIdeas)) state.employeeIdeas = [];
   if (!Array.isArray(state.spinoffs)) state.spinoffs = [];
   if (state.lastWorldEventMonth === undefined) state.lastWorldEventMonth = 0;
+  if (!state.lifecycle) {
+    state.lifecycle = createInitialLifecycleState(false);
+  }
   return state;
 }
 
@@ -163,18 +187,31 @@ export function refreshApplicantPool(state) {
 
 export function createNewGame(config) {
   const mode = config.mode === 'ceo' ? 'ceo' : 'casual';
+  const isUltimateLife = Boolean(config.ultimateLifePath);
   const arch = FOUNDER_ARCHETYPES.find((a) => a.id === config.archetypeId) || FOUNDER_ARCHETYPES[0];
   const idea = STARTUP_IDEAS.find((i) => i.id === config.ideaId) || STARTUP_IDEAS[0];
   const groupCode = String(config.groupCode || '').trim().toUpperCase();
   const seedBase = groupCode || `${Date.now()}-${Math.random()}`;
-  const isSideHustle = Boolean(config.sideHustle);
+  const isSideHustle = isUltimateLife ? false : Boolean(config.sideHustle);
   const serialBonus = Number(config.serialBonus || 0);
 
-  const startCash = config.turnaroundMode
-    ? 38000
-    : isSideHustle
-      ? 10000 + (arch.mods.extraCash || 0) + serialBonus
-      : 5000 + Number(config.bankGrant ?? 12000) + (arch.mods.extraCash || 0) + serialBonus;
+  const startCash = isUltimateLife
+    ? 0
+    : config.turnaroundMode
+      ? 38000
+      : isSideHustle
+        ? 10000 + (arch.mods.extraCash || 0) + serialBonus
+        : 5000 + Number(config.bankGrant ?? 12000) + (arch.mods.extraCash || 0) + serialBonus;
+
+  const initialPrivateSavings = isUltimateLife
+    ? Number(config.carryWealth ?? 180)
+    : Number(config.carryWealth || 15000);
+
+  const privateLife = createInitialPrivateLifeState(initialPrivateSavings);
+  if (isUltimateLife) {
+    privateLife.homeId = 'parents-home';
+    privateLife.happiness = 84;
+  }
 
   const state = {
     version: 6,
@@ -183,20 +220,22 @@ export function createNewGame(config) {
     seedBase,
     rngCalls: 0,
     founderName: String(config.founderName || 'Alex').trim() || 'Alex',
-    founderMotto: 'Baut Substanz mit Verantwortung.',
-    companyName: String(config.companyName || idea.defaultCompany).trim() || idea.defaultCompany,
+    founderMotto: isUltimateLife ? 'Vom Jugendzimmer ins eigene Lebenswerk.' : 'Baut Substanz mit Verantwortung.',
+    companyName: isUltimateLife
+      ? `${String(config.founderName || 'Alex').trim() || 'Alex'}s Lebensweg`
+      : String(config.companyName || idea.defaultCompany).trim() || idea.defaultCompany,
     archetypeId: arch.id,
     ideaId: idea.id,
-    isRealEstateStartup: Boolean(idea.isRealEstateStartup),
+    isRealEstateStartup: isUltimateLife ? false : Boolean(idea.isRealEstateStartup),
     sideHustle: isSideHustle,
-    legalForm: config.turnaroundMode ? 'gmbh' : null, // 'ug' | 'gmbh' | 'vvgmbh' | 'holding'
+    legalForm: isUltimateLife ? null : config.turnaroundMode ? 'gmbh' : null, // 'ug' | 'gmbh' | 'vvgmbh' | 'holding'
     isPublicIpo: false,
     planGrade: config.planGrade || 'A',
     sixMonthGoal: config.sixMonthGoal || 45,
 
     month: 1,
-    actionsLeft: isSideHustle ? 1 : 2,
-    view: 'tower',
+    actionsLeft: isUltimateLife ? 3 : isSideHustle ? 1 : 2,
+    view: isUltimateLife ? 'life-hub' : 'tower',
     bankSubTab: idea.isRealEstateStartup ? 'immo-hub' : 'funding',
     immoHubSubTab: idea.id === 'immo-dev' ? 'bautraeger' : 'portfolio', // 'market' | 'portfolio' | 'bautraeger'
     gameOver: false,
@@ -204,11 +243,11 @@ export function createNewGame(config) {
 
     cash: startCash,
     price: Number(config.chosenPrice) || idea.fairPrice,
-    customers: config.turnaroundMode ? 95 : arch.mods.startCustomers || 0,
-    demandFunnel: config.turnaroundMode ? 14 : 6,
-    productLevel: config.turnaroundMode ? 4 : arch.mods.startProdLvl || 1,
-    hype: clamp((arch.mods.startHype || 10) + (config.bpHype || 0), 0, 100),
-    knowledge: (arch.mods.startKnowledge || 2) + (config.bpKnowledge || 0),
+    customers: isUltimateLife ? 0 : config.turnaroundMode ? 95 : arch.mods.startCustomers || 0,
+    demandFunnel: isUltimateLife ? 0 : config.turnaroundMode ? 14 : 6,
+    productLevel: isUltimateLife ? 1 : config.turnaroundMode ? 4 : arch.mods.startProdLvl || 1,
+    hype: isUltimateLife ? 5 : clamp((arch.mods.startHype || 10) + (config.bpHype || 0), 0, 100),
+    knowledge: isUltimateLife ? 1 : (arch.mods.startKnowledge || 2) + (config.bpKnowledge || 0),
     baseImpact: arch.mods.startImpact || 1.0,
     extraImpact: 0,
 
@@ -227,8 +266,9 @@ export function createNewGame(config) {
     empCounter: 1,
     marketing: createInitialMarketingState(),
     job: createInitialJobState(isSideHustle),
-    privateLife: createInitialPrivateLifeState(Number(config.carryWealth || 15000)),
+    privateLife,
     assistant: createInitialAssistantState(),
+    lifecycle: createInitialLifecycleState(isUltimateLife, config),
 
     taxes: {
       advisorTier: 'none',
@@ -308,7 +348,7 @@ export function createNewGame(config) {
     rival: {
       name: idea.rivalName,
       boss: idea.rivalBoss,
-      active: true,
+      active: !isUltimateLife,
       customers: 8,
       productLevel: 1,
       price: Math.round(idea.fairPrice * 1.08),
@@ -318,16 +358,20 @@ export function createNewGame(config) {
     raceResults: {},
 
     unreadNews: 1,
-    tickerText: idea.isRealEstateStartup
-      ? `+++ 🏘️ Immobilien-Markt geöffnet: Prüfe Ankaufs-Exposés, Mietspiegel, KfW-Förderung & § 9 Nr. 1 GewStG! +++`
-      : `+++ 🏛️ Startschuss für ${config.companyName || idea.defaultCompany}! +++ Assistentin Nova überwacht Steuern, Team & Markt +++`,
+    tickerText: isUltimateLife
+      ? `+++ 🌱 14 Jahre · 8. Klasse · Wohnst bei deinen Eltern: Verdiene erstes Geld mit Nebenjobs, verbessere deine Noten & träume groß! +++`
+      : idea.isRealEstateStartup
+        ? `+++ 🏘️ Immobilien-Markt geöffnet: Prüfe Ankaufs-Exposés, Mietspiegel, KfW-Förderung & § 9 Nr. 1 GewStG! +++`
+        : `+++ 🏛️ Startschuss für ${config.companyName || idea.defaultCompany}! +++ Assistentin Nova überwacht Steuern, Team & Markt +++`,
     newsFeed: [
       {
         month: 1,
-        sender: 'Assistentin Nova 🤖',
-        text: idea.isRealEstateStartup
-          ? `Willkommen bei ${config.companyName || idea.defaultCompany}! Als Immobilienunternehmen liegen erste Ankaufs-Exposés und Bauträger-Grundstücke im Leitstand bereit.`
-          : `Willkommen bei ${config.companyName || idea.defaultCompany}! Ich habe den automatischen Burnout-Schutz und Fördermittel-Wächter aktiviert.`
+        sender: isUltimateLife ? 'Dein Lebenskompass 🌱' : 'Assistentin Nova 🤖',
+        text: isUltimateLife
+          ? `Willkommen im Ultimativen Lebensweg! Du bist 14 Jahre alt, wohnst bei deinen Eltern und gehst in die 8. Klasse. Sammle über Nebenjobs Startkapital, entdecke deine Vorlieben, gründe dein erstes Jugend-Startup oder arbeite gezielt auf deinen Wunschberuf hin!`
+          : idea.isRealEstateStartup
+            ? `Willkommen bei ${config.companyName || idea.defaultCompany}! Als Immobilienunternehmen liegen erste Ankaufs-Exposés und Bauträger-Grundstücke im Leitstand bereit.`
+            : `Willkommen bei ${config.companyName || idea.defaultCompany}! Ich habe den automatischen Burnout-Schutz und Fördermittel-Wächter aktiviert.`
       }
     ],
     cafeQuotes: [],
@@ -339,7 +383,7 @@ export function createNewGame(config) {
   };
 
   // Realistisches Start-Eigenkapital fuer ein Immobilienunternehmen (Gesellschafterdarlehen / Investorenpool fuer den 1. Objektankauf!)
-  if (state.isRealEstateStartup && !config.turnaroundMode) {
+  if (!isUltimateLife && state.isRealEstateStartup && !config.turnaroundMode) {
     state.cash += 235000;
     pushNews(
       state,
@@ -381,7 +425,7 @@ export function createNewGame(config) {
     });
   }
 
-  if (config.incorporateImmediate && !state.legalForm) {
+  if (!isUltimateLife && config.incorporateImmediate && !state.legalForm) {
     incorporateCompany(state, idea.id === 'immo-bestand' ? 'vvgmbh' : 'ug');
   }
 
@@ -914,17 +958,23 @@ export function computeMetrics(state) {
   const totalPersonnelCost = grossSalaries + ceoGross + payrollTaxes + companyCarCost;
 
   // Basis-AP + F&E-Automatisierungsstufen (+1 bis +3 dauerhafte AP!) + Produktreife-Bonus ab Stufe 18
+  const isLc = Boolean(state.lifecycle?.enabled);
+  const noBigCo = isLc && !state.lifecycle.hasBigCompany;
   let baseTeamAp = 2;
-  if (state.job.employed) {
+  if (noBigCo) {
+    baseTeamAp = state.lifecycle.retired ? 2 : 3;
+    if (state.lifecycle.burnoutMonthsLeft > 0) baseTeamAp = 1;
+    else if (state.lifecycle.parents.livingWithParents && state.lifecycle.parents.trust < 35) baseTeamAp = 2;
+  } else if (state.job.employed) {
     baseTeamAp = state.job.hoursPct <= 60 ? 2 : 1;
   } else {
     if (teamCount >= 8 || executiveCount >= 2) baseTeamAp = 4;
     else if (teamCount >= 4 || executiveCount >= 1) baseTeamAp = 3;
   }
-  if (!state.job.employed && state.privateLife.happiness >= 92 && teamCount >= 2 && baseTeamAp < 4) {
+  if (!noBigCo && !state.job.employed && state.privateLife.happiness >= 92 && teamCount >= 2 && baseTeamAp < 4) {
     baseTeamAp += 1;
   }
-  const rdApBonus = (state.operations.apRdLevel || 0) + (state.productLevel >= 18 ? 1 : 0);
+  const rdApBonus = noBigCo ? 0 : (state.operations.apRdLevel || 0) + (state.productLevel >= 18 ? 1 : 0);
   const maxAp = clamp(baseTeamAp + rdApBonus, 1, 8);
 
   const freeDesks = Math.max(0, hq.maxDesks - usedDesks);
@@ -1163,21 +1213,23 @@ export function computeMetrics(state) {
 
   const opValuation = annualOpRev * idea.multiple * growthMult * hypeMult * (arch.mods.valMod || 1) * prestigeMult;
   const tractionFloor = 100000 + (state.productLevel - 1) * 28000 + state.customers * 850;
-  const valuation =
-    Math.round(
-      (Math.max(100000, opValuation, tractionFloor) +
-        Math.max(0, state.cash) +
-        netRealEstateEquity +
-        spinoffEquityValue) /
-        1000
-    ) * 1000;
+  const ysMetrics = isLc ? computeYouthStartupMetrics(state.lifecycle.youthStartup) : { monthlyRevenue: 0, monthlyCost: 0, monthlyProfit: 0, valuation: 0 };
+  const valuation = noBigCo
+    ? ysMetrics.valuation
+    : Math.round(
+        (Math.max(100000, opValuation, tractionFloor) +
+          Math.max(0, state.cash) +
+          netRealEstateEquity +
+          spinoffEquityValue) /
+          1000
+      ) * 1000;
 
   const totalLiqPref = state.capTable.investors.reduce(
     (sum, inv) => sum + inv.invested * (inv.liqPrefMultiple || 0),
     0
   );
   const netExitPool = Math.max(0, valuation - state.bankDebt - totalLiqPref);
-  const founderStakeValue = Math.round(netExitPool * (state.capTable.founderPct / 100));
+  const founderStakeValue = noBigCo ? ysMetrics.valuation : Math.round(netExitPool * (state.capTable.founderPct / 100));
   const angelPortfolioValue = state.career.angelInvestments
     .filter((a) => !a.exited)
     .reduce((s, a) => s + a.currentVal, 0);
@@ -1203,6 +1255,7 @@ export function computeMetrics(state) {
     hq,
     priv,
     pf,
+    ysMetrics,
     hasGewStExemption,
     teamCount,
     hiredCount,
@@ -1395,6 +1448,11 @@ export function payDividendToPrivate(state, grossDividend) {
 export function changePrivateHome(state, homeId, buy = false) {
   const home = PRIVATE_HOMES.find((h) => h.id === homeId);
   if (!home) return { ok: false };
+  const lc = state.lifecycle;
+  const ageYears = lc?.enabled ? getAgeYears(lc.ageMonths) : 28;
+  if (lc?.enabled && ageYears < 18 && home.id !== 'parents-home') {
+    return { ok: false, message: 'Unter 18 wohnst du noch bei deinen Eltern — ab dem 18. Geburtstag kannst du ausziehen!' };
+  }
   if (state.privateLife.homeId === homeId && state.privateLife.homeOwned === Boolean(buy)) {
     return { ok: false, message: 'Das ist bereits dein aktuelles Zuhause.' };
   }
@@ -1416,6 +1474,10 @@ export function changePrivateHome(state, homeId, buy = false) {
     state.privateLife.homeMarketValue = home.purchasePrice;
     state.privateLife.homeMortgage = home.purchasePrice - down;
     state.privateLife.happiness = clamp(state.privateLife.happiness + home.happinessBonus + 10, 0, 100);
+    if (lc?.enabled) {
+      lc.parents.livingWithParents = false;
+      addBiographyEntry(state, '🏡', `Eigenheim gekauft: ${home.name}`, `Du hast dir dein eigenes Zuhause (${home.name}) geleistet!`);
+    }
     syncWealthMirror(state);
     return { ok: true, confetti: true, message: `🏡 Eigenheim „${home.name}“ privat erworben!` };
   }
@@ -1425,7 +1487,14 @@ export function changePrivateHome(state, homeId, buy = false) {
     state.privateLife.homeMarketValue = 0;
     state.privateLife.homeMortgage = 0;
   }
+  const wasParents = state.privateLife.homeId === 'parents-home';
   state.privateLife.homeId = home.id;
+  if (lc?.enabled) {
+    lc.parents.livingWithParents = home.id === 'parents-home';
+    if (wasParents && home.id !== 'parents-home') {
+      addBiographyEntry(state, '🔑', 'Ausgezogen aus dem Elternhaus!', `Erste eigene vier Wände: ${home.name}.`);
+    }
+  }
   syncWealthMirror(state);
   return { ok: true, message: `🔑 Umgezogen in: ${home.name}!` };
 }
@@ -1434,6 +1503,12 @@ export function selectPrivateCar(state, carId) {
   const car = PRIVATE_CARS.find((c) => c.id === carId);
   if (!car) return { ok: false };
   if (state.privateLife.carId === car.id) return { ok: false, message: 'Bereits dein aktuelles Fahrzeug.' };
+  const lc = state.lifecycle;
+  if (lc?.enabled && car.id !== 'bike') {
+    const ageYears = getAgeYears(lc.ageMonths);
+    if (ageYears < 18) return { ok: false, message: 'Eigenes Auto erst ab 18 Jahren möglich!' };
+    if (!lc.hasDriversLicense) return { ok: false, message: 'Du brauchst zuerst einen Führerschein (im Bereich Leben & Gesundheit ab 17/18)!' };
+  }
   if (car.companyCar && !state.legalForm) return { ok: false, message: 'Kapitalgesellschaft erforderlich.' };
 
   const prevCar = PRIVATE_CARS.find((c) => c.id === state.privateLife.carId);
@@ -1457,8 +1532,10 @@ export function selectPrivateCar(state, carId) {
 
 export function advanceRelationshipAction(state, actionType) {
   const life = state.privateLife;
+  const lc = state.lifecycle;
+  const ageYears = lc?.enabled ? getAgeYears(lc.ageMonths) : 28;
   if (actionType === 'quality-time') {
-    const cost = life.relationshipStage >= 2 ? 350 : 120;
+    const cost = lc?.enabled && ageYears < 18 ? 25 : life.relationshipStage >= 2 ? 350 : 120;
     if (life.savings < cost) return { ok: false, message: `${cost} € benötigt.` };
     life.savings -= cost;
     life.relationshipHarmony = clamp(life.relationshipHarmony + 18, 0, 100);
@@ -1468,24 +1545,40 @@ export function advanceRelationshipAction(state, actionType) {
   }
   if (actionType === 'next-stage') {
     if (life.relationshipStage >= 4) return { ok: false };
+    if (lc?.enabled && ageYears < 18 && life.relationshipStage >= 2) {
+      return { ok: false, message: 'Zusammenziehen und Hochzeit sind erst ab 18 Jahren möglich!' };
+    }
     const home = PRIVATE_HOMES.find((h) => h.id === life.homeId) || PRIVATE_HOMES[0];
-    if (life.relationshipStage === 2 && home.id === 'wg') return { ok: false, message: 'Eigene Wohnung für gemeinsamen Haushalt nötig!' };
+    if (life.relationshipStage === 2 && (home.id === 'wg' || home.id === 'parents-home' || home.id === 'student-dorm')) {
+      return { ok: false, message: 'Eigene Wohnung für gemeinsamen Haushalt nötig!' };
+    }
     if (life.relationshipStage === 3) {
       if (life.savings < 4500) return { ok: false, message: '4.500 € für Hochzeit benötigt.' };
       life.savings -= 4500;
     }
     life.relationshipStage += 1;
     life.happiness = clamp(life.happiness + 16, 0, 100);
+    if (lc?.enabled && life.relationshipStage === 4) {
+      addBiographyEntry(state, '💍', `Hochzeit mit ${life.partnerName}!`, 'Ihr habt geheiratet und profitiert ab sofort vom Ehegattensplitting.');
+    }
     syncWealthMirror(state);
     return { ok: true, confetti: true, message: `${RELATIONSHIP_STAGES[life.relationshipStage].emoji} ${RELATIONSHIP_STAGES[life.relationshipStage].label}!` };
   }
   if (actionType === 'have-child') {
+    if (lc?.enabled && ageYears < 20) return { ok: false, message: 'Familiengründung erst ab 20 Jahren möglich.' };
     if (life.relationshipStage < 2) return { ok: false, message: 'Feste Partnerschaft nötig.' };
     const home = PRIVATE_HOMES.find((h) => h.id === life.homeId) || PRIVATE_HOMES[0];
     if (2 + life.children + 1 > home.maxFamilySize) return { ok: false, message: 'Größeres Zuhause nötig!' };
     life.children += 1;
     life.happiness = clamp(life.happiness + 24, 0, 100);
-    return { ok: true, confetti: true, message: '👶 Herzlichen Glückwunsch zum Familienzuwachs!' };
+    let msg = '👶 Herzlichen Glückwunsch zum Familienzuwachs!';
+    if (lc?.enabled) {
+      const child = createChildProfile(state, () => nextRandom(state));
+      lc.childrenProfiles.push(child);
+      addBiographyEntry(state, '👶', `${child.name} wurde geboren!`, `Willkommen auf der Welt, ${child.name}! Dein Kind wächst nun Monat für Monat mit dir mit.`);
+      msg = `👶 Herzlichen Glückwunsch! ${child.name} ist da!`;
+    }
+    return { ok: true, confetti: true, message: msg };
   }
   return { ok: false };
 }
@@ -2525,136 +2618,1208 @@ export function recordSnapshot(state) {
   });
 }
 
+// ==================== ULTIMATIVER LEBENS- & STARTUP-WEG (14 -> 85+ JAHRE) ====================
+function applyCareerPerksToState(state, career) {
+  if (!career || !state.lifecycle) return;
+  const lc = state.lifecycle;
+  if (!lc.careerPerkCodes.includes(career.perkCode)) {
+    lc.careerPerkCodes.push(career.perkCode);
+  }
+  if (career.perkCode === 'craft_reno_discount') {
+    state.operations.extraRenoDiscount = Math.max(state.operations.extraRenoDiscount || 0, 0.15);
+  } else if (career.perkCode === 'tech_dev_boost') {
+    state.devCostMod = Math.min(state.devCostMod, 0.85);
+    state.productLevel = Math.max(state.productLevel, 3);
+  } else if (career.perkCode === 'health_impact_boost') {
+    state.extraImpact = +(state.extraImpact + 0.25).toFixed(2);
+  } else if (career.perkCode === 'med_trust_boost') {
+    state.demandBonus = +(state.demandBonus * 1.2).toFixed(2);
+  } else if (career.perkCode === 'creative_hype_boost') {
+    state.hype = clamp(state.hype + 20, 0, 100);
+  } else if (career.perkCode === 'tax_master_boost') {
+    state.operations.extraOverheadCut = Math.max(state.operations.extraOverheadCut || 0, 0.15);
+  } else if (career.perkCode === 'food_margin_boost') {
+    state.operations.extraVarCostCut = Math.max(state.operations.extraVarCostCut || 0, 0.15);
+  } else if (career.perkCode === 'climate_esg_boost') {
+    state.extraImpact = +(state.extraImpact + 0.3).toFixed(2);
+  } else if (career.perkCode === 'creator_reach_boost') {
+    state.hype = clamp(state.hype + 30, 0, 100);
+  }
+}
+
+export function performSchoolStudy(state, subjectId = 'weakest') {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled || !lc.school.inSchool) return { ok: false, message: 'Du bist aktuell nicht in der Schule.' };
+  if (state.actionsLeft < 1) return { ok: false, message: 'Keine Aktionspunkte mehr in diesem Monat.' };
+
+  let targetId = subjectId;
+  if (targetId === 'weakest') {
+    targetId = [...SCHOOL_SUBJECTS].sort((a, b) => (lc.school.grades[b.id] || 3) - (lc.school.grades[a.id] || 3))[0].id;
+  }
+  const subj = SCHOOL_SUBJECTS.find((s) => s.id === targetId) || SCHOOL_SUBJECTS[0];
+  const diff = getDifficultyConfig(lc.difficulty);
+  const improve = lc.difficulty === 'relaxed' ? 0.35 : lc.difficulty === 'hardcore' ? 0.22 : 0.28;
+  lc.school.grades[subj.id] = +clamp((lc.school.grades[subj.id] || 3.0) - improve, 1.0, 6.0).toFixed(2);
+  lc.school.studiedThisMonth = true;
+  bumpInterest(lc, subj.interest, 4);
+  state.knowledge += 1;
+  lc.energy = clamp(lc.energy - Math.round(9 * diff.stressMult), 0, 100);
+  state.actionsLeft -= 1;
+  return {
+    ok: true,
+    message: `📚 In ${subj.name} intensiv gelernt — Note jetzt ${lc.school.grades[subj.id].toFixed(1)} (Schnitt ${computeGpa(lc.school.grades).toFixed(2)})!`
+  };
+}
+
+export function performSchoolExtraTask(state, taskType = 'presentation') {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled || !lc.school.inSchool) return { ok: false, message: 'Nur während der Schulzeit verfügbar.' };
+  if (state.actionsLeft < 1) return { ok: false, message: 'Keine Aktionspunkte mehr frei.' };
+  if (lc.school.extraTaskDoneThisMonth) return { ok: false, message: 'Du hast diesen Monat bereits eine Schul-Aufgabe übernommen.' };
+
+  lc.school.extraTaskDoneThisMonth = true;
+  state.actionsLeft -= 1;
+
+  if (taskType === 'presentation') {
+    const subj = [...SCHOOL_SUBJECTS].sort((a, b) => (lc.school.grades[b.id] || 3) - (lc.school.grades[a.id] || 3))[0];
+    lc.school.grades[subj.id] = +clamp(lc.school.grades[subj.id] - 0.32, 1.0, 6.0).toFixed(2);
+    lc.parents.trust = clamp(lc.parents.trust + 4, 0, 100);
+    bumpInterest(lc, 'law_science', 4);
+    state.knowledge += 1;
+    return { ok: true, message: `🎤 Starkes Referat in ${subj.name}! Note verbessert auf ${lc.school.grades[subj.id].toFixed(1)} (+4 Eltern-Vertrauen).` };
+  }
+
+  if (taskType === 'study-group') {
+    for (const s of SCHOOL_SUBJECTS) {
+      lc.school.grades[s.id] = +clamp(lc.school.grades[s.id] - 0.12, 1.0, 6.0).toFixed(2);
+    }
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 7, 0, 100);
+    lc.energy = clamp(lc.energy + 4, 0, 100);
+    return { ok: true, message: `👥 Lerngruppe mit Mitschüler:innen: Alle Fächer leicht verbessert & +7 Glück!` };
+  }
+
+  if (taskType === 'competition') {
+    if (lc.school.competitionDoneYear === lc.school.gradeClass) {
+      state.actionsLeft += 1;
+      lc.school.extraTaskDoneThisMonth = false;
+      return { ok: false, message: 'Du hast in diesem Schuljahr bereits an einem Wettbewerb teilgenommen.' };
+    }
+    lc.school.competitionDoneYear = lc.school.gradeClass;
+    const gpa = computeGpa(lc.school.grades);
+    const won = gpa <= 2.7 || nextRandom(state) < 0.58;
+    if (won) {
+      const prize = gpa <= 2.0 ? 850 : 450;
+      state.privateLife.savings += prize;
+      lc.parents.trust = clamp(lc.parents.trust + 10, 0, 100);
+      if (gpa <= 2.1 && lc.school.scholarshipMonthly < 150) {
+        lc.school.scholarshipMonthly = 150;
+      }
+      if (lc.youthStartup && !lc.youthStartup.scaledToBig && !lc.youthStartup.soldFor) {
+        lc.youthStartup.hype = clamp(lc.youthStartup.hype + 18, 0, 100);
+        lc.youthStartup.customers += 5;
+      }
+      bumpInterest(lc, 'tech', 6);
+      bumpInterest(lc, 'business', 6);
+      addBiographyEntry(state, '🏆', 'Jugend-forscht & Gründer-Preis gewonnen!', `Mit deinem Projekt hast du ${prize} € Preisgeld gewonnen${lc.school.scholarshipMonthly > 0 ? ' und ein Schüler-Stipendium erhalten' : ''}!`);
+      syncWealthMirror(state);
+      return { ok: true, confetti: true, message: `🏆 Preis bei Jugend forscht / Gründer-Wettbewerb gewonnen! +${prize} € aufs Privatkonto!` };
+    }
+    state.knowledge += 2;
+    return { ok: true, message: '🧪 Knapp am Treppchen vorbei, aber wertvolles Feedback & +2 Wissen gesammelt!' };
+  }
+
+  return { ok: false };
+}
+
+export function joinSchoolClub(state, clubId) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled || !lc.school.inSchool) return { ok: false, message: 'Nur während der Schulzeit möglich.' };
+  const club = SCHOOL_CLUBS.find((c) => c.id === clubId);
+  if (!club) return { ok: false };
+  lc.school.clubId = club.id;
+  bumpInterest(lc, club.interest, 6);
+  state.privateLife.happiness = clamp(state.privateLife.happiness + 4, 0, 100);
+  return { ok: true, message: `${club.emoji} Aktiv in „${club.name}“ — stärkt jeden Monat dein Fach & deine Vorliebe!` };
+}
+
+export function chooseSchoolGraduation(state, decision = 'continue') {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled || !lc.school.inSchool) return { ok: false, message: 'Du bist bereits fertig mit der Schule.' };
+  const gpa = computeGpa(lc.school.grades);
+  const cls = lc.school.gradeClass;
+
+  let earnedDegree = lc.school.highestDegree;
+  if (cls >= 13 && gpa <= 4.0) earnedDegree = 'abitur';
+  else if (cls >= 12 && gpa <= 4.0) earnedDegree = 'fachabi';
+  else if (cls >= 10 && gpa <= 4.0) earnedDegree = 'realschule';
+  else if (cls >= 9 && gpa <= 4.0) earnedDegree = 'hauptschule';
+
+  if (decision === 'graduate') {
+    if (earnedDegree === 'none') return { ok: false, message: 'Mindestens 9. Klasse abschließen für den Hauptschulabschluss!' };
+    lc.school.highestDegree = earnedDegree;
+    lc.school.finalGpa = gpa;
+    lc.school.inSchool = false;
+    lc.phase = 'education';
+    const degObj = getDegreeObj(earnedDegree);
+    addBiographyEntry(state, '🎓', `Schulabschluss: ${degObj.label}`, `Abgeschlossen mit Notendurchschnitt ${gpa.toFixed(2)}. Jetzt stehen Ausbildung, Studium oder Gründung offen!`);
+    pushNews(state, 'Schulabschluss geschafft 🎓', `Herzlichen Glückwunsch zum ${degObj.label} (Schnitt ${gpa.toFixed(2)})! Wähle jetzt deinen nächsten Lebensschritt.`);
+    return { ok: true, confetti: true, message: `🎓 ${degObj.label} mit Schnitt ${gpa.toFixed(2)} bestanden!` };
+  }
+
+  // Weiter zur naechsten Stufe
+  if (cls >= 13) return chooseSchoolGraduation(state, 'graduate');
+  if (cls === 10 && gpa > 3.6 && lc.difficulty === 'hardcore') {
+    return { ok: false, message: 'Im Hardcore-Modus brauchst du mind. Schnitt 3,6 für die Oberstufe — mach erst den Abschluss oder lerne nach!' };
+  }
+  lc.school.highestDegree = earnedDegree;
+  lc.school.gradeClass += 1;
+  lc.school.monthInSchoolYear = 1;
+  return { ok: true, message: `📚 Versetzt in die ${lc.school.gradeClass}. Klasse — auf zum nächsthöheren Abschluss!` };
+}
+
+export function interactWithParents(state, actionType) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled) return { ok: false };
+
+  if (actionType === 'help-home') {
+    if (lc.parents.helpedThisMonth) return { ok: false, message: 'Du hast diesen Monat schon kräftig im Haushalt geholfen.' };
+    if (state.actionsLeft < 1) return { ok: false, message: 'Kein Aktionspunkt frei.' };
+    state.actionsLeft -= 1;
+    lc.parents.helpedThisMonth = true;
+    lc.parents.trust = clamp(lc.parents.trust + 9, 0, 100);
+    if (lc.parents.trust >= 80 && lc.parents.allowance < 110) {
+      lc.parents.allowance += 10;
+    }
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 4, 0, 100);
+    return { ok: true, message: `🏡 Zu Hause angepackt! Eltern-Vertrauen ${lc.parents.trust}% (Taschengeld: ${lc.parents.allowance} €/Mon.).` };
+  }
+
+  if (actionType === 'ask-startup-consent') {
+    if (lc.parents.startupConsent) return { ok: false, message: 'Deine Eltern haben dem Jugend-Startup bereits zugestimmt!' };
+    const gpa = computeGpa(lc.school.grades);
+    const minTrust = lc.difficulty === 'relaxed' ? 50 : lc.difficulty === 'hardcore' ? 75 : 65;
+    const maxGpa = lc.difficulty === 'relaxed' ? 3.8 : lc.difficulty === 'hardcore' ? 2.7 : 3.2;
+    if (lc.parents.trust < minTrust) {
+      return { ok: false, message: `Eltern-Vertrauen noch zu niedrig (${lc.parents.trust}% / ${minTrust}% benötigt). Hilf im Haushalt oder verbessere Noten!` };
+    }
+    if (lc.school.inSchool && gpa > maxGpa) {
+      return { ok: false, message: `Deine Eltern wünschen erst mindestens Schnitt ${maxGpa.toFixed(1)} (aktuell ${gpa.toFixed(2)}), bevor sie unterschreiben!` };
+    }
+    lc.parents.startupConsent = true;
+    lc.parents.secretStartupRisk = false;
+    addBiographyEntry(state, '✍️', 'Eltern geben Grünes Licht (§ 112 BGB)!', 'Deine Eltern glauben an deine Idee und erlauben dir offiziell dein eigenes Jugend-Startup.');
+    return { ok: true, confetti: true, message: '✍️ Deine Eltern unterschreiben die Einwilligung — du darfst offiziell dein Jugend-Startup gründen!' };
+  }
+
+  if (actionType === 'ask-loan') {
+    if (lc.parents.loanTaken > 0) return { ok: false, message: 'Du hast die elterliche Starthilfe bereits genutzt.' };
+    if (lc.parents.trust < 75) return { ok: false, message: 'Mindestens 75 % Eltern-Vertrauen für das zinslose 500-€-Startdarlehen nötig.' };
+    lc.parents.loanTaken = 500;
+    state.privateLife.savings += 500;
+    syncWealthMirror(state);
+    return { ok: true, message: '🤝 Deine Eltern leihen dir 500 € zinsloses Startkapital fürs Sparen & Gründen!' };
+  }
+
+  return { ok: false };
+}
+
+export function selectYouthSideJob(state, jobId) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled) return { ok: false };
+  if (!jobId) {
+    lc.sideJob.activeJobId = null;
+    return { ok: true, message: '👋 Nebenjob beendet — mehr Zeit & Energie für Schule, Studium oder Startup!' };
+  }
+  const job = YOUTH_SIDE_JOBS.find((j) => j.id === jobId);
+  if (!job) return { ok: false };
+  const ageYears = getAgeYears(lc.ageMonths);
+  if (ageYears < job.minAge) return { ok: false, message: `Jugendarbeitsschutz: Erst ab ${job.minAge} Jahren erlaubt!` };
+  if (job.minGpaMax && lc.school.inSchool && computeGpa(lc.school.grades) > job.minGpaMax) {
+    return { ok: false, message: `Mindestens Notenschnitt ${job.minGpaMax.toFixed(1)} erforderlich!` };
+  }
+  lc.sideJob.activeJobId = job.id;
+  bumpInterest(lc, job.interest, 4);
+  return { ok: true, message: `${job.emoji} Nebenjob gestartet: ${job.name} (+${Math.round(job.monthlyPay * getDifficultyConfig(lc.difficulty).payMult)} €/Mon.)!` };
+}
+
+export function doHolidayJob(state) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled) return { ok: false };
+  const ageYears = getAgeYears(lc.ageMonths);
+  if (ageYears < 15) return { ok: false, message: 'Ferienjobs in Betrieben sind erst ab 15 Jahren erlaubt.' };
+  const mInYear = ((state.month - 1) % 12) + 1;
+  // Monat 11/12 = Jul/Aug (Sommerferien), Monat 2 = Okt (Herbstferien)
+  if (![2, 11, 12].includes(mInYear)) {
+    return { ok: false, message: 'Ferienjobs sind nur in den Sommerferien (Jul/Aug) oder Herbstferien (Okt) verfügbar!' };
+  }
+  const currentYear = Math.floor((state.month - 1) / 12) + 1;
+  if (lc.sideJob.holidayJobDoneYear === currentYear) {
+    return { ok: false, message: 'Du hast in diesem Jahr bereits einen Ferienjob absolviert.' };
+  }
+  if (state.actionsLeft < 1) return { ok: false, message: 'Mindestens 1 Aktionspunkt benötigt.' };
+  state.actionsLeft -= 1;
+  lc.sideJob.holidayJobDoneYear = currentYear;
+  const pay = Math.round((980 + Math.floor(nextRandom(state) * 380)) * getDifficultyConfig(lc.difficulty).payMult);
+  state.privateLife.savings += pay;
+  lc.sideJob.totalEarned += pay;
+  lc.energy = clamp(lc.energy - 16, 0, 100);
+  syncWealthMirror(state);
+  return { ok: true, confetti: true, message: `🏭 Ferienjob durchgezogen! +${pay.toLocaleString('de-DE')} € direkt aufs Privatkonto!` };
+}
+
+export function foundYouthStartup(state, templateId, customName = '', secret = false) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc.enabled) return { ok: false };
+  if (lc.youthStartup && !lc.youthStartup.scaledToBig && !lc.youthStartup.soldFor) {
+    return { ok: false, message: 'Dein Jugend-Startup läuft bereits!' };
+  }
+  const tpl = YOUTH_STARTUPS.find((t) => t.id === templateId);
+  if (!tpl) return { ok: false };
+  const ageYears = getAgeYears(lc.ageMonths);
+  if (ageYears < 18 && !lc.parents.startupConsent && !secret) {
+    return { ok: false, message: 'Unter 18 brauchst du erst das Einverständnis deiner Eltern (oder riskierst einen heimlichen Start)!' };
+  }
+  if (state.privateLife.savings < tpl.setupCost) {
+    return { ok: false, message: `Du brauchst ${tpl.setupCost} € Startkapital aus deinen Ersparnissen / Nebenjobs!` };
+  }
+  state.privateLife.savings -= tpl.setupCost;
+  if (ageYears < 18 && secret && !lc.parents.startupConsent) {
+    lc.parents.secretStartupRisk = true;
+  }
+  const cname = String(customName || tpl.defaultCompany).trim() || tpl.defaultCompany;
+  lc.youthStartup = {
+    id: tpl.id,
+    name: tpl.name,
+    companyName: cname,
+    emoji: tpl.emoji,
+    level: 1,
+    customers: 4,
+    hype: 15,
+    helpers: 0,
+    monthsActive: 0,
+    scaledToBig: false,
+    soldFor: 0
+  };
+  bumpInterest(lc, tpl.interest, 10);
+  bumpInterest(lc, 'business', 8);
+  addBiographyEntry(state, tpl.emoji, `Erstes Jugend-Startup: ${cname}`, `Mit ${ageYears} Jahren hast du „${cname}“ (${tpl.name}) für ${tpl.setupCost} € Eigenkapital gestartet!`);
+  syncWealthMirror(state);
+  return { ok: true, confetti: true, message: `${tpl.emoji} Jugend-Startup „${cname}“ gegründet! Jetzt Kunden & Produkt ausbauen!` };
+}
+
+export function runYouthStartupAction(state, actionType) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  const ys = lc?.youthStartup;
+  if (!lc?.enabled || !ys || ys.scaledToBig || ys.soldFor) return { ok: false, message: 'Kein aktives Jugend-Startup vorhanden.' };
+  if (state.actionsLeft < 1) return { ok: false, message: 'Keine Aktionspunkte mehr in diesem Monat.' };
+
+  if (actionType === 'improve') {
+    const cost = 120 + ys.level * 90;
+    if (state.privateLife.savings < cost) return { ok: false, message: `${cost} € Privat-Erspartes benötigt.` };
+    state.privateLife.savings -= cost;
+    state.actionsLeft -= 1;
+    ys.level += 1;
+    ys.customers += 2;
+    state.knowledge += 1;
+    lc.energy = clamp(lc.energy - 8, 0, 100);
+    bumpInterest(lc, 'business', 3);
+    syncWealthMirror(state);
+    return { ok: true, message: `🛠️ „${ys.companyName}“ auf Stufe ${ys.level} verbessert (+2 neue Kunden)!` };
+  }
+
+  if (actionType === 'promote') {
+    const cost = 60;
+    if (state.privateLife.savings < cost) return { ok: false, message: `${cost} € für Flyer/Clips benötigt.` };
+    state.privateLife.savings -= cost;
+    state.actionsLeft -= 1;
+    const gain = 3 + Math.floor(ys.level * 0.9) + (ys.helpers || 0) * 2;
+    ys.customers += gain;
+    ys.hype = clamp(ys.hype + 16, 0, 100);
+    lc.energy = clamp(lc.energy - 7, 0, 100);
+    bumpInterest(lc, 'creative', 3);
+    syncWealthMirror(state);
+    return { ok: true, message: `📣 Werbung in Schule & Kiez zündet: +${gain} neue Kunden!` };
+  }
+
+  if (actionType === 'hire-friend') {
+    if (ys.helpers >= 3) return { ok: false, message: 'Maximal 3 Schulfreund:innen im Jugend-Mini-Team!' };
+    state.actionsLeft -= 1;
+    ys.helpers += 1;
+    ys.customers += 3;
+    return { ok: true, message: `🤝 Schulfreund:in #${ys.helpers} steigt ein (-95 €/Mon. Taschengeld-Anteil, stärkt Wachstum)!` };
+  }
+
+  return { ok: false };
+}
+
+export function transitionYouthStartup(state, mode = 'scale-big') {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  const ys = lc?.youthStartup;
+  if (!lc?.enabled || !ys || ys.scaledToBig || ys.soldFor) return { ok: false, message: 'Kein aktives Jugend-Startup.' };
+  const ageYears = getAgeYears(lc.ageMonths);
+  if (ageYears < 18) return { ok: false, message: 'Offizielle Umwandlung oder Verkauf erst ab dem 18. Geburtstag!' };
+
+  const ym = computeYouthStartupMetrics(ys);
+  if (mode === 'sell-exit') {
+    ys.soldFor = ym.valuation;
+    state.privateLife.savings += ym.valuation;
+    addBiographyEntry(state, '💰', `Mini-Exit: ${ys.companyName} verkauft!`, `Du hast dein Jugend-Startup für ${ym.valuation.toLocaleString('de-DE')} € verkauft — perfektes Polster für die Zukunft!`);
+    syncWealthMirror(state);
+    return { ok: true, confetti: true, message: `💰 „${ys.companyName}“ für +${ym.valuation.toLocaleString('de-DE')} € verkauft!` };
+  }
+
+  if (mode === 'scale-big') {
+    const tpl = YOUTH_STARTUPS.find((t) => t.id === ys.id) || YOUTH_STARTUPS[0];
+    const invest = Math.min(state.privateLife.savings, Math.max(0, Math.round(state.privateLife.savings * 0.5)));
+    ys.scaledToBig = true;
+    const res = launchBigCompanyFromLifecycle(state, tpl.mapsToBigIdea, ys.companyName, invest, {
+      bonusCash: Math.round(ym.valuation * 0.65) + 12000,
+      bonusCustomers: Math.max(12, Math.round(ys.customers * 0.8)),
+      bonusProdLvl: Math.min(6, Math.max(2, ys.level)),
+      bonusHype: Math.min(45, ys.hype + 10)
+    });
+    return res;
+  }
+
+  return { ok: true, message: '⏸️ Dein Jugend-Projekt läuft einfach entspannt nebenbei weiter!' };
+}
+
+export function setDreamCareer(state, careerId) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  const c = MODERN_CAREERS.find((x) => x.id === careerId);
+  if (!c) return { ok: false };
+  lc.dreamCareerId = c.id;
+  return { ok: true, message: `🎯 Neuer Wunschberuf gesetzt: ${c.emoji} ${c.name}!` };
+}
+
+export function takeTmsExam(state) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  if (lc.education.tmsPassed) return { ok: false, message: 'Du hast den TMS-Eignungstest bereits erfolgreich bestanden!' };
+  if (getAgeYears(lc.ageMonths) < 17) return { ok: false, message: 'Der TMS-Test ist erst ab 17 Jahren (Oberstufe) möglich.' };
+  if (state.privateLife.savings < 180) return { ok: false, message: '180 € Prüfungs- & Vorbereitungsgebühr benötigt.' };
+  if (state.actionsLeft < 1) return { ok: false, message: 'Kein Aktionspunkt frei.' };
+  state.privateLife.savings -= 180;
+  state.actionsLeft -= 1;
+  lc.education.tmsPassed = true;
+  addBiographyEntry(state, '🧪', 'TMS-Eignungstest mit Bravour bestanden!', 'Dein effektiver NC-Schnitt für Medizin & Psychologie verbessert sich um ganze 0,6 Notenpunkte!');
+  syncWealthMirror(state);
+  return { ok: true, confetti: true, message: '🧪 TMS-Test bestanden! Dein effektiver NC für Medizin & Psychologie verbessert sich um -0,6!' };
+}
+
+export function startSecondChanceSchool(state, targetDegree = 'abitur') {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  if (lc.school.inSchool) return { ok: false, message: 'Du gehst noch regulär zur Schule — bleib einfach bis zum Wunschabschluss dabei!' };
+  if (lc.education.active) return { ok: false, message: 'Schließe erst deine laufende Ausbildung / dein Studium ab.' };
+  const curRank = getDegreeObj(lc.school.highestDegree).rank;
+  const tgt = getDegreeObj(targetDegree);
+  if (tgt.rank <= curRank) return { ok: false, message: 'Diesen oder einen höheren Abschluss hast du bereits!' };
+
+  lc.education.active = true;
+  lc.education.mode = 'second_chance';
+  lc.education.careerId = null;
+  lc.education.targetDegree = tgt.id;
+  lc.education.monthsDone = 0;
+  lc.education.monthsTotal = (tgt.rank - curRank) * 12;
+  lc.education.bafoegMonthly = 420;
+  lc.education.examScore = 76;
+  lc.phase = 'education';
+  addBiographyEntry(state, '🌙', `2. Bildungsweg gestartet: ${tgt.short}`, `Du holst dein ${tgt.short} über Abendgymnasium / FOS nach (${lc.education.monthsTotal} Monate).`);
+  return { ok: true, message: `🌙 2. Bildungsweg gestartet! In ${lc.education.monthsTotal} Monaten erreichst du ${tgt.short}.` };
+}
+
+export function startCareerEducation(state, careerId) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  if (lc.school.inSchool) return { ok: false, message: 'Mach zuerst deinen Schulabschluss im Bereich 🎒 Schule!' };
+  if (lc.education.active) return { ok: false, message: 'Du absolvierst bereits eine Ausbildung oder ein Studium.' };
+  const career = MODERN_CAREERS.find((c) => c.id === careerId);
+  if (!career) return { ok: false };
+
+  const check = checkCareerEligibility(lc, career);
+  if (!check.eligible) {
+    return { ok: false, message: `Voraussetzung noch nicht erfüllt: ${check.reasons.join(' · ')}` };
+  }
+
+  let mode = career.pathType;
+  if (mode === 'ausbildung_or_uni') {
+    mode = getDegreeObj(lc.school.highestDegree).rank >= 3 ? 'uni' : 'ausbildung';
+  }
+  lc.education.active = true;
+  lc.education.mode = mode;
+  lc.education.careerId = career.id;
+  lc.education.targetDegree = null;
+  lc.education.monthsDone = 0;
+  lc.education.monthsTotal = career.trainingMonths;
+  lc.education.bafoegMonthly = mode === 'uni' ? (lc.parents.livingWithParents ? 510 : 810) : 0;
+  lc.education.examScore = 78;
+  lc.education.abroadDone = false;
+  lc.dreamCareerId = career.id;
+  lc.phase = 'education';
+  bumpInterest(lc, career.interest, 6);
+
+  const modeLabel = mode === 'uni' ? 'Studium' : mode === 'dual' ? 'Duales Studium' : mode === 'quereinstieg' ? 'Praxis-Aufbau' : 'Ausbildung';
+  addBiographyEntry(state, career.emoji, `${modeLabel} gestartet: ${career.name}`, `Dauer: ${Math.round(career.trainingMonths / 12)} Jahre — dein Weg in den Wunschberuf beginnt!`);
+  return { ok: true, confetti: true, message: `${career.emoji} ${modeLabel} „${career.name}“ gestartet (${career.trainingMonths} Monate)!` };
+}
+
+export function doEducationAction(state, actionType) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+
+  if (actionType === 'meister') {
+    if (lc.education.hasMeister) return { ok: false, message: 'Du besitzt bereits den Meisterbrief!' };
+    const hasAusb = lc.education.completedCareers.some((cid) => MODERN_CAREERS.find((c) => c.id === cid)?.canMeister);
+    if (!hasAusb) return { ok: false, message: 'Erst eine abgeschlossene Handwerks-/Fach-Ausbildung erforderlich!' };
+    if (state.privateLife.savings < 3500) return { ok: false, message: '3.500 € für Meisterschule (nach Aufstiegs-BAföG) benötigt.' };
+    if (state.actionsLeft < 1) return { ok: false, message: 'Kein Aktionspunkt frei.' };
+    state.privateLife.savings -= 3500;
+    state.actionsLeft -= 1;
+    lc.education.hasMeister = true;
+    if (state.job.employed) state.job.grossMonthlySalary = Math.round(state.job.grossMonthlySalary * 1.22);
+    addBiographyEntry(state, '🏅', 'Meisterbrief erworben!', 'Gleichwertig mit Bachelor: +22 % Gehalt & Hochschulzugang für jedes Studium freigeschaltet!');
+    syncWealthMirror(state);
+    return { ok: true, confetti: true, message: '🏅 Meisterbrief bestanden! +22 % Gehalt & allgemeine Hochschulberechtigung!' };
+  }
+
+  if (!lc.education.active) return { ok: false, message: 'Aktuell läuft keine Ausbildung und kein Studium.' };
+  if (state.actionsLeft < 1) return { ok: false, message: 'Kein Aktionspunkt frei.' };
+
+  if (actionType === 'study-exam') {
+    if (lc.education.actionDoneThisMonth) return { ok: false, message: 'Du hast diesen Monat bereits für Prüfungen gepaukt.' };
+    state.actionsLeft -= 1;
+    lc.education.actionDoneThisMonth = true;
+    lc.education.examScore = clamp(lc.education.examScore + 9, 0, 100);
+    lc.energy = clamp(lc.energy - 10, 0, 100);
+    state.knowledge += 1;
+    return { ok: true, message: `📖 Intensiv gelernt! Prüfungsstand jetzt ${lc.education.examScore}/100 (+1 Wissen).` };
+  }
+
+  if (actionType === 'abroad') {
+    if (lc.education.abroadDone) return { ok: false, message: 'Auslandssemester bereits absolviert!' };
+    if (state.privateLife.savings < 2400) return { ok: false, message: '2.400 € Eigenanteil fürs Auslandssemester benötigt.' };
+    state.privateLife.savings -= 2400;
+    state.actionsLeft -= 1;
+    lc.education.abroadDone = true;
+    lc.education.examScore = clamp(lc.education.examScore + 12, 0, 100);
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 18, 0, 100);
+    state.knowledge += 3;
+    bumpInterest(lc, 'law_science', 8);
+    addBiographyEntry(state, '✈️', 'Auslandssemester absolviert!', 'Unvergessliche Erfahrungen, neue Kontakte und +3 Strategie-Wissen gesammelt.');
+    syncWealthMirror(state);
+    return { ok: true, confetti: true, message: '✈️ Auslandssemester gestartet! +18 Glück, +12 Prüfungsbonus & +3 Wissen!' };
+  }
+
+  return { ok: false };
+}
+
+export function startCareerJob(state, careerId) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  if (!lc.education.completedCareers.includes(careerId)) {
+    return { ok: false, message: 'Schließe zuerst die Ausbildung oder das Studium für diesen Beruf ab!' };
+  }
+  const career = MODERN_CAREERS.find((c) => c.id === careerId);
+  if (!career) return { ok: false };
+
+  lc.activeCareerId = career.id;
+  lc.sideJob.activeJobId = null;
+  lc.retired = false;
+  if (lc.phase === 'education' || lc.phase === 'youth') lc.phase = 'career';
+
+  const bonusMult = (lc.education.hasMeister ? 1.18 : 1.0) * (lc.education.abroadDone ? 1.06 : 1.0);
+  state.job.employed = true;
+  state.job.employerName = `${career.name.split(' ')[0]}-Zentrum & Partner`;
+  state.job.positionTitle = `${career.name} (Einstieg)`;
+  state.job.level = 1;
+  state.job.hoursPct = 100;
+  state.job.grossMonthlySalary = Math.round((career.entrySalary * bonusMult) / 50) * 50;
+  state.job.bossNotified = true;
+  state.job.bossApprovalStatus = 'approved';
+  state.job.jobPerformance = 82;
+  applyCareerPerksToState(state, career);
+  addBiographyEntry(state, career.emoji, `Berufseinstieg: ${career.name}`, `Du startest in deinem Wunschberuf mit ${state.job.grossMonthlySalary.toLocaleString('de-DE')} € Brutto/Monat!`);
+  return { ok: true, confetti: true, message: `${career.emoji} Willkommen im Beruf als ${career.name} (${state.job.grossMonthlySalary.toLocaleString('de-DE')} € Brutto/Mon.)!` };
+}
+
+export function promoteCareerJob(state) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled || !state.job.employed || !lc.activeCareerId) return { ok: false, message: 'Kein aktiver Karriere-Hauptberuf.' };
+  const career = MODERN_CAREERS.find((c) => c.id === lc.activeCareerId);
+  if (!career) return { ok: false };
+  if (state.job.level >= 4) return { ok: false, message: 'Du bist bereits auf der höchsten Karrierestufe!' };
+  if (state.job.jobPerformance < 82) return { ok: false, message: 'Mindestens 82/100 Leistung nötig — liefere erst Monats-Projekte ab!' };
+  if (state.actionsLeft < 1) return { ok: false, message: 'Kein Aktionspunkt frei.' };
+
+  state.actionsLeft -= 1;
+  state.job.level += 1;
+  const titles = ['Einstieg', 'Senior', 'Teamleitung', 'Partner / Leitung'];
+  const frac = (state.job.level - 1) / 3;
+  const targetSal = Math.round((career.entrySalary + (career.topSalary - career.entrySalary) * frac) / 50) * 50;
+  state.job.grossMonthlySalary = Math.max(state.job.grossMonthlySalary + 450, targetSal);
+  state.job.positionTitle = `${career.name} (${titles[state.job.level - 1]})`;
+  state.privateLife.happiness = clamp(state.privateLife.happiness + 8, 0, 100);
+  addBiographyEntry(state, '📈', `Beförderung: ${state.job.positionTitle}`, `Neues Gehalt: ${state.job.grossMonthlySalary.toLocaleString('de-DE')} € Brutto/Monat!`);
+  return { ok: true, confetti: true, message: `📈 Befördert zu ${state.job.positionTitle} (${state.job.grossMonthlySalary.toLocaleString('de-DE')} € Brutto/Mon.)!` };
+}
+
+export function launchBigCompanyFromLifecycle(state, ideaId, companyName = '', investFromSavings = 5000, extras = {}) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  if (lc.hasBigCompany) return { ok: false, message: 'Dein großes Unternehmen existiert bereits!' };
+  const ageYears = getAgeYears(lc.ageMonths);
+  if (ageYears < 18) return { ok: false, message: 'Ein vollwertiges Unternehmen (UG/GmbH) kannst du ab dem 18. Geburtstag gründen!' };
+
+  const idea = STARTUP_IDEAS.find((i) => i.id === ideaId) || STARTUP_IDEAS[0];
+  const invest = clamp(Math.round(Number(investFromSavings) || 0), 0, Math.max(0, state.privateLife.savings));
+  const minCapital = idea.isRealEstateStartup ? 15000 : 2500;
+  const effectiveSeed = invest + (extras.bonusCash || 0);
+  if (effectiveSeed < minCapital && state.privateLife.savings < minCapital && !extras.bonusCash) {
+    return { ok: false, message: `Mindestens ${minCapital.toLocaleString('de-DE')} € Startkapital aus Ersparnissen (oder Jugend-Startup-Skalierung) nötig!` };
+  }
+
+  state.privateLife.savings -= invest;
+  lc.hasBigCompany = true;
+  if (lc.phase === 'youth' || lc.phase === 'education') lc.phase = 'career';
+
+  state.ideaId = idea.id;
+  state.isRealEstateStartup = Boolean(idea.isRealEstateStartup);
+  state.companyName = String(companyName || idea.defaultCompany).trim() || idea.defaultCompany;
+  state.price = idea.fairPrice;
+  state.cash = invest + (extras.bonusCash || 10000) + (idea.isRealEstateStartup ? 210000 : 0);
+  state.customers = Math.max(state.customers, extras.bonusCustomers || 6);
+  state.demandFunnel = Math.max(state.demandFunnel, 10);
+  state.productLevel = Math.max(state.productLevel, extras.bonusProdLvl || 1);
+  state.hype = clamp(Math.max(state.hype, extras.bonusHype || 16), 0, 100);
+  state.rival.name = idea.rivalName;
+  state.rival.boss = idea.rivalBoss;
+  state.rival.active = true;
+  state.bankSubTab = idea.isRealEstateStartup ? 'immo-hub' : 'funding';
+  state.immoHubSubTab = idea.id === 'immo-dev' ? 'bautraeger' : 'portfolio';
+
+  // Bestehende Berufs-Perks auf die neue Firma anwenden
+  for (const cid of lc.education.completedCareers) {
+    const c = MODERN_CAREERS.find((x) => x.id === cid);
+    if (c) applyCareerPerksToState(state, c);
+  }
+  if (lc.activeCareerId) {
+    const c = MODERN_CAREERS.find((x) => x.id === lc.activeCareerId);
+    if (c) applyCareerPerksToState(state, c);
+  }
+
+  incorporateCompany(state, idea.id === 'immo-bestand' ? 'vvgmbh' : 'ug');
+  refreshApplicantPool(state);
+  refreshPropertyMarket(state);
+  state.view = 'tower';
+  syncWealthMirror(state);
+  addBiographyEntry(state, idea.emoji, `Unternehmen gegründet: ${state.companyName}`, `Branche: ${idea.name} — dein komplettes Firmen-Hauptquartier im GründerWerk-Tower ist jetzt geöffnet!`);
+  pushNews(state, 'Assistentin Nova 🤖', `Willkommen im Hauptquartier von ${state.companyName}! Du kannst jederzeit oben zwischen deiner Lebens-Zentrale und dem Firmen-HQ wechseln.`);
+  return { ok: true, confetti: true, message: `🏛️ „${state.companyName}“ (${idea.name}) gegründet! Dein GründerWerk-Tower ist jetzt geöffnet!` };
+}
+
+export function doLifeWellnessAction(state, actionType) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+
+  if (actionType === 'drivers-license') {
+    if (lc.hasDriversLicense) return { ok: false, message: 'Du hast den Führerschein bereits in der Tasche!' };
+    if (getAgeYears(lc.ageMonths) < 17) return { ok: false, message: 'Begleitetes Fahren / Führerschein ab 17 Jahren möglich!' };
+    if (state.privateLife.savings < 2400) return { ok: false, message: '2.400 € Erspartes für die Fahrschule benötigt.' };
+    if (state.actionsLeft < 1) return { ok: false, message: 'Kein Aktionspunkt frei.' };
+    state.privateLife.savings -= 2400;
+    state.actionsLeft -= 1;
+    lc.hasDriversLicense = true;
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 12, 0, 100);
+    addBiographyEntry(state, '🚗', 'Führerschein bestanden!', 'Endlich mobil: Ab 18 kannst du dir dein eigenes Auto oder später einen E-Dienstwagen holen!');
+    syncWealthMirror(state);
+    return { ok: true, confetti: true, message: '🚗 Führerschein bestanden! Freiheit auf vier Rädern freigeschaltet!' };
+  }
+
+  if (state.actionsLeft < 1) return { ok: false, message: 'Kein Aktionspunkt frei.' };
+
+  if (actionType === 'sport') {
+    const cost = getAgeYears(lc.ageMonths) < 18 ? 20 : 65;
+    if (state.privateLife.savings < cost) return { ok: false, message: `${cost} € benötigt.` };
+    state.privateLife.savings -= cost;
+    state.actionsLeft -= 1;
+    lc.health = clamp(lc.health + 10, 0, 100);
+    lc.energy = clamp(lc.energy + 18, 0, 100);
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 6, 0, 100);
+    syncWealthMirror(state);
+    return { ok: true, message: `🏃 Sport & Ausgleich: Gesundheit ${lc.health}%, Energie ${lc.energy}%!` };
+  }
+
+  if (actionType === 'vacation') {
+    const cost = getAgeYears(lc.ageMonths) < 18 ? 150 : 1200;
+    if (state.privateLife.savings < cost) return { ok: false, message: `${cost} € für Urlaub / Auszeit benötigt.` };
+    state.privateLife.savings -= cost;
+    state.actionsLeft -= 1;
+    lc.health = clamp(lc.health + 14, 0, 100);
+    lc.energy = clamp(lc.energy + 35, 0, 100);
+    lc.burnoutMonthsLeft = 0;
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 16, 0, 100);
+    syncWealthMirror(state);
+    return { ok: true, message: `🏖️ Erholsame Auszeit genossen! Energie ${lc.energy}%, Glück ${state.privateLife.happiness}%!` };
+  }
+
+  if (actionType === 'checkup') {
+    const cost = 180;
+    if (state.privateLife.savings < cost) return { ok: false, message: `${cost} € für Vorsorge benötigt.` };
+    state.privateLife.savings -= cost;
+    state.actionsLeft -= 1;
+    lc.health = clamp(lc.health + 16, 0, 100);
+    syncWealthMirror(state);
+    return { ok: true, message: `🩺 Gesundheits-Checkup absolviert — Gesundheit jetzt ${lc.health}%!` };
+  }
+
+  return { ok: false };
+}
+
+export function toggleCivicRole(state, roleId) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  const role = CIVIC_ROLES.find((r) => r.id === roleId);
+  if (!role) return { ok: false };
+  if (getAgeYears(lc.ageMonths) < role.minAge) return { ok: false, message: `Dieses Ehrenamt steht ab ${role.minAge} Jahren offen.` };
+  const idx = lc.civicRoles.indexOf(role.id);
+  if (idx >= 0) {
+    lc.civicRoles.splice(idx, 1);
+    return { ok: true, message: `Ehrenamt „${role.name}“ beendet.` };
+  }
+  lc.civicRoles.push(role.id);
+  state.extraImpact = +(state.extraImpact + role.impactAdd).toFixed(2);
+  state.privateLife.happiness = clamp(state.privateLife.happiness + role.happiness, 0, 100);
+  addBiographyEntry(state, role.emoji, `Ehrenamt übernommen: ${role.name}`, `Du engagierst dich für das Gemeinwohl (+${role.impactAdd.toFixed(2)}x Gemeinwohl-Faktor).`);
+  return { ok: true, confetti: true, message: `${role.emoji} Ehrenamt „${role.name}“ übernommen (+${role.impactAdd.toFixed(2)}x Gemeinwohl)!` };
+}
+
+export function enterRetirement(state, successionChoice = 'none') {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  const ageYears = getAgeYears(lc.ageMonths);
+  if (ageYears < 63) return { ok: false, message: 'Regulärer Ruhestand ist ab 63 Jahren möglich!' };
+
+  lc.retired = true;
+  lc.phase = 'retirement';
+  state.job.employed = false;
+  lc.sideJob.activeJobId = null;
+
+  // Gesetzliche Rente aus Beitragsjahren berechnen
+  const yearsContrib = Math.min(45, Math.round((lc.careerContributionMonths || 0) / 12));
+  lc.pensionMonthly = Math.max(980, Math.round(980 + yearsContrib * 58));
+
+  let succText = 'Du genießt deinen wohlverdienten Ruhestand!';
+  if (lc.hasBigCompany && successionChoice && !lc.successionChoice) {
+    const m = computeMetrics(state);
+    lc.successionChoice = successionChoice;
+    if (successionChoice === 'family') {
+      const adultChild = lc.childrenProfiles.find((c) => c.ageMonths >= 20 * 12);
+      if (!adultChild) return { ok: false, message: 'Für die Familien-Nachfolge brauchst du mindestens ein erwachsenes Kind (ab 20)!' };
+      state.privateLife.ceoGrossSalary = 0;
+      const divShare = Math.round(m.founderStakeValue * 0.15);
+      state.privateLife.savings += divShare;
+      state.extraImpact = +(state.extraImpact + 0.35).toFixed(2);
+      succText = `👨‍👩‍👧 Dein Kind ${adultChild.name} übernimmt die Führung von ${state.companyName}! (+${divShare.toLocaleString('de-DE')} € Abfindung & +0,35x Gemeinwohl)`;
+    } else if (successionChoice === 'mbo') {
+      const payout = Math.round(m.founderStakeValue * 0.72);
+      state.privateLife.savings += payout;
+      lc.hasBigCompany = false;
+      succText = `🤝 Management-Buyout abgeschlossen: Dein Team führt ${state.companyName} weiter (+${payout.toLocaleString('de-DE')} € aufs Privatkonto)!`;
+    } else if (successionChoice === 'foundation') {
+      state.extraImpact = +(state.extraImpact + 0.9).toFixed(2);
+      lc.pensionMonthly += 1800;
+      lc.hasBigCompany = false;
+      succText = `🌍 ${state.companyName} lebt als Gemeinwohl-Stiftung ewig weiter (+0,90x Gemeinwohl & +1.800 €/Mon. Stiftungsrente)!`;
+    }
+    addBiographyEntry(state, '🌅', 'Ruhestand & Unternehmens-Nachfolge', succText);
+  } else {
+    addBiographyEntry(state, '🌅', `Eintritt in den Ruhestand (${ageYears} J.)`, `Gesetzliche Rente: ${lc.pensionMonthly.toLocaleString('de-DE')} €/Monat plus dein aufgebautes Vermögen!`);
+  }
+  syncWealthMirror(state);
+  return { ok: true, confetti: true, message: `🌅 Ruhestand gestartet! Rente: ${lc.pensionMonthly.toLocaleString('de-DE')} €/Mon. ${succText}` };
+}
+
+export function finishLifeLegacy(state) {
+  ensureV6State(state);
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return { ok: false };
+  if (getAgeYears(lc.ageMonths) < 65) return { ok: false, message: 'Du kannst dein Lebenswerk ab 65 Jahren feierlich abschließen.' };
+  state.gameOver = true;
+  state.gameOverReason = 'life-complete';
+  addBiographyEntry(state, '👑', 'Lebenswerk vollendet', `Mit ${formatAgeLabel(lc.ageMonths)} blickst du auf ein reiches, erfülltes Leben zurück.`);
+  recordSnapshot(state);
+  return { ok: true, gameOver: true };
+}
+
+function tickLifecycleMonth(state) {
+  const lc = state.lifecycle;
+  if (!lc?.enabled) return;
+  const diff = getDifficultyConfig(lc.difficulty);
+  const prevAgeYears = getAgeYears(lc.ageMonths);
+  lc.ageMonths += 1;
+  const ageYears = getAgeYears(lc.ageMonths);
+
+  // Monatliche Reset-Flags
+  lc.school.studiedThisMonth = false;
+  lc.school.extraTaskDoneThisMonth = false;
+  lc.parents.helpedThisMonth = false;
+  lc.education.actionDoneThisMonth = false;
+
+  // Wichtige Geburtstage & Phasen-Meilensteine
+  if (ageYears !== prevAgeYears) {
+    if (ageYears === 15) {
+      pushNews(state, '🎂 15. Geburtstag!', 'Neue Nebenjobs in der Stadt (Bäckerei, Fahrradwerkstatt & Ferienjobs) sind jetzt freigeschaltet!');
+      lc.parents.allowance = Math.max(lc.parents.allowance, 65);
+    } else if (ageYears === 16) {
+      pushNews(state, '🎂 16. Geburtstag!', 'Der 538-€-Social-Media-Minijob in der Stadt steht dir jetzt offen!');
+      lc.parents.allowance = Math.max(lc.parents.allowance, 80);
+    } else if (ageYears === 17) {
+      pushNews(state, '🎂 17. Geburtstag!', 'Du kannst jetzt im Bereich Gesundheit & Leben deinen Führerschein machen!');
+    } else if (ageYears === 18) {
+      lc.parents.startupConsent = true;
+      lc.parents.secretStartupRisk = false;
+      addBiographyEntry(state, '🎉', '18. Geburtstag — Volljährigkeit!', 'Du bist voll geschäftsfähig: Ausziehen, eigenes Auto, großes GründerWerk-Unternehmen & freie Wahl stehen dir offen!');
+      pushNews(state, '🎉 18. Geburtstag — Volljährig!', 'Du kannst jetzt ausziehen, dein Jugend-Startup in eine echte UG/GmbH umwandeln oder direkt dein großes GründerWerk-Unternehmen gründen!');
+    } else if (ageYears === 45 && lc.phase === 'career') {
+      lc.phase = 'mature';
+      addBiographyEntry(state, '🏛️', 'Lebensmitte erreicht (45 Jahre)', 'Gesundheit, Familie und langfristiger Vermögensaufbau rücken noch stärker in den Mittelpunkt.');
+    } else if (ageYears === 67 && !lc.retired && !state.pendingEventModal) {
+      state.pendingEventModal = {
+        id: `retire-67-${state.month}`,
+        title: 'Mit 67 Jahren: Zeit für den Ruhestand?',
+        emoji: '🌅',
+        category: 'Lebensabschnitt · Ruhestand',
+        description: 'Du hast das reguläre Rentenalter erreicht! Möchtest du jetzt in den Ruhestand wechseln oder noch ein paar Jahre aktiv weitermachen?',
+        choices: [
+          { label: '🌅 Ja, jetzt in den Ruhestand gehen', text: 'Willkommen im wohlverdienten Ruhestand!', specialRetire: true, fx: { happiness: 12 } },
+          { label: '🔥 Noch aktiv weitermachen', text: 'Du bleibst noch aktiv — den Ruhestand kannst du jederzeit im Lebens-Hub starten!', fx: { energy: -4 } }
+        ]
+      };
+    }
+  }
+
+  // Schul-Fortschritt (Phase 1)
+  if (lc.school.inSchool) {
+    // Leichter natuerlicher Noten-Drift ohne Lernen
+    for (const s of SCHOOL_SUBJECTS) {
+      let drift = diff.gradeDecay * (lc.sideJob.activeJobId ? 1.15 : 1.0);
+      if (lc.school.clubId) {
+        const club = SCHOOL_CLUBS.find((c) => c.id === lc.school.clubId);
+        if (club && club.subject === s.id) {
+          drift -= 0.14;
+          bumpInterest(lc, club.interest, 2);
+        }
+      }
+      if (lc.sideJob.activeJobId === 'tutoring') drift -= 0.06;
+      lc.school.grades[s.id] = +clamp(lc.school.grades[s.id] + drift, 1.0, 6.0).toFixed(2);
+    }
+
+    lc.school.monthInSchoolYear += 1;
+    const gpa = computeGpa(lc.school.grades);
+
+    // Halbjahreszeugnis (Monat 6)
+    if (lc.school.monthInSchoolYear === 6) {
+      if (gpa > 3.7) {
+        lc.school.blueLetterWarning = true;
+        lc.parents.trust = clamp(lc.parents.trust - 12, 0, 100);
+        if (!state.pendingEventModal) {
+          state.pendingEventModal = {
+            id: `blue-letter-${lc.school.gradeClass}-${state.month}`,
+            title: 'Blauer Brief & Eltern-Gespräch!',
+            emoji: '📩',
+            category: 'Schule & Elternhaus',
+            description: `Dein Halbjahresschnitt liegt bei ${gpa.toFixed(2)}. Deine Eltern machen sich Sorgen um deine Versetzung in der ${lc.school.gradeClass}. Klasse!`,
+            choices: [
+              { label: '📚 Versprechen, jetzt mehr zu lernen (+Notenboost)', text: 'Deine Eltern sind erleichtert und unterstützen dich!', fx: { gradesDelta: -0.25, trust: 8, energy: -8 } },
+              { label: '🤝 Kompromiss aushandeln (Nebenjob pausieren)', text: 'Du pausierst kurz, holst auf und behältst dein Startup.', specialPauseSideJob: true, fx: { gradesDelta: -0.35, trust: 10 } }
+            ]
+          };
+        }
+      } else if (gpa <= 2.0) {
+        lc.parents.trust = clamp(lc.parents.trust + 6, 0, 100);
+        state.privateLife.savings += 60;
+        pushNews(state, 'Halbjahreszeugnis 🌟', `Top-Halbjahreszeugnis (${gpa.toFixed(2)})! Deine Eltern schenken dir +60 € Anerkennung.`);
+      }
+    }
+
+    // Jahreszeugnis & Abschluss-Wahl (Monat 12)
+    if (lc.school.monthInSchoolYear > 12) {
+      lc.school.monthInSchoolYear = 1;
+      lc.school.blueLetterWarning = false;
+      if (gpa > 4.4 && lc.difficulty !== 'relaxed') {
+        lc.school.repeatedYears += 1;
+        lc.parents.trust = clamp(lc.parents.trust - 15, 0, 100);
+        pushNews(state, 'Ehrenrunde in der Schule ⚠️', `Mit Schnitt ${gpa.toFixed(2)} musst du die ${lc.school.gradeClass}. Klasse wiederholen — nutze die Chance zum Aufholen!`);
+      } else {
+        const cls = lc.school.gradeClass;
+        if (cls === 9 || cls === 10 || cls === 12 || cls >= 13) {
+          const degId = cls >= 13 ? 'abitur' : cls === 12 ? 'fachabi' : cls === 10 ? 'realschule' : 'hauptschule';
+          const degObj = getDegreeObj(degId);
+          lc.school.highestDegree = degId;
+          if (cls >= 13) {
+            chooseSchoolGraduation(state, 'graduate');
+          } else if (!state.pendingEventModal) {
+            state.pendingEventModal = {
+              id: `grad-choice-${cls}-${state.month}`,
+              title: `${cls}. Klasse geschafft — ${degObj.short} erreicht!`,
+              emoji: '🎓',
+              category: 'Schulabschluss & Zukunft',
+              description: `Dein Jahreszeugnis-Schnitt beträgt ${gpa.toFixed(2)}. Du hast den ${degObj.label} sicher! Möchtest du weitermachen für den nächsthöheren Abschluss oder jetzt in Ausbildung / Startup starten?`,
+              choices: [
+                { label: `📚 Weiter zur ${cls + 1}. Klasse (höherer Abschluss!)`, text: `Du gehst in die ${cls + 1}. Klasse — für noch mehr Wunschberufe!`, specialSchoolContinue: true, fx: {} },
+                { label: `🎓 Mit ${degObj.short} abgehen & durchstarten`, text: `${degObj.label} in der Tasche! Jetzt stehen Ausbildung & Praxis offen!`, specialSchoolGraduate: true, fx: {} }
+              ]
+            };
+          } else {
+            lc.school.gradeClass += 1;
+          }
+        } else {
+          lc.school.gradeClass += 1;
+          pushNews(state, `Versetzt in Klasse ${lc.school.gradeClass} 📚`, `Jahreszeugnis Schnitt ${gpa.toFixed(2)} — willkommen in der ${lc.school.gradeClass}. Klasse!`);
+        }
+      }
+    }
+  }
+
+  // Nebenjob-Effekte
+  if (lc.sideJob.activeJobId && !state.job.employed && !lc.retired) {
+    const sj = YOUTH_SIDE_JOBS.find((j) => j.id === lc.sideJob.activeJobId);
+    if (sj) {
+      lc.sideJob.monthsWorked += 1;
+      lc.sideJob.totalEarned += Math.round(sj.monthlyPay * diff.payMult);
+      lc.energy = clamp(lc.energy - Math.round(sj.energyCost * 0.55 * diff.stressMult), 0, 100);
+      state.privateLife.happiness = clamp(state.privateLife.happiness + sj.happinessDelta, 0, 100);
+      bumpInterest(lc, sj.interest, 1);
+      if (sj.impactAdd) state.extraImpact = +(state.extraImpact + sj.impactAdd * 0.2).toFixed(2);
+    }
+  }
+
+  // Jugend-Startup Wachstum & Heimlich-Risiko
+  if (lc.youthStartup && !lc.youthStartup.scaledToBig && !lc.youthStartup.soldFor) {
+    const ys = lc.youthStartup;
+    ys.monthsActive += 1;
+    const organic = Math.max(0, Math.round(ys.hype * 0.08 + ys.helpers * 0.8) - (nextRandom(state) < 0.25 ? 1 : 0));
+    ys.customers = clamp(ys.customers + organic, 1, 180);
+    ys.hype = clamp(ys.hype - 4, 5, 100);
+    if (lc.parents.secretStartupRisk && ageYears < 18 && nextRandom(state) < 0.22 && !state.pendingEventModal) {
+      lc.parents.secretStartupRisk = false;
+      lc.parents.trust = clamp(lc.parents.trust - 22, 0, 100);
+      state.pendingEventModal = {
+        id: `secret-startup-caught-${state.month}`,
+        title: 'Eltern entdecken dein heimliches Jugend-Startup!',
+        emoji: '😬',
+        category: 'Elternhaus & Recht (§ 112 BGB)',
+        description: `Ein Kunde hat bei euch zu Hause angerufen! Deine Eltern sind sauer, dass du „${ys.companyName}“ ohne Einwilligung gestartet hast.`,
+        choices: [
+          { label: '🤝 Ehrlich entschuldigen & Businessplan zeigen', text: 'Deine Eltern respektieren deine Offenheit und erlauben es unter Auflagen!', specialParentApprove: true, fx: { trust: 10, savings: -120 } },
+          { label: '😤 Trotzdem durchziehen', text: 'Starke Spannungen zu Hause (-15 Vertrauen, weniger Freizeit).', fx: { trust: -15, happiness: -10 } }
+        ]
+      };
+    }
+  }
+
+  // Ausbildung / Studium / 2. Bildungsweg Fortschritt
+  if (lc.education.active) {
+    lc.education.monthsDone += 1;
+    lc.energy = clamp(lc.energy - Math.round(7 * diff.stressMult), 0, 100);
+    if (lc.education.monthsDone >= lc.education.monthsTotal) {
+      lc.education.active = false;
+      if (lc.education.mode === 'second_chance' && lc.education.targetDegree) {
+        lc.school.highestDegree = lc.education.targetDegree;
+        lc.school.finalGpa = Math.min(lc.school.finalGpa || 2.5, +(2.8 - (lc.education.examScore - 60) * 0.03).toFixed(2));
+        const degObj = getDegreeObj(lc.education.targetDegree);
+        addBiographyEntry(state, '🎓', `2. Bildungsweg geschafft: ${degObj.short}!`, `Neuer Abschluss: ${degObj.label} (Schnitt ${lc.school.finalGpa.toFixed(2)}).`);
+        pushNews(state, '2. Bildungsweg bestanden 🎓', `Du hast erfolgreich das ${degObj.short} nachgeholt!`);
+      } else if (lc.education.careerId) {
+        const c = MODERN_CAREERS.find((x) => x.id === lc.education.careerId);
+        if (c && !lc.education.completedCareers.includes(c.id)) {
+          lc.education.completedCareers.push(c.id);
+          applyCareerPerksToState(state, c);
+        }
+        lc.phase = 'career';
+        if (c) {
+          addBiographyEntry(state, '🏆', `Abschluss geschafft: ${c.name}!`, `Du bist ab sofort qualifizierte:r ${c.name} — dein Berufs-Perk (${c.perkLabel}) ist freigeschaltet!`);
+          pushNews(state, `Abschluss bestanden: ${c.name} 🎓`, `Glückwunsch! Starte jetzt deinen Hauptberuf als ${c.name} oder gründe mit deinem Fach-Bonus!`);
+        }
+      }
+    }
+  }
+
+  // Renten-Beitragsmonate sammeln
+  if (state.job.employed || lc.hasBigCompany) {
+    lc.careerContributionMonths += 1;
+  }
+
+  // Gesundheit, Energie & Burnout
+  const workloadDrain = (state.job.employed ? 7 : 0) + (lc.hasBigCompany ? 8 : 0) + (lc.education.active ? 5 : 0);
+  const ageHealthDrift = ageYears >= 72 ? -1.4 : ageYears >= 58 ? -0.6 : 0.2;
+  lc.energy = clamp(Math.round(lc.energy + 12 - workloadDrain * diff.stressMult), 0, 100);
+  if (lc.energy < 20) {
+    lc.health = clamp(Math.round(lc.health - 5 * diff.stressMult), 0, 100);
+    if (lc.burnoutMonthsLeft === 0 && lc.difficulty !== 'relaxed') {
+      lc.burnoutMonthsLeft = 2;
+      pushNews(state, 'Erschöpfungs-Warnung 🩺', 'Deine Energie ist am Limit — gönn dir Sport, Urlaub oder reduziere Arbeit, sonst droht Burnout!');
+    }
+  } else {
+    lc.health = clamp(Math.round(lc.health + ageHealthDrift + (state.privateLife.happiness > 75 ? 1 : 0)), 0, 100);
+    if (lc.burnoutMonthsLeft > 0) lc.burnoutMonthsLeft -= 1;
+  }
+
+  // Hardcore-Gesundheits- oder Schuldenkrise
+  if (lc.difficulty === 'hardcore' && lc.health <= 0) {
+    state.gameOver = true;
+    state.gameOverReason = 'health-crisis';
+    addBiographyEntry(state, '🩺', 'Schwere Gesundheitskrise', 'Im Hardcore-Modus hat jahrelange Überlastung zu einem vorzeitigen Karriere-Ende geführt.');
+    return;
+  }
+  if (!lc.hasBigCompany && state.privateLife.savings < -3500 && lc.difficulty === 'hardcore') {
+    state.gameOver = true;
+    state.gameOverReason = 'private-debt';
+    addBiographyEntry(state, '💸', 'Privatinsolvenz (Hardcore)', 'Die privaten Schulden sind außer Kontrolle geraten.');
+    return;
+  }
+
+  // Mitwachsende Kinder!
+  for (const child of lc.childrenProfiles) {
+    child.ageMonths += 1;
+    const cYears = Math.floor(child.ageMonths / 12);
+    if (cYears === 6 && !child.schoolLogged) {
+      child.schoolLogged = true;
+      addBiographyEntry(state, '🎒', `${child.name} wird eingeschult!`, `Ein stolzer Familienmoment: ${child.name} startet in die 1. Klasse!`);
+    } else if (cYears === 15 && !child.startupAsked && !state.pendingEventModal) {
+      child.startupAsked = true;
+      state.pendingEventModal = {
+        id: `child-startup-${child.id}`,
+        title: `${child.name} (15) möchte ein eigenes Jugend-Startup gründen!`,
+        emoji: '🚀',
+        category: 'Familie · Neue Generation',
+        description: `Genau wie du früher! Dein Kind ${child.name} hat eine eigene Idee und fragt dich um 800 € Startkapital und dein Mentoring.`,
+        choices: [
+          { label: '💚 Unterstützen & 800 € Startkapital geben', text: `${child.name} strahlt vor Begeisterung! (+15 Glück, +0,15x Gemeinwohl)`, fx: { savings: -800, happiness: 15, impactAdd: 0.15 } },
+          { label: '🧭 Coaching geben, aber selbst ansparen lassen', text: `${child.name} lernt Eigenverantwortung durch deinen Rat! (+8 Glück)`, fx: { happiness: 8, knowledge: 1 } }
+        ]
+      };
+    } else if (cYears === 19 && !child.graduatedLogged) {
+      child.graduatedLogged = true;
+      addBiographyEntry(state, '🎓', `${child.name} macht Abitur & zieht aus!`, `Dein Kind ${child.name} steht jetzt auf eigenen Beinen (und könnte später sogar deine Firma übernehmen!).`);
+    }
+  }
+
+  // Natuerliches Lebensende im hohen Alter (84-91 Jahre)
+  if (ageYears >= lc.naturalEndAge) {
+    state.gameOver = true;
+    state.gameOverReason = 'life-complete';
+    addBiographyEntry(state, '🌟', `Ein erfülltes Leben (${ageYears} Jahre)`, 'Du blickst voller Stolz auf alle Etappen von der 8. Klasse bis ins hohe Alter zurück.');
+  }
+}
+
 // ==================== MONATSWECHSEL ====================
 export function advanceMonth(state) {
+  ensureV6State(state);
   if (state.gameOver) return { ok: false };
 
-  // Nova Autopilots
-  const ap = state.assistant.autopilots;
-  if (ap.autoSublease) state.realEstate.subleaseFreeDesks = computeMetrics(state).freeDesks > 0;
-  if (ap.autoTaxGrants && Math.round(state.taxes.rndPoolSpend * 0.25) >= 400) claimResearchTaxCredit(state);
-  if (ap.autoCare) {
-    state.employees.forEach((emp) => {
-      if (state.month - emp.lastCoachedMonth >= 3 && emp.morale < 75) careForEmployee(state, emp.id, 'coaching');
-      else if (emp.stress >= 78 && state.cash > 8000) careForEmployee(state, emp.id, 'sabbatical');
-    });
-  }
-  if (ap.autoTrainPromo && state.cash > 35000) {
-    state.employees.forEach((emp) => {
-      const ns = SENIORITY_LEVELS[emp.seniority + 1];
-      if (ns && emp.skill >= ns.minSkill && state.cash > ns.promoCost + 25000) promoteEmployee(state, emp.id);
-    });
-  }
-  if (ap.autoMarketing) {
-    if (state.marketing.monthlyBudget > 0) {
-      state.marketing.abConversionBonus = clamp(+(state.marketing.abConversionBonus + 0.008).toFixed(3), 0, 0.35);
-    } else if (state.cash > 25000) {
-      state.demandFunnel += 4 + state.assistant.level;
-    }
-  }
-
-  const mBefore = computeMetrics(state);
-  const idea = STARTUP_IDEAS.find((i) => i.id === state.ideaId) || STARTUP_IDEAS[0];
+  const lc = state.lifecycle;
+  const isLc = Boolean(lc?.enabled);
+  const runBigCompany = !isLc || lc.hasBigCompany;
   const alerts = [];
 
-  // Dauer-Marketing
-  let mktInstantCust = 0;
-  let mktFunnelAdd = 0;
-  if (state.marketing.abTestingActive) {
-    state.marketing.abConversionBonus = Math.min(0.3, +(state.marketing.abConversionBonus + 0.025).toFixed(3));
-  }
-  if (state.marketing.monthlyBudget > 0) {
-    const w = state.marketing.weights;
-    const wSum = Math.max(1, w.search + w.social + w.b2b + w.retention);
-    for (const ch of MARKETING_CHANNELS) {
-      const spend = Math.round(state.marketing.monthlyBudget * ((w[ch.id] || 0) / wSum));
-      if (spend <= 0) continue;
-      const effCac = Math.max(18, Math.round(ch.baseCac / (1 + mBefore.rolePower.marketer * 0.14 + state.marketing.abConversionBonus)));
-      const leads = spend / effCac;
-      mktInstantCust += Math.round(leads * (1 - ch.funnelRatio));
-      mktFunnelAdd += Math.round(leads * ch.funnelRatio * 1.35);
-      state.hype = clamp(state.hype + Math.round((spend / 1800) * ch.hypeFactor), 0, 100);
+  if (runBigCompany) {
+    // Nova Autopilots
+    const ap = state.assistant.autopilots;
+    if (ap.autoSublease) state.realEstate.subleaseFreeDesks = computeMetrics(state).freeDesks > 0;
+    if (ap.autoTaxGrants && Math.round(state.taxes.rndPoolSpend * 0.25) >= 400) claimResearchTaxCredit(state);
+    if (ap.autoCare) {
+      state.employees.forEach((emp) => {
+        if (state.month - emp.lastCoachedMonth >= 3 && emp.morale < 75) careForEmployee(state, emp.id, 'coaching');
+        else if (emp.stress >= 78 && state.cash > 8000) careForEmployee(state, emp.id, 'sabbatical');
+      });
     }
-    state.demandFunnel += mktFunnelAdd;
-    const estRev = (mktInstantCust + Math.round(mktFunnelAdd * 0.45)) * state.price * 6;
-    state.marketing.lastMonthReport = {
-      budget: state.marketing.monthlyBudget,
-      directCust: mktInstantCust,
-      funnelLeads: mktFunnelAdd,
-      roas: +(estRev / Math.max(1, state.marketing.monthlyBudget)).toFixed(2)
-    };
-  }
-
-  // Kundenzulauf & Churn
-  const priceAppeal = clamp(idea.fairPrice / Math.max(10, state.price), 0.45, 1.45);
-  const funnelConv = Math.round(state.demandFunnel * 0.48 * priceAppeal);
-  state.demandFunnel = Math.max(2, Math.round(state.demandFunnel * 0.35));
-  const organicNew = Math.round((state.hype * 0.18 + state.productLevel * 1.4) * state.markets * state.demandBonus * priceAppeal);
-  const salesNew = Math.round(mBefore.rolePower.sales * (9 + nextRandom(state) * 5));
-  const totalNew = Math.max(0, mktInstantCust + funnelConv + organicNew + salesNew);
-
-  let churned = Math.min(state.customers, Math.round(state.customers * mBefore.churnRate));
-  state.customers = Math.min(mBefore.maxCapacity, Math.max(0, state.customers + totalNew - churned));
-
-  // Bestands-Immobilien: Tilgung, unerkannte Maengel & Wertentwicklung
-  for (const b of state.realEstate.portfolioBuildings) {
-    const monthlyTilg = Math.round((b.debt * b.tilgungAnnual) / 12);
-    b.debt = Math.max(0, b.debt - monthlyTilg);
-    b.marketValue = Math.round(b.marketValue * 1.003);
-    if (b.uninspectedDefectRisk && nextRandom(state) < 0.28) {
-      b.uninspectedDefectRisk = false;
-      const repair = 14000;
-      state.cash -= repair;
-      alerts.push(`🔧 Versteckter Baumangel in „${b.title}“ (kein Ankaufsgutachten!): -${repair.toLocaleString('de-DE')} € Not-Reparatur!`);
+    if (ap.autoTrainPromo && state.cash > 35000) {
+      state.employees.forEach((emp) => {
+        const ns = SENIORITY_LEVELS[emp.seniority + 1];
+        if (ns && emp.skill >= ns.minSkill && state.cash > ns.promoCost + 25000) promoteEmployee(state, emp.id);
+      });
     }
-  }
-
-  // 5-Phasen-Bautraeger-Fortschritt (Phase 3 Vorvertrieb & Phase 4 Bauzeit!)
-  for (const dp of state.realEstate.devProjects) {
-    if (dp.phase === 3) {
-      dp.presalePct = Math.min(100, dp.presalePct + Math.round(6 + mBefore.rolePower.sales * 4));
-    } else if (dp.phase === 4) {
-      dp.buildMonthsLeft -= 1;
-      if (dp.buildMonthsLeft <= 0) {
-        dp.phase = 5;
-        pushNews(state, 'Richtfest & Baufertigstellung 🏗️', `Bauträger-Projekt „${dp.title}“ ist fertiggestellt! Wähle jetzt Einzelverkauf, Global-Exit oder Eigenbestand!`);
+    if (ap.autoMarketing) {
+      if (state.marketing.monthlyBudget > 0) {
+        state.marketing.abConversionBonus = clamp(+(state.marketing.abConversionBonus + 0.008).toFixed(3), 0, 0.35);
+      } else if (state.cash > 25000) {
+        state.demandFunnel += 4 + state.assistant.level;
       }
     }
-  }
 
-  // Legacy PropTech-Deals
-  for (const proj of state.realEstate.propProjects) {
-    if (proj.status === 'building') {
-      state.cash -= proj.renovationMonthly;
-      proj.investedSoFar += proj.renovationMonthly;
-      proj.monthsDone += 1;
-      if (proj.monthsDone >= proj.monthsTotal) {
-        proj.status = 'ready';
-        state.cash += proj.kfwGrant;
+    const mBefore = computeMetrics(state);
+    const idea = STARTUP_IDEAS.find((i) => i.id === state.ideaId) || STARTUP_IDEAS[0];
+
+    // Dauer-Marketing
+    let mktInstantCust = 0;
+    let mktFunnelAdd = 0;
+    if (state.marketing.abTestingActive) {
+      state.marketing.abConversionBonus = Math.min(0.3, +(state.marketing.abConversionBonus + 0.025).toFixed(3));
+    }
+    if (state.marketing.monthlyBudget > 0) {
+      const w = state.marketing.weights;
+      const wSum = Math.max(1, w.search + w.social + w.b2b + w.retention);
+      for (const ch of MARKETING_CHANNELS) {
+        const spend = Math.round(state.marketing.monthlyBudget * ((w[ch.id] || 0) / wSum));
+        if (spend <= 0) continue;
+        const effCac = Math.max(18, Math.round(ch.baseCac / (1 + mBefore.rolePower.marketer * 0.14 + state.marketing.abConversionBonus)));
+        const leads = spend / effCac;
+        mktInstantCust += Math.round(leads * (1 - ch.funnelRatio));
+        mktFunnelAdd += Math.round(leads * ch.funnelRatio * 1.35);
+        state.hype = clamp(state.hype + Math.round((spend / 1800) * ch.hypeFactor), 0, 100);
+      }
+      state.demandFunnel += mktFunnelAdd;
+      const estRev = (mktInstantCust + Math.round(mktFunnelAdd * 0.45)) * state.price * 6;
+      state.marketing.lastMonthReport = {
+        budget: state.marketing.monthlyBudget,
+        directCust: mktInstantCust,
+        funnelLeads: mktFunnelAdd,
+        roas: +(estRev / Math.max(1, state.marketing.monthlyBudget)).toFixed(2)
+      };
+    }
+
+    // Kundenzulauf & Churn
+    const priceAppeal = clamp(idea.fairPrice / Math.max(10, state.price), 0.45, 1.45);
+    const funnelConv = Math.round(state.demandFunnel * 0.48 * priceAppeal);
+    state.demandFunnel = Math.max(2, Math.round(state.demandFunnel * 0.35));
+    const organicNew = Math.round((state.hype * 0.18 + state.productLevel * 1.4) * state.markets * state.demandBonus * priceAppeal);
+    const salesNew = Math.round(mBefore.rolePower.sales * (9 + nextRandom(state) * 5));
+    const totalNew = Math.max(0, mktInstantCust + funnelConv + organicNew + salesNew);
+
+    let churned = Math.min(state.customers, Math.round(state.customers * mBefore.churnRate));
+    state.customers = Math.min(mBefore.maxCapacity, Math.max(0, state.customers + totalNew - churned));
+
+    // Bestands-Immobilien: Tilgung, unerkannte Maengel & Wertentwicklung
+    for (const b of state.realEstate.portfolioBuildings) {
+      const monthlyTilg = Math.round((b.debt * b.tilgungAnnual) / 12);
+      b.debt = Math.max(0, b.debt - monthlyTilg);
+      b.marketValue = Math.round(b.marketValue * 1.003);
+      if (b.uninspectedDefectRisk && nextRandom(state) < 0.28) {
+        b.uninspectedDefectRisk = false;
+        const repair = 14000;
+        state.cash -= repair;
+        alerts.push(`🔧 Versteckter Baumangel in „${b.title}“ (kein Ankaufsgutachten!): -${repair.toLocaleString('de-DE')} € Not-Reparatur!`);
       }
     }
+
+    // 5-Phasen-Bautraeger-Fortschritt
+    for (const dp of state.realEstate.devProjects) {
+      if (dp.phase === 3) {
+        dp.presalePct = Math.min(100, dp.presalePct + Math.round(6 + mBefore.rolePower.sales * 4));
+      } else if (dp.phase === 4) {
+        dp.buildMonthsLeft -= 1;
+        if (dp.buildMonthsLeft <= 0) {
+          dp.phase = 5;
+          pushNews(state, 'Richtfest & Baufertigstellung 🏗️', `Bauträger-Projekt „${dp.title}“ ist fertiggestellt! Wähle jetzt Einzelverkauf, Global-Exit oder Eigenbestand!`);
+        }
+      }
+    }
+
+    // Legacy PropTech-Deals
+    for (const proj of state.realEstate.propProjects) {
+      if (proj.status === 'building') {
+        state.cash -= proj.renovationMonthly;
+        proj.investedSoFar += proj.renovationMonthly;
+        proj.monthsDone += 1;
+        if (proj.monthsDone >= proj.monthsTotal) {
+          proj.status = 'ready';
+          state.cash += proj.kfwGrant;
+        }
+      }
+    }
+
+    // Mitarbeitende
+    const mentors = mBefore.mentorCount;
+    const psychBonus = isLc && lc.careerPerkCodes.includes('psych_team_boost') ? 1 : 0;
+    state.employees.forEach((emp) => {
+      emp.monthsInCompany += 1;
+      if (mentors > 0 && emp.seniority <= 1 && emp.skill < 86) emp.skill += 2;
+      const wm = WORK_MODELS.find((w) => w.id === emp.workModel) || WORK_MODELS[0];
+      emp.stress = clamp(emp.stress + 2 + wm.stressDelta - (emp.hoursPct < 100 ? 3 : 0) - psychBonus, 0, 100);
+      emp.morale = clamp(emp.morale + wm.moraleDelta + psychBonus - (emp.stress > 75 ? 5 : 0), 5, 100);
+    });
+
+    // Finanzen & Steuern
+    const mNow = computeMetrics(state);
+    if (state.realEstate.hqOwned) {
+      state.realEstate.hqMarketValue = Math.round(state.realEstate.hqMarketValue * 1.0035);
+      state.realEstate.mortgageDebt = Math.max(0, state.realEstate.mortgageDebt - Math.round(state.realEstate.mortgageDebt * (0.018 / 12)));
+    }
+    for (const ip of state.realEstate.investmentProps) {
+      ip.marketValue = Math.round(ip.marketValue * 1.003);
+      ip.mortgageDebt = Math.max(0, ip.mortgageDebt - Math.round(ip.mortgageDebt * (0.018 / 12)));
+    }
+    const cashBeforeTax =
+      mNow.revenue +
+      mNow.totalRentalIncome +
+      (state.career.vcFundActive ? 12000 : 0) -
+      mNow.operatingExpenses -
+      mNow.mortgagePrincipal;
+    state.cash += cashBeforeTax;
+
+    const taxableMonth = mNow.operatingPreTaxProfit - mNow.totalMonthlyAfa;
+    if (taxableMonth < 0) {
+      state.taxes.lossCarryforward += Math.abs(Math.round(taxableMonth));
+    } else if (taxableMonth > 0) {
+      const usedCarry = Math.min(state.taxes.lossCarryforward, Math.round(taxableMonth));
+      state.taxes.lossCarryforward -= usedCarry;
+      const remAfterCarry = Math.max(0, Math.round(taxableMonth) - usedCarry);
+      const usedIab = Math.min(state.taxes.iabReserve, remAfterCarry);
+      state.taxes.iabReserve -= usedIab;
+      const afterCarry = Math.max(0, remAfterCarry - usedIab);
+      const monthTax = Math.round(afterCarry * mNow.effectiveTaxRate);
+      state.taxes.accruedTaxDue += monthTax;
+      if (state.taxes.autoReserve && monthTax > 0 && state.cash > monthTax) {
+        state.cash -= monthTax;
+        state.taxes.taxReserve += monthTax;
+      }
+    }
+
+    if (state.month % 3 === 0) {
+      const due = state.taxes.accruedTaxDue;
+      const fromRes = Math.min(state.taxes.taxReserve, due);
+      state.taxes.taxReserve -= fromRes;
+      state.cash -= due - fromRes;
+      state.taxes.totalTaxesPaid += due;
+      state.taxes.accruedTaxDue = 0;
+      state.taxes.lastNotice = {
+        quarter: Math.ceil(state.month / 3),
+        paid: due,
+        remainingLossCarry: state.taxes.lossCarryforward,
+        afaShield: mNow.totalMonthlyAfa * 3,
+        effectiveRatePct: +(mNow.effectiveTaxRate * 100).toFixed(1)
+      };
+    }
+
+    state.hype = clamp(state.hype - 10, 0, 100);
+    if (state.rival.active) state.rival.customers += Math.round(4 + state.month * 2.5);
   }
 
-  // Mitarbeitende
-  const mentors = mBefore.mentorCount;
-  state.employees.forEach((emp) => {
-    emp.monthsInCompany += 1;
-    if (mentors > 0 && emp.seniority <= 1 && emp.skill < 86) emp.skill += 2;
-    const wm = WORK_MODELS.find((w) => w.id === emp.workModel) || WORK_MODELS[0];
-    emp.stress = clamp(emp.stress + 2 + wm.stressDelta - (emp.hoursPct < 100 ? 3 : 0), 0, 100);
-    emp.morale = clamp(emp.morale + wm.moraleDelta - (emp.stress > 75 ? 5 : 0), 5, 100);
-  });
-
-  // Finanzen & Steuern
-  const mNow = computeMetrics(state);
-  if (state.realEstate.hqOwned) {
-    state.realEstate.hqMarketValue = Math.round(state.realEstate.hqMarketValue * 1.0035);
-    state.realEstate.mortgageDebt = Math.max(0, state.realEstate.mortgageDebt - Math.round(state.realEstate.mortgageDebt * (0.018 / 12)));
-  }
-  for (const ip of state.realEstate.investmentProps) {
-    ip.marketValue = Math.round(ip.marketValue * 1.003);
-    ip.mortgageDebt = Math.max(0, ip.mortgageDebt - Math.round(ip.mortgageDebt * (0.018 / 12)));
-  }
+  // Eigenheim-Wertentwicklung (auch ohne grosse Firma!)
   if (state.privateLife.homeOwned && state.privateLife.homeMortgage > 0) {
     state.privateLife.homeMarketValue = Math.round(state.privateLife.homeMarketValue * 1.0025);
     state.privateLife.homeMortgage = Math.max(
@@ -2662,65 +3827,24 @@ export function advanceMonth(state) {
       state.privateLife.homeMortgage - Math.round(state.privateLife.homeMortgage * (0.018 / 12))
     );
   }
-  const cashBeforeTax =
-    mNow.revenue +
-    mNow.totalRentalIncome +
-    (state.career.vcFundActive ? 12000 : 0) -
-    mNow.operatingExpenses -
-    mNow.mortgagePrincipal;
-  state.cash += cashBeforeTax;
-
-  const taxableMonth = mNow.operatingPreTaxProfit - mNow.totalMonthlyAfa;
-  if (taxableMonth < 0) {
-    state.taxes.lossCarryforward += Math.abs(Math.round(taxableMonth));
-  } else if (taxableMonth > 0) {
-    const usedCarry = Math.min(state.taxes.lossCarryforward, Math.round(taxableMonth));
-    state.taxes.lossCarryforward -= usedCarry;
-    const remAfterCarry = Math.max(0, Math.round(taxableMonth) - usedCarry);
-    const usedIab = Math.min(state.taxes.iabReserve, remAfterCarry);
-    state.taxes.iabReserve -= usedIab;
-    const afterCarry = Math.max(0, remAfterCarry - usedIab);
-    const monthTax = Math.round(afterCarry * mNow.effectiveTaxRate);
-    state.taxes.accruedTaxDue += monthTax;
-    if (state.taxes.autoReserve && monthTax > 0 && state.cash > monthTax) {
-      state.cash -= monthTax;
-      state.taxes.taxReserve += monthTax;
-    }
-  }
-
-  if (state.month % 3 === 0) {
-    const due = state.taxes.accruedTaxDue;
-    const fromRes = Math.min(state.taxes.taxReserve, due);
-    state.taxes.taxReserve -= fromRes;
-    state.cash -= due - fromRes;
-    state.taxes.totalTaxesPaid += due;
-    state.taxes.accruedTaxDue = 0;
-    state.taxes.lastNotice = {
-      quarter: Math.ceil(state.month / 3),
-      paid: due,
-      remainingLossCarry: state.taxes.lossCarryforward,
-      afaShield: mNow.totalMonthlyAfa * 3,
-      effectiveRatePct: +(mNow.effectiveTaxRate * 100).toFixed(1)
-    };
-  }
 
   // Privatleben & Hauptberuf
   const priv = computePrivateFinances(state);
   state.privateLife.savings += priv.monthlySavingsDelta;
   if (state.job.gruendungszuschussMonthsLeft > 0) state.job.gruendungszuschussMonthsLeft -= 1;
   if (state.job.employed) state.job.workTaskDoneThisMonth = false;
-  if (state.privateLife.savings < 0) {
+  if (runBigCompany && state.privateLife.savings < 0) {
     const diff = Math.abs(state.privateLife.savings) + 500;
     state.privateLife.savings = 500;
     state.cash -= diff;
+  } else if (!runBigCompany && state.privateLife.savings < 0 && lc.difficulty !== 'hardcore') {
+    state.privateLife.savings = 0;
   }
   syncWealthMirror(state);
 
-  state.hype = clamp(state.hype - 10, 0, 100);
-  if (state.rival.active) state.rival.customers += Math.round(4 + state.month * 2.5);
   alerts.forEach((a) => pushNews(state, 'Wichtiger Hinweis ⚠️', a));
 
-  if (state.cash < 0) {
+  if (runBigCompany && state.cash < 0) {
     state.gameOver = true;
     state.gameOverReason = 'bankrupt';
     recordSnapshot(state);
@@ -2728,50 +3852,64 @@ export function advanceMonth(state) {
   }
 
   state.month += 1;
-  // Ruhigerer, realistischer Marktrhythmus: Bewerber halbjährlich, Immobilienmarkt nur 1x jährlich automatisch!
-  if (state.month % 6 === 0) refreshApplicantPool(state);
-  if (state.month % 12 === 0) refreshPropertyMarket(state);
 
-  // Tochter-Spin-offs wachsen organisch im Wert & liefern Gewinnabführung
-  for (const sp of state.spinoffs) {
-    sp.monthsActive += 1;
-    sp.valuation = Math.round(sp.valuation * 1.025);
-    if (sp.monthsActive % 6 === 0) sp.monthlyProfitShare = Math.round(sp.monthlyProfitShare * 1.08);
+  // Lebenszyklus-Tick (Alter, Schule, Nebenjobs, Ausbildung/Studium, Kinder, Gesundheit, Rente)
+  if (isLc) {
+    tickLifecycleMonth(state);
+    if (state.gameOver) {
+      recordSnapshot(state);
+      return { ok: true, gameOver: true, reason: state.gameOverReason };
+    }
   }
 
-  // Organische Mitarbeiter-Ideen (neue Features, Spin-offs oder Geschäftsideen — kontrolliert max. alle 4 Monate!)
-  if (
-    state.employees.length > 0 &&
-    state.employeeIdeas.length < 4 &&
-    state.month - (state.operations.lastAutoIdeaMonth || 0) >= 4
-  ) {
-    const innovators = state.employees.filter((e) => e.goalFocus === 'innovation' || (e.skill >= 62 && e.morale >= 68));
-    if (innovators.length > 0) {
-      const chance = innovators.some((e) => e.goalFocus === 'innovation') ? 0.65 : 0.35;
-      if (nextRandom(state) < chance) {
-        const author = innovators[Math.floor(nextRandom(state) * innovators.length)];
-        const ideaProp = createEmployeeIdeaProposal(state, author, () => nextRandom(state));
-        state.employeeIdeas.unshift(ideaProp);
-        state.operations.lastAutoIdeaMonth = state.month;
-        pushNews(
-          state,
-          `Eigeninitiative von ${author.name} 💡`,
-          `Neue Idee eingereicht: „${ideaProp.title}“ (${ideaProp.badge}) — prüfe sie im Team oder Labor!`
-        );
+  if (runBigCompany) {
+    if (state.month % 6 === 0) refreshApplicantPool(state);
+    if (state.month % 12 === 0) refreshPropertyMarket(state);
+
+    for (const sp of state.spinoffs) {
+      sp.monthsActive += 1;
+      sp.valuation = Math.round(sp.valuation * 1.025);
+      if (sp.monthsActive % 6 === 0) sp.monthlyProfitShare = Math.round(sp.monthlyProfitShare * 1.08);
+    }
+
+    if (
+      state.employees.length > 0 &&
+      state.employeeIdeas.length < 4 &&
+      state.month - (state.operations.lastAutoIdeaMonth || 0) >= 4
+    ) {
+      const innovators = state.employees.filter((e) => e.goalFocus === 'innovation' || (e.skill >= 62 && e.morale >= 68));
+      if (innovators.length > 0) {
+        const chance = innovators.some((e) => e.goalFocus === 'innovation') ? 0.65 : 0.35;
+        if (nextRandom(state) < chance) {
+          const author = innovators[Math.floor(nextRandom(state) * innovators.length)];
+          const ideaProp = createEmployeeIdeaProposal(state, author, () => nextRandom(state));
+          state.employeeIdeas.unshift(ideaProp);
+          state.operations.lastAutoIdeaMonth = state.month;
+          pushNews(
+            state,
+            `Eigeninitiative von ${author.name} 💡`,
+            `Neue Idee eingereicht: „${ideaProp.title}“ (${ideaProp.badge}) — prüfe sie im Team oder Labor!`
+          );
+        }
       }
     }
   }
 
   const mNext = computeMetrics(state);
   state.actionsLeft = mNext.maxAp;
-  state.tickerText = state.isRealEstateStartup
-    ? `+++ 📅 Monat ${state.month}: ${mNext.pf.totalUnits} eigene Wohneinheiten · Kaltmiete ${mNext.pf.monthlyColdRent.toLocaleString('de-DE')} €/M. · DSCR ${mNext.pf.dscr}x +++`
-    : `+++ 📅 Monat ${state.month}: ${state.customers} Kunden · Kosten ${mNext.totalCashOutflow.toLocaleString('de-DE')} €/M. · ${mNext.maxAp} AP +++`;
+  if (isLc && !lc.hasBigCompany) {
+    const gpaTxt = lc.school.inSchool ? ` · ${lc.school.gradeClass}. Klasse (Schnitt ${computeGpa(lc.school.grades).toFixed(2)})` : '';
+    state.tickerText = `+++ 🎂 ${formatAgeLabel(lc.ageMonths)}${gpaTxt} · Erspartes ${state.privateLife.savings.toLocaleString('de-DE')} € · Gesundheit ${lc.health}% +++`;
+  } else {
+    state.tickerText = state.isRealEstateStartup
+      ? `+++ 📅 Monat ${state.month}: ${mNext.pf.totalUnits} eigene Wohneinheiten · Kaltmiete ${mNext.pf.monthlyColdRent.toLocaleString('de-DE')} €/M. · DSCR ${mNext.pf.dscr}x +++`
+      : `+++ 📅 Monat ${state.month}: ${state.customers} Kunden · Kosten ${mNext.totalCashOutflow.toLocaleString('de-DE')} €/M. · ${mNext.maxAp} AP +++`;
+  }
 
-  checkMilestonesAndRaces(state);
+  if (runBigCompany) checkMilestonesAndRaces(state);
   recordSnapshot(state);
 
-  if (state.job.employed && !state.job.bossNotified && state.month === 2) {
+  if (runBigCompany && state.job.employed && !state.job.bossNotified && state.month === 2) {
     state.pendingEventModal = {
       id: 'boss-know-event',
       title: 'Weiß deine Führungskraft im Hauptberuf Bescheid?',
@@ -2786,8 +3924,8 @@ export function advanceMonth(state) {
     return { ok: true, gameOver: false };
   }
 
-  // MAXIMAL EINMAL IM JAHR (>= 12 Monate Abstand!) kommt von selbst ein Investoren-Angebot herein!
   if (
+    runBigCompany &&
     state.legalForm &&
     state.month >= 12 &&
     state.month - (state.investorState.lastInboundOfferMonth || 0) >= 12 &&
@@ -2806,22 +3944,44 @@ export function advanceMonth(state) {
     return { ok: true, gameOver: false };
   }
 
-  // Auch Markt-Ereignisse kommen ruhig (frühestens Monat 8, danach mind. 10 Monate Abstand — keine monatliche Flut!)
-  const openEvents = WORLD_EVENTS.filter((ev) => {
-    if (state.usedEventIds.includes(ev.id)) return false;
-    if (state.isRealEstateStartup) {
-      return ev.sector === 'immo' || ev.id === 'dirty-contract';
+  if (runBigCompany && !state.pendingEventModal) {
+    const openEvents = WORLD_EVENTS.filter((ev) => {
+      if (state.usedEventIds.includes(ev.id)) return false;
+      if (state.isRealEstateStartup) {
+        return ev.sector === 'immo' || ev.id === 'dirty-contract';
+      }
+      return ev.sector !== 'immo';
+    });
+    if (openEvents.length > 0 && state.month >= 8 && state.month - (state.lastWorldEventMonth || 0) >= 10) {
+      const chosen = openEvents[Math.floor(nextRandom(state) * openEvents.length)];
+      state.usedEventIds.push(chosen.id);
+      state.lastWorldEventMonth = state.month;
+      state.pendingEventModal = chosen;
     }
-    return ev.sector !== 'immo';
-  });
-  if (openEvents.length > 0 && state.month >= 8 && state.month - (state.lastWorldEventMonth || 0) >= 10) {
-    const chosen = openEvents[Math.floor(nextRandom(state) * openEvents.length)];
-    state.usedEventIds.push(chosen.id);
-    state.lastWorldEventMonth = state.month;
-    state.pendingEventModal = chosen;
   }
 
   return { ok: true, gameOver: false };
+}
+
+export function advanceMonthsBatch(state, count = 3) {
+  const steps = clamp(Math.round(Number(count) || 1), 1, 12);
+  let monthsAdvanced = 0;
+  let stoppedForEvent = false;
+  let lastRes = { ok: true, gameOver: false };
+
+  for (let i = 0; i < steps; i++) {
+    if (state.gameOver || state.pendingEventModal || state.pendingInvestorModal) {
+      stoppedForEvent = true;
+      break;
+    }
+    lastRes = advanceMonth(state);
+    monthsAdvanced += 1;
+    if (lastRes.gameOver || state.pendingEventModal || state.pendingInvestorModal) {
+      stoppedForEvent = Boolean(state.pendingEventModal || state.pendingInvestorModal);
+      break;
+    }
+  }
+  return { ok: true, monthsAdvanced, stoppedForEvent, gameOver: Boolean(state.gameOver), reason: state.gameOverReason };
 }
 
 export function resolveWorldEvent(state, choiceIdx) {
@@ -2831,21 +3991,77 @@ export function resolveWorldEvent(state, choiceIdx) {
   if (!c) return { ok: false };
   if (c.specialBossApprove) { state.job.bossNotified = true; state.job.bossApprovalStatus = 'approved'; }
   if (c.specialBossSecret) { state.job.bossNotified = true; state.job.bossApprovalStatus = 'secret-risk'; }
+  if (c.specialSchoolContinue && state.lifecycle?.enabled) chooseSchoolGraduation(state, 'continue');
+  if (c.specialSchoolGraduate && state.lifecycle?.enabled) chooseSchoolGraduation(state, 'graduate');
+  if (c.specialPauseSideJob && state.lifecycle?.enabled) state.lifecycle.sideJob.activeJobId = null;
+  if (c.specialParentApprove && state.lifecycle?.enabled) {
+    state.lifecycle.parents.startupConsent = true;
+    state.lifecycle.parents.secretStartupRisk = false;
+  }
+  if (c.specialRetire && state.lifecycle?.enabled) enterRetirement(state, 'none');
+
   const fx = c.fx || {};
   if (fx.cash) state.cash += fx.cash;
+  if (fx.savings) state.privateLife.savings += fx.savings;
   if (fx.hype) state.hype = clamp(state.hype + fx.hype, 0, 100);
   if (fx.knowledge) state.knowledge += fx.knowledge;
   if (fx.impactAdd) state.extraImpact = +(state.extraImpact + fx.impactAdd).toFixed(2);
   if (fx.customersAdd) state.customers += fx.customersAdd;
   if (fx.customersPct) state.customers = Math.max(0, Math.round(state.customers * (1 + fx.customersPct)));
   if (fx.funnelAdd) state.demandFunnel += fx.funnelAdd;
+  if (fx.happiness) state.privateLife.happiness = clamp(state.privateLife.happiness + fx.happiness, 0, 100);
+  if (state.lifecycle?.enabled) {
+    if (fx.trust) state.lifecycle.parents.trust = clamp(state.lifecycle.parents.trust + fx.trust, 0, 100);
+    if (fx.energy) state.lifecycle.energy = clamp(state.lifecycle.energy + fx.energy, 0, 100);
+    if (fx.health) state.lifecycle.health = clamp(state.lifecycle.health + fx.health, 0, 100);
+    if (fx.gradesDelta) {
+      for (const s of SCHOOL_SUBJECTS) {
+        state.lifecycle.school.grades[s.id] = +clamp(state.lifecycle.school.grades[s.id] + fx.gradesDelta, 1.0, 6.0).toFixed(2);
+      }
+    }
+  }
+  syncWealthMirror(state);
   state.pendingEventModal = null;
-  if (state.cash < 0) { state.gameOver = true; state.gameOverReason = 'bankrupt'; }
+  if ((!state.lifecycle?.enabled || state.lifecycle.hasBigCompany) && state.cash < 0) {
+    state.gameOver = true;
+    state.gameOverReason = 'bankrupt';
+  }
   return { ok: true, text: c.text, gameOver: state.gameOver };
 }
 
 export function buildFounderDiploma(state) {
   const m = computeMetrics(state);
+  const lc = state.lifecycle;
+  if (lc?.enabled && (state.gameOverReason === 'life-complete' || state.gameOverReason === 'health-crisis' || state.gameOverReason === 'private-debt')) {
+    const ageLabel = formatAgeLabel(lc.ageMonths);
+    const deg = getDegreeObj(lc.school.highestDegree);
+    const careerNames = lc.education.completedCareers
+      .map((id) => MODERN_CAREERS.find((c) => c.id === id)?.name)
+      .filter(Boolean);
+    const isCrisis = state.gameOverReason === 'health-crisis' || state.gameOverReason === 'private-debt';
+    const score = m.gruenderWerkIndex;
+    const rankTitle = isCrisis
+      ? state.gameOverReason === 'health-crisis'
+        ? 'Harte Gesundheits-Lektion (Hardcore)'
+        : 'Finanzielle Kehrtwende (Hardcore)'
+      : score >= 8_000_000
+        ? 'Lebenswerk-Legende & Generationen-Vorbild'
+        : score >= 1_000_000
+          ? 'Erfülltes Unternehmer- & Familienleben'
+          : 'Reiches, selbstbestimmtes Lebenswerk';
+    return {
+      rankTitle,
+      grade: isCrisis ? 'C' : score >= 8_000_000 ? 'A+' : score >= 1_000_000 ? 'A' : 'B+',
+      emoji: isCrisis ? '🩺' : '🌟',
+      summary: `Lebens-Chronik von 14 bis ${ageLabel} (Generation ${lc.generation}): Gesamtvermögen ${m.totalFounderWealth.toLocaleString('de-DE')} € × Gemeinwohl ${m.impactMultiplier}x!`,
+      insights: [
+        `Schulabschluss: ${deg.label}${lc.school.finalGpa ? ` (Schnitt ${lc.school.finalGpa.toFixed(2)})` : ''}`,
+        `Erlernte Berufe: ${careerNames.length > 0 ? careerNames.join(', ') : 'Direkt-Gründer:in'}`,
+        `Familie & Wohnen: ${m.priv.home.name} · ${lc.childrenProfiles.length} Kind(er) · Rente ${lc.pensionMonthly.toLocaleString('de-DE')} €/Mon.`,
+        `Unternehmen: ${lc.hasBigCompany || lc.successionChoice ? state.companyName : lc.youthStartup ? lc.youthStartup.companyName : 'Fokus auf Beruf & Privatvermögen'}`
+      ]
+    };
+  }
   if (state.gameOverReason === 'bankrupt') {
     return {
       rankTitle: 'Lehrreiche Insolvenz-Erfahrung',

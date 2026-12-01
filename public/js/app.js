@@ -112,9 +112,44 @@ import {
   fundLegacyProject,
   triggerCompanyExit,
   advanceMonth,
+  advanceMonthsBatch,
   resolveWorldEvent,
-  buildFounderDiploma
+  buildFounderDiploma,
+  performSchoolStudy,
+  performSchoolExtraTask,
+  joinSchoolClub,
+  chooseSchoolGraduation,
+  interactWithParents,
+  selectYouthSideJob,
+  doHolidayJob,
+  foundYouthStartup,
+  runYouthStartupAction,
+  transitionYouthStartup,
+  setDreamCareer,
+  takeTmsExam,
+  startSecondChanceSchool,
+  startCareerEducation,
+  doEducationAction,
+  startCareerJob,
+  promoteCareerJob,
+  launchBigCompanyFromLifecycle,
+  doLifeWellnessAction,
+  toggleCivicRole,
+  enterRetirement,
+  finishLifeLegacy
 } from './engine.js';
+import {
+  LIFECYCLE_DIFFICULTIES,
+  formatAgeLabel,
+  getAgeYears,
+  computeGpa
+} from './youth_and_lifecycle.js';
+import {
+  renderFloatingControlDock,
+  renderLifeHubView,
+  renderSchoolAndJobsView,
+  renderCareerAndEduView
+} from './lifecycle_views.js';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -139,6 +174,8 @@ const ui = {
     founderName: 'Alex',
     mode: 'ceo',
     sideHustle: false,
+    ultimateLifePath: false,
+    lifecycleDifficulty: 'realistic',
     groupCode: (urlParams.get('gruppe') || '').trim().toUpperCase(),
     ideaId: STARTUP_IDEAS[0].id,
     companyName: STARTUP_IDEAS[0].defaultCompany,
@@ -411,12 +448,34 @@ function renderStartScreen() {
             </button>
           </div>
 
-          <button type="button" class="sidehustle-toggle ${ui.setup.sideHustle ? 'on' : ''}" data-action="toggle-sidehustle">
-            <span>💼 Ich bin angestellt – erst mal nebenbei im Hauptberuf gründen (15.000 € Erspartes, festes Gehalt, Chef-Genehmigung &amp; Teilzeit/Abfindung)</span>
-            <span>${ui.setup.sideHustle ? '✅' : '○'}</span>
+          <button type="button" class="sidehustle-toggle ${ui.setup.ultimateLifePath ? 'on' : ''}" style="border-color:${ui.setup.ultimateLifePath ? '#059669' : '#a7f3d0'};background:${ui.setup.ultimateLifePath ? '#ecfdf5' : '#f8fafc'};" data-action="toggle-ultimate-life">
+            <span>🌱 <strong>Ultimativer Lebens- &amp; Startup-Weg (Optional · Start mit 14):</strong> Schule, Elternhaus, Nebenjobs, Jugend-Startup, 13 moderne Wunschberufe, Familie, Rente &amp; komplettes Leben!</span>
+            <span>${ui.setup.ultimateLifePath ? '✅' : '○'}</span>
           </button>
 
-          <button type="button" class="btn-cta" data-action="go-ideas">🚀 Geschäftsmodell wählen →</button>
+          ${
+            ui.setup.ultimateLifePath
+              ? `
+            <div style="margin-top:8px;padding:10px 12px;border-radius:14px;background:#f5f3ff;border:1.5px solid #c4b5fd;">
+              <div style="font-size:0.78rem;font-weight:800;color:var(--brand-indigo);margin-bottom:6px;">🎚️ Schwierigkeitsmodus für dein komplettes Leben:</div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                ${LIFECYCLE_DIFFICULTIES.map(
+                  (d) => `
+                  <button type="button" class="mode-choice ${ui.setup.lifecycleDifficulty === d.id ? 'active-casual' : ''}" style="padding:7px 8px;text-align:left;" data-action="pick-lc-diff" data-diff="${d.id}" title="${esc(d.desc)}">
+                    <strong style="display:block;font-size:0.78rem;">${esc(d.name.split(' ')[0])} ${esc(d.short)}</strong>
+                    <span style="font-size:0.66rem;color:var(--text-muted);">${d.id === 'relaxed' ? 'Milde Folgen' : d.id === 'hardcore' ? 'Echtes Risiko' : 'Ausgewogen'}</span>
+                  </button>`
+                ).join('')}
+              </div>
+            </div>
+            <button type="button" class="btn-cta" style="background:linear-gradient(135deg,#059669,#10b981);" data-action="start-ultimate-life">🌱 Mit 14 Jahren im Elternhaus starten →</button>`
+              : `
+            <button type="button" class="sidehustle-toggle ${ui.setup.sideHustle ? 'on' : ''}" data-action="toggle-sidehustle">
+              <span>💼 Ich bin angestellt – erst mal nebenbei im Hauptberuf gründen (15.000 € Erspartes, festes Gehalt, Chef-Genehmigung &amp; Teilzeit/Abfindung)</span>
+              <span>${ui.setup.sideHustle ? '✅' : '○'}</span>
+            </button>
+            <button type="button" class="btn-cta" data-action="go-ideas">🚀 Geschäftsmodell wählen →</button>`
+          }
 
           <div style="margin-top:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.78rem;">
             <button type="button" class="lex-term" data-action="start-weekly-challenge">
@@ -637,48 +696,92 @@ function formatLegalFormBadge(g) {
 
 function renderTopGameBar(g, m) {
   const idea = STARTUP_IDEAS.find((i) => i.id === g.ideaId) || STARTUP_IDEAS[0];
+  const lc = g.lifecycle;
+  const isLc = Boolean(lc?.enabled);
+  const hasBigCo = !isLc || Boolean(lc.hasBigCompany);
+  const ageLabel = isLc ? formatAgeLabel(lc.ageMonths) : '';
+
   return `
     <header class="game-topbar">
       <div class="topbar-left">
-        <button type="button" class="mini-rocket" style="border:none;" data-action="back-to-tower" title="Zum Hauptquartier">🏛️</button>
+        <button type="button" class="mini-rocket" style="border:none;" data-action="back-to-tower" title="${hasBigCo ? 'Zum Hauptquartier' : 'Zur Lebens-Zentrale'}">${hasBigCo ? '🏛️' : '🌱'}</button>
         <strong style="font-size:1.02rem;">GründerWerk</strong>
         <span style="color:var(--text-body);font-weight:600;font-size:0.88rem;">
-          ${idea.emoji} ${esc(g.companyName)} ${formatLegalFormBadge(g)} · Monat ${g.month}
+          ${
+            isLc
+              ? `🎂 ${ageLabel}${hasBigCo ? ` · ${idea.emoji} ${esc(g.companyName)} ${formatLegalFormBadge(g)}` : ` · ${esc(g.founderName)}`} · Monat ${g.month}`
+              : `${idea.emoji} ${esc(g.companyName)} ${formatLegalFormBadge(g)} · Monat ${g.month}`
+          }
         </span>
       </div>
 
       <div class="topbar-icons">
         ${
-          g.job.employed
-            ? `<button type="button" class="icon-pill-btn ${g.view === 'job' ? 'highlight' : ''}" data-action="open-view" data-view="job">
-                💼 Hauptberuf (${g.job.hoursPct}%)
+          isLc
+            ? `<button type="button" class="icon-pill-btn ${g.view === 'life-hub' ? 'highlight' : ''}" style="border-color:#059669;color:#047857;" data-action="open-view" data-view="life-hub">
+                🌱 Leben
               </button>`
             : ''
         }
         ${
-          g.isRealEstateStartup || m.pf.buildingCount > 0 || g.realEstate.devProjects.length > 0
-            ? `<button type="button" class="icon-pill-btn ${g.view === 'immo-hub' ? 'highlight' : ''}" style="border-color:#059669;color:#047857;" data-action="open-immo-hub">
-                🏘️ Portfolio &amp; Bau (${m.pf.totalUnits} WE · ${g.realEstate.devProjects.length} Bau)
+          isLc && hasBigCo
+            ? `<button type="button" class="icon-pill-btn ${g.view === 'tower' ? 'highlight' : ''}" data-action="open-view" data-view="tower">
+                🏛️ Firmen-HQ
               </button>`
-            : `<button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="realestate">
-                🏢 Büro (${m.usedDesks}/${m.hq.maxDesks})
-              </button>`
+            : ''
         }
-        <button type="button" class="icon-pill-btn ${g.view === 'costs' ? 'highlight' : ''}" style="border-color:#e11d48;color:#be123c;" data-action="open-view" data-view="costs" title="Monatskosten exakt aufschlüsseln & direkt senken">
-          💸 Kosten (${formatCompactEUR(m.totalCashOutflow)})
-        </button>
+        ${
+          isLc && lc.school.inSchool
+            ? `<button type="button" class="icon-pill-btn ${g.view === 'school' ? 'highlight' : ''}" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="open-view" data-view="school">
+                🎒 Schule (${lc.school.gradeClass}. Kl. · Ø ${computeGpa(lc.school.grades).toFixed(1)})
+              </button>`
+            : g.job.employed
+              ? `<button type="button" class="icon-pill-btn ${g.view === 'job' ? 'highlight' : ''}" data-action="open-view" data-view="job">
+                  💼 Hauptberuf (${g.job.hoursPct}%)
+                </button>`
+              : ''
+        }
+        ${
+          isLc
+            ? `<button type="button" class="icon-pill-btn ${g.view === 'education' ? 'highlight' : ''}" data-action="open-view" data-view="education">
+                ${lc.education.active ? `🎓 Studium/Ausb. (${lc.education.monthsDone}/${lc.education.monthsTotal})` : '🎯 Berufe & Gründung'}
+              </button>`
+            : ''
+        }
+        ${
+          hasBigCo
+            ? g.isRealEstateStartup || m.pf.buildingCount > 0 || g.realEstate.devProjects.length > 0
+              ? `<button type="button" class="icon-pill-btn ${g.view === 'immo-hub' ? 'highlight' : ''}" style="border-color:#059669;color:#047857;" data-action="open-immo-hub">
+                  🏘️ Portfolio &amp; Bau (${m.pf.totalUnits} WE · ${g.realEstate.devProjects.length} Bau)
+                </button>`
+              : `<button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="realestate">
+                  🏢 Büro (${m.usedDesks}/${m.hq.maxDesks})
+                </button>`
+            : ''
+        }
+        ${
+          hasBigCo
+            ? `<button type="button" class="icon-pill-btn ${g.view === 'costs' ? 'highlight' : ''}" style="border-color:#e11d48;color:#be123c;" data-action="open-view" data-view="costs" title="Monatskosten exakt aufschlüsseln & direkt senken">
+                💸 Kosten (${formatCompactEUR(m.totalCashOutflow)})
+              </button>`
+            : ''
+        }
         <button type="button" class="icon-pill-btn ${g.view === 'privatelife' ? 'highlight' : ''}" data-action="open-view" data-view="privatelife">
           🏡 Privatleben (${formatCompactEUR(g.privateLife.savings)})
         </button>
-        <button type="button" class="icon-pill-btn" data-action="quick-nav" data-room="people">
-          👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})
-        </button>
-        <button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="taxes">
-          🧾 Steuern (${(m.effectiveTaxRate * 100).toFixed(1)}%)
-        </button>
-        <button type="button" class="icon-pill-btn highlight" data-action="open-view" data-view="penthouse">
-          🏙️ Imperium
-        </button>
+        ${
+          hasBigCo
+            ? `<button type="button" class="icon-pill-btn" data-action="quick-nav" data-room="people">
+                👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})
+              </button>
+              <button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="taxes">
+                🧾 Steuern (${(m.effectiveTaxRate * 100).toFixed(1)}%)
+              </button>
+              <button type="button" class="icon-pill-btn highlight" data-action="open-view" data-view="penthouse">
+                🏙️ Imperium
+              </button>`
+            : ''
+        }
         <button type="button" class="icon-pill-btn" data-action="toggle-sound">${isSoundEnabled() ? '🔊' : '🔇'}</button>
         <button type="button" class="icon-pill-btn" data-action="open-lex" data-key="${g.isRealEstateStartup ? 'vvgmbh' : 'startup'}">📖</button>
         <button type="button" class="icon-pill-btn" data-action="go-home">🏠</button>
@@ -916,8 +1019,13 @@ function renderTowerOverview(g, m) {
 function renderPrivateLifeView(g, m) {
   const life = g.privateLife;
   const priv = m.priv;
+  const lc = g.lifecycle;
+  const isLc = Boolean(lc?.enabled);
+  const hasBigCo = !isLc || Boolean(lc.hasBigCompany);
+  const ageYears = isLc ? getAgeYears(lc.ageMonths) : 28;
   const relObj = RELATIONSHIP_STAGES[life.relationshipStage] || RELATIONSHIP_STAGES[0];
   const nextRel = RELATIONSHIP_STAGES[life.relationshipStage + 1] || null;
+  const homesToShow = PRIVATE_HOMES.filter((h) => !h.lifecycleOnly || isLc);
 
   return `
     <div class="play-shell">
@@ -928,10 +1036,10 @@ function renderPrivateLifeView(g, m) {
           <div>
             <h2 style="margin:0;">🏡 Dein Privatleben &amp; Vermögensaufbau</h2>
             <span style="font-size:0.84rem;color:var(--text-muted);">
-              ${relObj.emoji} ${esc(relObj.label)} · ${life.children} Kind(er) · Lebensglück <strong>${life.happiness}%</strong>
+              ${isLc ? `🎂 ${formatAgeLabel(lc.ageMonths)} · ` : ''}${relObj.emoji} ${esc(relObj.label)} · ${life.children} Kind(er) · Lebensglück <strong>${life.happiness}%</strong>
             </span>
           </div>
-          <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+          <button type="button" class="btn-soft" data-action="back-to-tower">← ${hasBigCo ? 'Hauptquartier' : 'Lebens-Zentrale'}</button>
         </div>
 
         ${renderPrivateLifeSceneSVG(life)}
@@ -943,7 +1051,13 @@ function renderPrivateLifeView(g, m) {
               <h3>💰 Private Monatsbilanz &amp; Erspartes</h3>
               <div class="stat-line"><span>🏦 Privates Bankguthaben (Erspartes)</span><strong style="font-size:1.1rem;color:var(--brand-indigo);">${formatEUR(life.savings)}</strong></div>
               <div class="stat-line"><span>🏡 Privates Gesamtvermögen (inkl. Eigenheim)</span><strong>${formatEUR(priv.privateNetWorth)}</strong></div>
-              <div class="stat-line"><span>Netto-Erwerbseinkommen (Steuersatz ${(priv.personalTaxAndSocialRate * 100).toFixed(0)}%)</span><strong style="color:var(--emerald);">+${formatEUR(priv.netEarnedIncome)}</strong></div>
+              ${priv.netEarnedIncome > 0 || !isLc ? `<div class="stat-line"><span>Netto-Erwerbseinkommen (Steuersatz ${(priv.personalTaxAndSocialRate * 100).toFixed(0)}%)</span><strong style="color:var(--emerald);">+${formatEUR(priv.netEarnedIncome)}</strong></div>` : ''}
+              ${priv.allowanceIncome > 0 ? `<div class="stat-line"><span>🏠 Taschengeld von den Eltern</span><strong style="color:var(--emerald);">+${formatEUR(priv.allowanceIncome)}</strong></div>` : ''}
+              ${priv.sideJobIncome > 0 ? `<div class="stat-line"><span>💶 Nebenjob / Minijob</span><strong style="color:var(--emerald);">+${formatEUR(priv.sideJobIncome)}</strong></div>` : ''}
+              ${priv.youthStartupProfit !== 0 ? `<div class="stat-line"><span>🚀 Jugend-Startup Gewinn</span><strong style="color:${priv.youthStartupProfit >= 0 ? 'var(--emerald)' : 'var(--coral)'};">${priv.youthStartupProfit >= 0 ? '+' : ''}${formatEUR(priv.youthStartupProfit)}</strong></div>` : ''}
+              ${priv.educationIncome > 0 ? `<div class="stat-line"><span>🎓 Ausbildungsgehalt / BAföG</span><strong style="color:var(--emerald);">+${formatEUR(priv.educationIncome)}</strong></div>` : ''}
+              ${priv.scholarshipIncome > 0 ? `<div class="stat-line"><span>🏆 Stipendium</span><strong style="color:var(--emerald);">+${formatEUR(priv.scholarshipIncome)}</strong></div>` : ''}
+              ${priv.pensionIncome > 0 ? `<div class="stat-line"><span>🌅 Gesetzliche &amp; Stiftungs-Rente</span><strong style="color:var(--emerald);">+${formatEUR(priv.pensionIncome)}</strong></div>` : ''}
               ${priv.kindergeld > 0 ? `<div class="stat-line"><span>👶 Kindergeld (${life.children}×)</span><strong style="color:var(--emerald);">+${formatEUR(priv.kindergeld)}</strong></div>` : ''}
               ${priv.zuschuss > 0 ? `<div class="stat-line"><span>🚀 ${lex('gruendungszuschuss', 'Gründungszuschuss')} (${g.job.gruendungszuschussMonthsLeft} Mon.)</span><strong style="color:var(--emerald);">+1.500 €</strong></div>` : ''}
               <div class="stat-line"><span>🏠 Wohnen (${esc(priv.home.name)})</span><strong style="color:var(--coral);">-${formatEUR(priv.housingOutflow)}</strong></div>
@@ -951,6 +1065,9 @@ function renderPrivateLifeView(g, m) {
               <div class="stat-line"><span>🛒 Alltag, Gesundheit &amp; Familie</span><strong style="color:var(--coral);">-${formatEUR(priv.familyAndLiving)}</strong></div>
               <div class="stat-line"><span><strong>= Monatliche Privat-Sparrate</strong></span><strong style="color:${priv.monthlySavingsDelta >= 0 ? 'var(--emerald)' : 'var(--coral)'}">${priv.monthlySavingsDelta >= 0 ? '+' : ''}${formatEUR(priv.monthlySavingsDelta)} / Mon.</strong></div>
 
+              ${
+                hasBigCo
+                  ? `
               <!-- Geschäftsführer-Gehalt & Dividende -->
               <div style="margin-top:14px;padding:12px;background:var(--surface-soft);border-radius:14px;">
                 <strong style="font-size:0.86rem;display:block;margin-bottom:6px;">💶 Geschäftsführer-Gehalt aus ${esc(g.companyName)} (Betriebsausgabe!):</strong>
@@ -963,7 +1080,9 @@ function renderPrivateLifeView(g, m) {
                   <button type="button" class="btn-soft" data-action="pay-dividend" data-amt="10000" ${g.cash < 20000 ? 'disabled' : ''}>🥂 10.000 € Dividende ausschütten</button>
                   <button type="button" class="btn-soft" data-action="pay-dividend" data-amt="50000" ${g.cash < 60000 ? 'disabled' : ''}>🥂 50.000 € Dividende ausschütten</button>
                 </div>
-              </div>
+              </div>`
+                  : ''
+              }
             </div>
 
             <!-- Beziehung & Familie -->
@@ -977,7 +1096,7 @@ function renderPrivateLifeView(g, m) {
               </p>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" class="btn-soft" data-action="rel-act" data-type="quality-time">
-                  🌹 Gemeinsame Auszeit (-${life.relationshipStage >= 2 ? 350 : 120} €)
+                  🌹 Gemeinsame Auszeit (-${isLc && ageYears < 18 ? 25 : life.relationshipStage >= 2 ? 350 : 120} €)
                 </button>
                 ${
                   nextRel
@@ -986,8 +1105,8 @@ function renderPrivateLifeView(g, m) {
                       </button>`
                     : ''
                 }
-                <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="rel-act" data-type="have-child" ${life.relationshipStage < 2 ? 'disabled' : ''}>
-                  👶 Familienzuwachs planen
+                <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="rel-act" data-type="have-child" ${life.relationshipStage < 2 || (isLc && ageYears < 20) ? 'disabled' : ''}>
+                  👶 Familienzuwachs planen ${isLc && ageYears < 20 ? '(ab 20)' : ''}
                 </button>
               </div>
             </div>
@@ -998,23 +1117,25 @@ function renderPrivateLifeView(g, m) {
             <div class="white-panel">
               <h3>🏠 Privates Wohnen (Mieten oder Kaufen)</h3>
               <div style="display:flex;flex-direction:column;gap:9px;">
-                ${PRIVATE_HOMES.map((h) => {
+                ${homesToShow.map((h) => {
                   const isCurr = life.homeId === h.id;
                   const ekNeed = h.purchasePrice ? Math.round(h.purchasePrice * 0.2) : 0;
+                  const lockedAge = isLc && ageYears < 18 && h.id !== 'parents-home';
+                  const rentShown = h.id === 'parents-home' ? (ageYears < 18 ? 0 : 180) : h.monthlyRent;
                   return `
-                    <div style="padding:10px 13px;border-radius:14px;border:2px solid ${isCurr ? 'var(--brand-indigo)' : 'var(--border-light)'};background:${isCurr ? '#f5f3ff' : 'var(--surface-soft)'};">
+                    <div style="padding:10px 13px;border-radius:14px;border:2px solid ${isCurr ? 'var(--brand-indigo)' : 'var(--border-light)'};background:${isCurr ? '#f5f3ff' : 'var(--surface-soft)'};opacity:${lockedAge ? '0.62' : '1'};">
                       <div style="display:flex;justify-content:space-between;">
                         <strong>${h.emoji} ${esc(h.name)}</strong>
                         <span style="font-size:0.75rem;color:var(--text-muted);">bis ${h.maxFamilySize} Pers.</span>
                       </div>
                       <div style="font-size:0.76rem;color:var(--text-body);margin:3px 0 7px;">${esc(h.desc)}</div>
                       <div style="display:flex;gap:7px;flex-wrap:wrap;">
-                        <button type="button" class="btn-soft" data-action="priv-home" data-id="${h.id}" data-buy="false" ${isCurr && !life.homeOwned ? 'disabled' : ''}>
-                          ${isCurr && !life.homeOwned ? '📍 Aktuell gemietet' : `Mieten (${formatEUR(h.monthlyRent)}/Mon.)`}
+                        <button type="button" class="btn-soft" data-action="priv-home" data-id="${h.id}" data-buy="false" ${(isCurr && !life.homeOwned) || lockedAge ? 'disabled' : ''}>
+                          ${isCurr && !life.homeOwned ? '📍 Aktuelles Zuhause' : lockedAge ? '🔒 Auszug ab 18' : `Einziehen (${formatEUR(rentShown)}/Mon.)`}
                         </button>
                         ${
                           h.purchasePrice
-                            ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="priv-home" data-id="${h.id}" data-buy="true" ${(isCurr && life.homeOwned) || life.savings < ekNeed ? 'disabled' : ''}>
+                            ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="priv-home" data-id="${h.id}" data-buy="true" ${(isCurr && life.homeOwned) || life.savings < ekNeed || lockedAge ? 'disabled' : ''}>
                                 ${isCurr && life.homeOwned ? '🔑 Dein Eigenheim' : `Kaufen (ab ${formatCompactEUR(ekNeed)} Privat-EK)`}
                               </button>`
                             : ''
@@ -1031,13 +1152,14 @@ function renderPrivateLifeView(g, m) {
               <div style="display:flex;flex-direction:column;gap:8px;">
                 ${PRIVATE_CARS.map((c) => {
                   const isCurr = life.carId === c.id;
+                  const lockedCar = isLc && c.id !== 'bike' && (ageYears < 18 || !lc.hasDriversLicense);
                   return `
-                    <button type="button" class="mode-choice ${isCurr ? 'active-casual' : ''}" data-action="priv-car" data-id="${c.id}">
+                    <button type="button" class="mode-choice ${isCurr ? 'active-casual' : ''}" data-action="priv-car" data-id="${c.id}" ${lockedCar ? 'disabled' : ''}>
                       <div style="display:flex;justify-content:space-between;">
-                        <strong>${c.emoji} ${esc(c.name)}</strong>
-                        <span style="font-weight:800;color:var(--coral);">-${c.monthlyCost} € privat/Mon.</span>
+                        <strong>${c.emoji} ${esc(c.name)} ${lockedCar ? '🔒' : ''}</strong>
+                        <span style="font-weight:800;color:var(--coral);">-${isLc && ageYears < 18 && c.id === 'bike' ? 0 : c.monthlyCost} € privat/Mon.</span>
                       </div>
-                      <div style="font-size:0.75rem;color:var(--text-body);margin-top:2px;">${esc(c.desc)}</div>
+                      <div style="font-size:0.75rem;color:var(--text-body);margin-top:2px;">${lockedCar ? 'Benötigt 18. Geburtstag & Führerschein (in Lebens-Zentrale ab 17)!' : esc(c.desc)}</div>
                     </button>
                   `;
                 }).join('')}
@@ -1053,6 +1175,8 @@ function renderPrivateLifeView(g, m) {
 // ==================== 6. ANGESTELLTENVERHÄLTNIS / HAUPTBERUF ====================
 function renderJobView(g, m) {
   const job = g.job;
+  const isLc = Boolean(g.lifecycle?.enabled);
+  const hasBigCo = !isLc || Boolean(g.lifecycle.hasBigCompany);
   job.NettoText = `${formatEUR(m.priv.netEarnedIncome)} Netto`;
 
   return `
@@ -1067,7 +1191,7 @@ function renderJobView(g, m) {
               Position: <strong>${esc(job.positionTitle)}</strong> · ${job.hoursPct} % Arbeitszeit · Brutto ${formatEUR(Math.round(job.grossMonthlySalary * (job.hoursPct / 100)))}/Mon.
             </span>
           </div>
-          <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+          <button type="button" class="btn-soft" data-action="back-to-tower">← ${hasBigCo ? 'Hauptquartier' : 'Lebens-Zentrale'}</button>
         </div>
 
         ${renderEmploymentSceneSVG(job)}
@@ -1078,7 +1202,7 @@ function renderJobView(g, m) {
             <div class="stat-line"><span>Leistungs-Bewertung der Chefin</span><strong style="color:${job.jobPerformance < 45 ? 'var(--coral)' : 'var(--emerald)'}">${job.jobPerformance} / 100</strong></div>
             <div class="stat-line"><span>Nebentätigkeits-Genehmigung</span><strong>${job.bossApprovalStatus === 'approved' ? '✅ Schriftlich genehmigt' : job.bossApprovalStatus === 'secret-risk' ? '⚠️ Heimlich (Abmahn-Risiko!)' : '⏳ Noch ungeklärt'}</strong></div>
             <div class="stat-line"><span>Sparrate aufs Privatkonto</span><strong style="color:var(--emerald);">+${formatEUR(m.priv.monthlySavingsDelta)} / Mon.</strong></div>
-            <div class="stat-line"><span>Aktionspunkte für ${esc(g.companyName)}</span><strong>${m.maxAp} AP / Monat</strong></div>
+            <div class="stat-line"><span>Aktionspunkte</span><strong>${m.maxAp} AP / Monat</strong></div>
 
             <div style="margin-top:14px;display:flex;flex-direction:column;gap:9px;">
               ${
@@ -1091,6 +1215,13 @@ function renderJobView(g, m) {
               <button type="button" class="btn-cta" style="margin:0;" data-action="do-job-duty" ${job.workTaskDoneThisMonth ? 'disabled' : ''}>
                 ${job.workTaskDoneThisMonth ? '✅ Monats-Projekt beim Arbeitgeber erledigt' : '💼 Pflicht-Projekt im Hauptjob abliefern (+14 Leistung, Chance auf Beförderung!)'}
               </button>
+              ${
+                isLc && g.lifecycle.activeCareerId && job.level < 4
+                  ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="promote-career-job" ${job.jobPerformance < 82 || g.actionsLeft < 1 ? 'disabled' : ''}>
+                      📈 Karriere-Beförderung beantragen (Stufe ${job.level}/4 · ab 82 Leistung · 1 AP)
+                    </button>`
+                  : ''
+              }
             </div>
           </div>
 
@@ -2492,11 +2623,12 @@ function renderGameOverScreen() {
   const g = ui.game;
   const m = computeMetrics(g);
   const dip = buildFounderDiploma(g);
+  const isLc = Boolean(g.lifecycle?.enabled);
   return `
     <main class="wizard-wrap">
       <div class="wizard-card">
         <div style="text-align:center;">
-          <span style="background:#ede9fe;color:var(--brand-indigo);padding:6px 16px;border-radius:999px;font-weight:800;">${dip.emoji} GründerWerk-Urkunde · ${esc(dip.grade)}</span>
+          <span style="background:#ede9fe;color:var(--brand-indigo);padding:6px 16px;border-radius:999px;font-weight:800;">${dip.emoji} ${isLc ? 'Lebens-Biografie-Urkunde' : 'GründerWerk-Urkunde'} · ${esc(dip.grade)}</span>
           <h1 style="font-size:2.1rem;margin:12px 0 8px;">${esc(dip.rankTitle)}</h1>
           <p style="color:var(--text-body);max-width:680px;margin:0 auto 20px;">${esc(dip.summary)}</p>
         </div>
@@ -2509,11 +2641,30 @@ function renderGameOverScreen() {
         </div>
         <div class="room-columns">
           <div class="white-panel" style="background:var(--surface-soft);"><h3>🎓 Deine Bilanz</h3><ul style="padding-left:18px;display:flex;flex-direction:column;gap:8px;">${dip.insights.map((ins) => `<li>${esc(ins)}</li>`).join('')}</ul></div>
-          <div class="white-panel" style="background:var(--surface-soft);"><h3>📈 Wertentwicklung</h3>${renderHistoryChartSVG(g.history, [{ key: 'valuation', color: '#5546f2' }, { key: 'realEstateEquity', color: '#059669' }])}</div>
+          <div class="white-panel" style="background:var(--surface-soft);">
+            ${
+              isLc
+                ? `<h3>📖 Lebens-Chronik (${g.lifecycle.biographyLog.length} Stationen)</h3>
+                   <div style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:7px;">
+                     ${g.lifecycle.biographyLog
+                       .slice(0, 14)
+                       .map(
+                         (ev) => `<div style="padding:7px 10px;border-radius:10px;background:#fff;border-left:3px solid var(--brand-indigo);font-size:0.78rem;"><strong>${ev.emoji} ${esc(ev.age)}: ${esc(ev.title)}</strong><div style="color:var(--text-muted);">${esc(ev.detail)}</div></div>`
+                       )
+                       .join('')}
+                   </div>`
+                : `<h3>📈 Wertentwicklung</h3>${renderHistoryChartSVG(g.history, [{ key: 'valuation', color: '#5546f2' }, { key: 'realEstateEquity', color: '#059669' }])}`
+            }
+          </div>
         </div>
-        <div style="margin-top:20px;display:flex;justify-content:center;gap:12px;">
+        <div style="margin-top:20px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
           <button type="button" class="btn-soft" data-action="open-leaderboard">🏆 Bestenliste</button>
-          <button type="button" class="btn-cta" style="max-width:280px;margin:0;" data-action="restart-fresh">🚀 Neues Unternehmen starten</button>
+          ${
+            isLc
+              ? `<button type="button" class="btn-cta" style="max-width:340px;margin:0;background:linear-gradient(135deg,#059669,#10b981);" data-action="start-next-generation">🔄 Generation ${g.lifecycle.generation + 1} starten (als 14-jähriges Kind/Enkelkind)</button>`
+              : ''
+          }
+          <button type="button" class="btn-cta" style="max-width:280px;margin:0;" data-action="restart-fresh">🚀 Neues Spiel starten</button>
         </div>
       </div>
     </main>
@@ -2889,13 +3040,18 @@ function render() {
   if (!root) return;
 
   let html = '';
+  let playMetrics = null;
   if (ui.screen === 'start') html = renderStartScreen();
   else if (ui.screen === 'ideas') html = renderIdeasScreen();
   else if (ui.screen === 'workshop') html = renderWorkshopScreen();
   else if (ui.screen === 'bank-result') html = renderBankResultScreen();
   else if (ui.screen === 'play' && ui.game) {
     const m = computeMetrics(ui.game);
-    if (ui.game.view === 'tower') html = renderTowerOverview(ui.game, m);
+    playMetrics = m;
+    if (ui.game.view === 'life-hub' && ui.game.lifecycle?.enabled) html = renderLifeHubView(ui.game, m, renderTopGameBar);
+    else if (ui.game.view === 'school' && ui.game.lifecycle?.enabled) html = renderSchoolAndJobsView(ui.game, m, renderTopGameBar);
+    else if (ui.game.view === 'education' && ui.game.lifecycle?.enabled) html = renderCareerAndEduView(ui.game, m, renderTopGameBar);
+    else if (ui.game.view === 'tower') html = renderTowerOverview(ui.game, m);
     else if (ui.game.view === 'costs') html = renderCostsView(ui.game, m);
     else if (ui.game.view === 'immo-hub') html = renderImmoCompanyView(ui.game, m);
     else if (ui.game.view === 'penthouse') html = renderPenthouseView(ui.game, m);
@@ -2906,18 +3062,11 @@ function render() {
     html = renderGameOverScreen();
   }
 
-  // Schwebendes Assistentin-Nova-Dock im laufenden Spiel!
-  const novaFabHtml =
-    ui.screen === 'play' && ui.game
-      ? `
-      <button type="button" class="nova-fab" data-action="open-nova" title="Assistentin Nova öffnen (Empfehlungen & Aufgaben-Delegation)">
-        ${ui.game.assistant.directTaskUsedMonth !== ui.game.month ? '<span class="nova-pulse"></span>' : ''}
-        <span>🤖 Nova · Stufe ${ui.game.assistant.level}</span>
-      </button>`
-      : '';
+  // Schwebende Kontrollleiste unten rechts auf jeder Spielseite (Monat abschließen + Vorspulen + AP + Nova)!
+  const floatingDockHtml = ui.screen === 'play' && ui.game && playMetrics ? renderFloatingControlDock(ui.game, playMetrics) : '';
 
   const toastHtml = ui.toast ? `<div class="floating-toast" role="status">${esc(ui.toast)}</div>` : '';
-  root.innerHTML = `${html}${novaFabHtml}${renderOverlays()}${toastHtml}`;
+  root.innerHTML = `${html}${floatingDockHtml}${renderOverlays()}${toastHtml}`;
 
   bindDynamicInputs();
 }
@@ -3406,7 +3555,7 @@ document.addEventListener('click', async (e) => {
     case 'back-to-tower':
       if (ui.game) {
         playTone('click');
-        ui.game.view = 'tower';
+        ui.game.view = ui.game.lifecycle?.enabled && !ui.game.lifecycle.hasBigCompany ? 'life-hub' : 'tower';
         render();
       }
       break;
@@ -3958,9 +4107,309 @@ document.addEventListener('click', async (e) => {
         render();
       }
       break;
+    case 'toggle-ultimate-life':
+      playTone('click');
+      ui.setup.ultimateLifePath = !ui.setup.ultimateLifePath;
+      if (ui.setup.ultimateLifePath) ui.setup.sideHustle = false;
+      render();
+      break;
+    case 'pick-lc-diff':
+      playTone('click');
+      ui.setup.lifecycleDifficulty = el.dataset.diff || 'realistic';
+      render();
+      break;
+    case 'start-ultimate-life': {
+      playTone('win');
+      const arch = FOUNDER_ARCHETYPES[ui.archIndex];
+      ui.game = createNewGame({
+        mode: ui.setup.mode,
+        founderName: ui.setup.founderName,
+        archetypeId: arch.id,
+        groupCode: ui.setup.groupCode,
+        ultimateLifePath: true,
+        lifecycleDifficulty: ui.setup.lifecycleDifficulty,
+        generation: 1
+      });
+      ui.scoreSubmitted = false;
+      ui.screen = 'play';
+      saveGame();
+      spawnConfetti();
+      showToast('🌱 Willkommen mit 14 Jahren im Elternhaus! Dein komplettes Leben beginnt!');
+      render();
+      break;
+    }
+    case 'start-next-generation': {
+      if (ui.game?.lifecycle?.enabled) {
+        playTone('win');
+        const prev = ui.game;
+        const mPrev = computeMetrics(prev);
+        const nextGen = (prev.lifecycle.generation || 1) + 1;
+        const heirName = prev.lifecycle.childrenProfiles?.[0]?.name || `${prev.founderName} Jr.`;
+        const heritageSavings = Math.min(2500, Math.max(250, Math.round(mPrev.totalFounderWealth * 0.002)));
+        ui.game = createNewGame({
+          mode: prev.mode,
+          founderName: heirName,
+          archetypeId: prev.archetypeId,
+          groupCode: prev.groupCode,
+          ultimateLifePath: true,
+          lifecycleDifficulty: prev.lifecycle.difficulty,
+          generation: nextGen,
+          carryWealth: heritageSavings,
+          familyLegacyNote: `Als Generation ${nextGen} startest du mit 14 Jahren im Familienerbe von ${prev.founderName} (+${heritageSavings.toLocaleString('de-DE')} € Jugend-Sparkonto)!`
+        });
+        ui.scoreSubmitted = false;
+        ui.screen = 'play';
+        saveGame();
+        spawnConfetti();
+        showToast(`🔄 Generation ${nextGen} gestartet: ${heirName} startet mit 14 Jahren!`);
+        render();
+      }
+      break;
+    }
+    case 'school-study':
+      if (ui.game) {
+        const res = performSchoolStudy(ui.game, el.dataset.subject || 'weakest');
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'school-extra':
+      if (ui.game) {
+        const res = performSchoolExtraTask(ui.game, el.dataset.type || 'presentation');
+        playTone(res.ok ? (res.confetti ? 'win' : 'action') : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'join-club':
+      if (ui.game) {
+        const res = joinSchoolClub(ui.game, el.dataset.id);
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'school-graduate':
+      if (ui.game) {
+        const res = chooseSchoolGraduation(ui.game, 'graduate');
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        if (res.ok) ui.game.view = 'education';
+        saveGame();
+        render();
+      }
+      break;
+    case 'parent-act':
+      if (ui.game) {
+        const res = interactWithParents(ui.game, el.dataset.type);
+        playTone(res.ok ? (res.confetti ? 'win' : 'action') : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'pick-sidejob':
+      if (ui.game) {
+        const res = selectYouthSideJob(ui.game, el.dataset.id || null);
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'holiday-job':
+      if (ui.game) {
+        const res = doHolidayJob(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'found-youth-startup':
+      if (ui.game) {
+        const res = foundYouthStartup(ui.game, el.dataset.id, '', el.dataset.secret === 'true');
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'youth-startup-act':
+      if (ui.game) {
+        const res = runYouthStartupAction(ui.game, el.dataset.type);
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'transition-youth-startup':
+      if (ui.game) {
+        const res = transitionYouthStartup(ui.game, el.dataset.mode || 'scale-big');
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'set-dream-career':
+      if (ui.game) {
+        const res = setDreamCareer(ui.game, el.dataset.id);
+        playTone('click');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'take-tms':
+      if (ui.game) {
+        const res = takeTmsExam(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'second-chance':
+      if (ui.game) {
+        const res = startSecondChanceSchool(ui.game, el.dataset.degree || 'abitur');
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'start-career-edu':
+      if (ui.game) {
+        const res = startCareerEducation(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'edu-act':
+      if (ui.game) {
+        const res = doEducationAction(ui.game, el.dataset.type);
+        playTone(res.ok ? (res.confetti ? 'win' : 'action') : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'start-career-job':
+      if (ui.game) {
+        const res = startCareerJob(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'promote-career-job':
+      if (ui.game) {
+        const res = promoteCareerJob(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'launch-big-co':
+      if (ui.game) {
+        const res = launchBigCompanyFromLifecycle(ui.game, el.dataset.id, '', Number(el.dataset.invest || 2500));
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'life-wellness':
+      if (ui.game) {
+        const res = doLifeWellnessAction(ui.game, el.dataset.type);
+        playTone(res.ok ? (res.confetti ? 'win' : 'action') : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'toggle-civic':
+      if (ui.game) {
+        const res = toggleCivicRole(ui.game, el.dataset.id);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'enter-retirement':
+      if (ui.game) {
+        const res = enterRetirement(ui.game, el.dataset.succ || 'none');
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'finish-life-legacy':
+      if (ui.game) {
+        const res = finishLifeLegacy(ui.game);
+        if (!res.ok) showToast(res.message);
+        else {
+          playTone('win');
+          spawnConfetti();
+          clearSavedGame();
+          ui.screen = 'gameover';
+          await submitScoreOnce();
+        }
+        render();
+      }
+      break;
+    case 'fast-forward':
+      if (ui.game) {
+        const months = Number(el.dataset.months || 3);
+        const res = advanceMonthsBatch(ui.game, months);
+        saveGame();
+        if (res.gameOver) {
+          playTone('warn');
+          clearSavedGame();
+          ui.screen = 'gameover';
+          await submitScoreOnce();
+        } else {
+          playTone('month');
+          const ageTxt = ui.game.lifecycle?.enabled ? ` · 🎂 ${formatAgeLabel(ui.game.lifecycle.ageMonths)}` : '';
+          showToast(
+            res.stoppedForEvent
+              ? `⏩ +${res.monthsAdvanced} Mon. (gestoppt für wichtiges Ereignis!)${ageTxt}`
+              : `⏩ +${res.monthsAdvanced} Monate vorgespult (Monat ${ui.game.month}${ageTxt})!`
+          );
+        }
+        render();
+      }
+      break;
     case 'end-month':
       if (ui.game) {
-        ui.game.view = 'tower';
+        // Aktuelle Seite bleibt erhalten, damit man auf jeder Ansicht nahtlos den Monat abschließen kann!
         const res = advanceMonth(ui.game);
         saveGame();
         if (res.gameOver) {
@@ -3970,7 +4419,8 @@ document.addEventListener('click', async (e) => {
           await submitScoreOnce();
         } else {
           playTone('month');
-          showToast(`🗓️ Monat ${ui.game.month} gestartet!`);
+          const ageTxt = ui.game.lifecycle?.enabled ? ` · 🎂 ${formatAgeLabel(ui.game.lifecycle.ageMonths)}` : '';
+          showToast(`🗓️ Monat ${ui.game.month} gestartet${ageTxt}!`);
         }
         render();
       }
