@@ -1,36 +1,36 @@
 #!/usr/bin/env bash
+# GründerWerk — Einfacher 1-Zeilen-Installer für macOS & Linux
+# Funktioniert sowohl lokal im Projektordner als auch direkt per Terminal-Einzeiler:
+#   curl -fsSL https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-unix.sh | bash
+
 set -euo pipefail
 
-PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
 echo ""
-echo "🏛️  GründerWerk — Lokale App-Installation (macOS / Linux)"
+echo "🏛️  GründerWerk — Einfache App-Installation (macOS / Linux)"
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "❌ Node.js (ab Version 18) wird benötigt: https://nodejs.org/"
+  echo "❌ Node.js (ab Version 18) wird benötigt."
+  echo "   Download: https://nodejs.org/"
   exit 1
 fi
 
-chmod +x "$PROJECT_DIR/bin/gruenderwerk.mjs"
-
-if command -v npm >/dev/null 2>&1; then
-  echo "📦 Registriere globalen Terminal-Befehl 'gruenderwerk'..."
-  (cd "$PROJECT_DIR" && npm link) || echo "ℹ️  Tipp: Start jederzeit über 'npm run app' im Projektordner."
+SCRIPT_DIR=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
-if [ "$(uname -s)" = "Linux" ] && [ -d "$HOME/.local/share/applications" ]; then
-  DESKTOP_FILE="$HOME/.local/share/applications/gruenderwerk.desktop"
-  cat > "$DESKTOP_FILE" <<EOF
-[Desktop Entry]
-Type=Application
-Name=GründerWerk
-Comment=Unternehmens-, Immobilien- & Lebens-Simulation
-Exec=node $PROJECT_DIR/bin/gruenderwerk.mjs
-Terminal=false
-Categories=Game;Simulation;
-EOF
-  echo "✅ Linux-App-Starter erstellt: $DESKTOP_FILE"
+if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/bin/gruenderwerk.mjs" ]; then
+  chmod +x "$SCRIPT_DIR/bin/gruenderwerk.mjs" "$SCRIPT_DIR/bin/create-shortcut.mjs"
+  if command -v npm >/dev/null 2>&1; then
+    echo "📦 Registriere Terminal-Befehl 'gruenderwerk'..."
+    (cd "$SCRIPT_DIR" && npm link) || echo "ℹ️  Hinweis: Start jederzeit über 'npm run app' im Projektordner."
+  fi
+  node "$SCRIPT_DIR/bin/create-shortcut.mjs"
+else
+  echo "📦 Lade & installiere GründerWerk direkt von GitHub..."
+  npm install -g github:nicolasb-wq/Gr-nderwerk
 fi
 
-echo "✅ Installation fertig! Starte das Spiel jetzt einfach mit: gruenderwerk"
+echo ""
+echo "🚀 Fertig! Du findest GründerWerk jetzt als App-Icon auf deinem Desktop (und kannst es jederzeit mit 'gruenderwerk' im Terminal starten)."
 echo ""

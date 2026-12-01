@@ -6,37 +6,32 @@
 
 ---
 
-## 💻 Direkt vom Terminal auf dem PC installieren & als Desktop-App starten
+## 💻 Einfache 1-Zeilen-Installation als Desktop-App (Windows, macOS & Linux)
 
-Voraussetzung: **Node.js 18+** (keine externen Pakete nötig).  
-🌐 **Direkt im Browser spielen (GitHub Pages):** https://nicolasb-wq.github.io/Gr-nderwerk/
+Voraussetzung: **Node.js 18+** (https://nodejs.org/ — sonst keine Pakete nötig).  
+🌐 **Oder direkt ohne Installation im Browser spielen:** https://nicolasb-wq.github.io/Gr-nderwerk/
 
-### ⚡ 1-Zeilen-Installation (Windows, macOS & Linux)
+### ⚡ Universal-Befehl für alle Systeme (Windows, macOS & Linux)
 ```bash
 npm install -g github:nicolasb-wq/Gr-nderwerk
-gruenderwerk
 ```
-→ Startet **GründerWerk** sofort als eigenständige **Desktop-App** (eigenes Fenster ohne Browser-Adresszeile).  
+**Was dabei automatisch passiert:**
+- 🪟 **Windows:** Erstellt das **Desktop-App-Icon `GründerWerk`** (mit eigenem Icon) & richtet den Terminal-Befehl `gruenderwerk` automatisch im `PATH` ein.
+- 🍎 **macOS:** Erstellt die native Desktop-App **`GründerWerk.app`** (inkl. App-Icon) direkt auf dem Schreibtisch (und in `~/Applications`).
+- 🐧 **Linux:** Erstellt das **Desktop-App-Icon `GründerWerk`** (unterstützt `~/Desktop` & `~/Schreibtisch`) sowie einen Eintrag im Anwendungsmenü.
+
+Danach einfach **Doppelklick auf das Desktop-App-Icon** oder im Terminal **`gruenderwerk`** eingeben!  
 *(Deinstallieren jederzeit mit: `npm uninstall -g gruenderwerk-simulation`)*
 
-### 🪟 Windows (PowerShell — inkl. Desktop-Verknüpfung „GründerWerk“)
-```powershell
-git clone https://github.com/nicolasb-wq/Gr-nderwerk.git gruenderwerk
-cd gruenderwerk
-.\install-windows.ps1
-gruenderwerk
-```
-*(Alternativ nach dem Klonen einfach Doppelklick auf `start-app.bat` oder `npm run app`.)*
+### 🖱️ Alternativ: 1-Zeilen-Web-Installer pro Betriebssystem
 
-### 🍎 macOS & 🐧 Linux (Terminal)
-```bash
-git clone https://github.com/nicolasb-wq/Gr-nderwerk.git gruenderwerk
-cd gruenderwerk
-chmod +x install-unix.sh && ./install-unix.sh
-gruenderwerk
-```
+| System | 1-Zeilen-Befehl im Terminal / PowerShell |
+| :--- | :--- |
+| **🪟 Windows (PowerShell)** | `irm https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-windows.ps1 \| iex` |
+| **🍎 macOS (Terminal)** | `curl -fsSL https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-unix.sh \| bash` |
+| **🐧 Linux (Terminal)** | `curl -fsSL https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-unix.sh \| bash` |
 
-### 🚀 Einmalig ohne Installation direkt von GitHub starten (`npx`)
+### 🚀 Einmalig ohne Installation testen (`npx`)
 ```bash
 npx github:nicolasb-wq/Gr-nderwerk
 ```
