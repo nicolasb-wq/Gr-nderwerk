@@ -4,11 +4,15 @@
   "description": "GründerWerk — Interaktive Unternehmens-, Immobilien-, Steuer-, Team- & Lebens-Simulation",
   "type": "module",
   "license": "MIT",
+  "bin": {
+    "gruenderwerk": "./bin/gruenderwerk.mjs"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
     "start": "node server.mjs",
+    "app": "node ./bin/gruenderwerk.mjs",
     "dev": "node server.mjs",
     "test": "node --test tests/*.test.mjs"
   }

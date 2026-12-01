@@ -172,9 +172,22 @@ const ui = {
   glossaryKey: 'startup',
   leaderboardEntries: [],
   scoreSubmitted: false,
+  deferredInstallPrompt: null,
   toast: null,
   toastTimer: null
 };
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  ui.deferredInstallPrompt = e;
+  render();
+});
 
 function saveGame() {
   if (!ui.game) return;
@@ -335,6 +348,16 @@ function renderStartScreen() {
             <div class="glass-info-pill">🧭 <strong>Maßgeschneiderte Schritte:</strong> Werkstatt, Rechtsform, Räume &amp; Rollen passen sich dem Startup an</div>
             <div class="glass-info-pill">🏡 <strong>Privat, Job &amp; Nova:</strong> Hauptberuf, Eigenheim, Ehegattensplitting &amp; KI-Stabschefin</div>
           </div>
+
+          ${
+            ui.deferredInstallPrompt
+              ? `<div style="margin-top:12px;">
+                  <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);background:#ffffff;box-shadow:var(--shadow-soft);" data-action="install-pwa">
+                    📲 GründerWerk als Desktop-App installieren (auch offline spielbar)
+                  </button>
+                </div>`
+              : ''
+          }
 
           ${
             saved && !saved.gameOver
@@ -2987,6 +3010,16 @@ document.addEventListener('click', async (e) => {
   const act = el.dataset.action;
 
   switch (act) {
+    case 'install-pwa':
+      if (ui.deferredInstallPrompt) {
+        const promptEvent = ui.deferredInstallPrompt;
+        ui.deferredInstallPrompt = null;
+        promptEvent.prompt();
+        const choice = await promptEvent.userChoice.catch(() => ({ outcome: 'dismissed' }));
+        if (choice?.outcome === 'accepted') showToast('📲 GründerWerk wird als Desktop-App installiert!');
+        render();
+      }
+      break;
     case 'prev-arch':
       playTone('click');
       ui.archIndex = (ui.archIndex - 1 + FOUNDER_ARCHETYPES.length) % FOUNDER_ARCHETYPES.length;

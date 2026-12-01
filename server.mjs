@@ -16,6 +16,7 @@ const MIME_TYPES = {
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -144,6 +145,34 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`GruenderWerk Simulation laeuft auf http://localhost:${PORT}`);
-});
+export function startGruenderWerkServer(preferredPort = PORT) {
+  return new Promise((resolve, reject) => {
+    let portToTry = preferredPort;
+    const onError = (err) => {
+      if (err.code === 'EADDRINUSE' && portToTry < preferredPort + 20) {
+        portToTry += 1;
+        server.listen(portToTry, '127.0.0.1');
+      } else {
+        reject(err);
+      }
+    };
+    server.on('error', onError);
+    server.once('listening', () => {
+      server.off('error', onError);
+      const addr = server.address();
+      const activePort = typeof addr === 'object' && addr ? addr.port : portToTry;
+      resolve({ server, port: activePort, url: `http://127.0.0.1:${activePort}` });
+    });
+    server.listen(portToTry, '127.0.0.1');
+  });
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  normalize(process.argv[1]).toLowerCase() === normalize(fileURLToPath(import.meta.url)).toLowerCase();
+
+if (isDirectRun) {
+  startGruenderWerkServer(PORT).then(({ port }) => {
+    console.log(`GruenderWerk Simulation laeuft auf http://localhost:${port}`);
+  });
+}

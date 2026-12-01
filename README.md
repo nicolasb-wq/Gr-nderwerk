@@ -58,13 +58,16 @@ npm test
 
 ---
 
-## 🌐 Hosting auf GitHub Pages (ohne Backend)
+## 🌐 Hosting auf GitHub Pages (sofort spielbar ohne Backend)
 
-Alle Asset-Pfade im Ordner `public/` sind vollständig relativ (`./styles/main.css`, `./js/app.js`, `./assets/...`). Das Spiel nutzt bei fehlendem Backend automatisch einen `localStorage`-Fallback für Spielstand und Bestenliste:
+Alle Asset-Pfade im Ordner `public/` sind vollständig relativ (`./styles/main.css`, `./js/app.js`, `./assets/...`). Dank der Root-`index.html` und `.nojekyll` funktioniert das Spiel direkt mit der Standard-Einstellung von GitHub Pages (inkl. `localStorage`-Fallback für Spielstand & Bestenliste):
 
-1. Lade dieses Repository auf GitHub hoch.
-2. Aktiviere unter **Settings → Pages** die Veröffentlichung aus dem Branch (z. B. über eine GitHub Action, die den Ordner `public/` deployed, oder indem du den Inhalt von `public/` in deinen Pages-Ordner legst).
-3. Fertig — das Spiel läuft 100 % clientseitig im Browser!
+1. Entpacke `gruenderwerk-github.zip` und lade alle Dateien/Ordner in dein GitHub-Repository hoch (wichtig: den **Inhalt** des ZIPs ins Root deines Repos, nicht die `.zip`-Datei selbst!).
+2. Gehe im Repository auf **Settings → Pages**.
+3. Wähle unter **Build and deployment → Source**: **Deploy from a branch**, dann Branch **`main`** (bzw. `master`) und Ordner **`/ (root)`** → **Save**.
+4. Nach ca. 1–2 Minuten ist das Spiel direkt unter `https://<dein-name>.github.io/<dein-repo>/` (oder direkt unter `.../public/`) spielbar!
+
+*(Alternativ kannst du unter **Settings → Pages → Source** auch **GitHub Actions** auswählen — der enthaltene Workflow `.github/workflows/pages.yml` veröffentlicht `public/` automatisch.)*
 
 ---
 
