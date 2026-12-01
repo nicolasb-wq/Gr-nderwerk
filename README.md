@@ -1,1 +1,103 @@
-# Gr-nderwerk
+# 🏛️ GründerWerk — Unternehmens-, Immobilien-, Steuer- & Lebens-Simulation
+
+**GründerWerk** ist eine interaktive, browserbasierte Wirtschafts- und Gründungssimulation ohne externe Abhängigkeiten (Vanilla ES-Module + schlanker Node.js-Server). Du gründest ein eigenes Tech-, Produktions- oder Immobilienunternehmen — wahlweise direkt in Vollzeit oder sicher aus einem Angestelltenverhältnis heraus — und steuerst Finanzen, Team, Immobilien, Steuern, Marketing und dein Privatleben bis zum eigenen Imperium.
+
+> **Gesamtindex:** `💰 Persönliches Gesamtvermögen × 🌍 Gemeinwohl-Faktor = GründerWerk-Index`
+
+---
+
+## ✨ Hauptfunktionen
+
+### 🧭 12 Geschäftsmodelle mit branchenspezifischen Abläufen
+Gründungsschritte (6-stufige Werkstatt mit Kanzlei- & Bankenprüfung), Rechtsformen, Hauptquartier-Räume, Fachrollen, Marketing-Kanäle und Markt-Ereignisse passen sich automatisch an deine Branche an:
+- **🏘️ Immobilien-Unternehmen (3 Modelle):** *Bestands-Immobilien (vvGmbH)*, *Projektentwickler & Bauträger*, *Quartiers- & Gewerbe-Umnutzer*
+- **⚙️ Produktion & GreenTech (4 Modelle):** z. B. *Quartiers-Energiespeicher*, *Mehrweg-Logistik*, *Pflege-Sensorik*
+- **💻 Software & KI (5 Modelle):** z. B. *KI-Wissensplattform*, *B2B-Automatisierung*, *Lern- & Gesundheits-Apps*
+
+### 🏗️ Realistischer Immobilien-Unternehmensbereich (`🏘️ Portfolio & Bau`)
+- **Ankaufs-Exposés & Due Diligence:** Baugutachten (-2.800 €) zur Aufdeckung versteckter Mängel, Kaufpreis- & Makler-Verhandlung, Kaufnebenkosten (GrESt nach Bundesland, Notar, Makler bzw. 0 % Off-Market) und 3 Bank-Finanzierungsstrukturen (30 % / 20 % / 10 % EK, Zins & Tilgung).
+- **Aktives Bestands-Management je Haus:** Kaltmiete im Rahmen des Mietspiegels, Leerstandsvermietung, energetische **GEG-/KfW-Sanierung** (`G` → `B`/`A+` inkl. KfW-Zuschuss), **Dachgeschoss-Nachverdichtung** (+neue Wohneinheiten), **4-%-Restnutzungsdauer-AfA-Gutachten** und steuerfreie **Nachbeleihung (72 % LTV)**.
+- **5-Phasen-Bauträger-Projektentwicklung:** *1. Grundstück & Baugrundgutachten → 2. Bauantrag (§ 34 / Bürgerdialog) → 3. MaBV-Vorvertrieb (30 %-Hürde) → 4. Rohbau (GU-Festpreis vs. Einzelvergabe) → 5. Abnahme & Verwertung* (WEG-Einzelverkauf, Global-Exit oder Eigenbestand mit **5 % § 7b Neubau-AfA**).
+
+### 🧾 Realistisches Steuer- & Gesellschaftsrecht
+- Rechtsformen **UG**, **GmbH**, **vermögensverwaltende GmbH (vvGmbH · 0 % Gewerbesteuer nach § 9 Nr. 1 GewStG)** und **Holding + Objekt-GmbH (95 % steuerfreie Share-Deal-Exits nach § 8b KStG)** inklusive Überwachung der **3-Objekt-Grenze**.
+- Gebäude- & Hardware-**AfA**, **Verlustvortrag**, verbrauchbarer **Investitionsabzugsbetrag (IAB § 7g)**, **25 % Forschungszulage**, lokale Gewerbesteuer-Hebesätze und wählbare Steuerkanzlei-Stufen.
+
+### 💸 Interaktives Monatskosten-Cockpit & AP-Entwicklung
+- **Centgenaue Aufschlüsselung** aller laufenden Ausgaben (Personal inkl. 20 % AG-Abgaben, Basis-Fixkosten, variable Stück-/Objektkosten, Büro & Betrieb, Marketing, Kapitaldienst, Steuern & ESG) mit direkter Anpassung im Cockpit (Stundenumfang, Entlassung, Energiespar-Upgrades, Untervermietung, Tilgung).
+- **F&E-Entwicklungsbaum:** Dauerhafte Kostensenkung (*Overhead-Verschlankung*, *Stückkosten-Optimierung*) sowie **zusätzliche Aktionspunkte (AP)** durch Prozess-/KI-Automatisierung (bis zu +3 dauerhafte Zusatz-AP/Monat + Automatisierungs-Sprints).
+
+### 🤝 Team, positionsabhängige Weiterbildungen & Mitarbeiter-Ideenschmiede
+- Individuelle Personalakten (Name, Titel, Abteilung, Präsenz/Hybrid/Remote/4-Tage-Woche, 100 %/80 %/60 %, Zielvereinbarung, 1-on-1 Coaching, Prämien, ESOP-Beteiligung, Beförderung bis C-Level).
+- **Rollen- & positionsabhängige Weiterbildungen** (z. B. HOAI/VOB-Bauleitung, § 26a WEG-Verwalter, dena-Energieberater, Cloud-Architektur, Junior-Bootcamp, Executive-MBA).
+- **Eigene Mitarbeiter-Ideen:** Mitarbeitende entwickeln Produkt-Features, gründen **Tochterfirmen (Spin-offs mit 45 % Holding-Anteil & monatlicher Gewinnabführung)** aus oder liefern lizenzierbare Schwester-Firmenideen.
+
+### 🔍 Ruhiger Investoren-Rhythmus, Marketing-Pult, Hauptberuf, Privatleben & KI-Assistentin Nova
+- **Investoren:** Unaufgeforderte Anfragen treffen maximal **1× pro Jahr** ein; zusätzlich aktive Suche nach Business Angel, Wachstums-VC, Family Office oder **Stiller Beteiligung / Mezzanine (0 % Anteilsabgabe)**.
+- **Angestelltenverhältnis & Privatleben:** Start neben dem Hauptberuf (Chef-Genehmigung, Teilzeit-Brücke, Abfindung, Gründungszuschuss), Wohnen (Miete/Eigenheim), Beziehung & Hochzeit (**Ehegattensplitting**), Kinder & Kindergeld sowie **0,25-%-Elektro-Dienstwagen**.
+- **Assistentin Nova:** Proaktive Empfehlungen, 1× monatlich kostenloser Direktauftrag (0 AP) und 5 schaltbare Autopilots.
+
+---
+
+## 🚀 Schnellstart (Lokal mit Node.js)
+
+Voraussetzung: **Node.js 18+** (keine `npm install`-Abhängigkeiten erforderlich!).
+
+```bash
+# 1. Server starten
+npm start
+
+# 2. Im Browser öffnen
+# http://localhost:4173
+```
+
+### Automatisierte Tests ausführen
+```bash
+npm test
+```
+
+---
+
+## 🌐 Hosting auf GitHub Pages (ohne Backend)
+
+Alle Asset-Pfade im Ordner `public/` sind vollständig relativ (`./styles/main.css`, `./js/app.js`, `./assets/...`). Das Spiel nutzt bei fehlendem Backend automatisch einen `localStorage`-Fallback für Spielstand und Bestenliste:
+
+1. Lade dieses Repository auf GitHub hoch.
+2. Aktiviere unter **Settings → Pages** die Veröffentlichung aus dem Branch (z. B. über eine GitHub Action, die den Ordner `public/` deployed, oder indem du den Inhalt von `public/` in deinen Pages-Ordner legst).
+3. Fertig — das Spiel läuft 100 % clientseitig im Browser!
+
+---
+
+## 📁 Projektstruktur
+
+```text
+├── public/
+│   ├── index.html                  # Einstiegspunkt
+│   ├── styles/main.css             # Responsive UI & 3D-Diorama-Styling
+│   ├── assets/                     # 3D-Raum- & Charakter-Illustrationen
+│   └── js/
+│       ├── app.js                  # UI-Renderer, Views & Interaktion
+│       ├── engine.js               # Zentrale Simulations- & Monats-Engine
+│       ├── data.js                 # Geschäftsmodelle, Räume, Steuern, Glossar
+│       ├── realestate_company.js   # Objektmarkt, Finanzierung & 5-Phasen-Bauträger
+│       ├── sector_profiles.js      # Branchen-Werkstätten, Raum- & Rollenprofile
+│       ├── operations_and_growth.js# Investorensuche, Weiterbildungen, Ideen & AP-F&E
+│       ├── life_and_proptech.js    # Hauptberuf, Privatleben, Marketing & Nova
+│       ├── scenes.js               # Dynamische SVG-Szenen (Hausbestand, Privat, Job)
+│       ├── avatars.js              # Prozedurale 3D-SVG-Avatare
+│       ├── charts.js               # Cap-Table-Kreisdiagramm & Verlaufskurve
+│       ├── audio.js                # Web-Audio-Soundeffekte
+│       └── prng.js                 # Deterministischer Zufallsgenerator & Formatierung
+├── tests/
+│   └── engine.test.mjs             # Automatisierte Unit- & Regressions-Tests
+├── server.mjs                      # Minimaler Node.js HTTP- & Bestenlisten-Server
+├── package.json
+├── .gitignore
+└── LICENSE
+```
+
+---
+
+## 📄 Lizenz
+
+Veröffentlicht unter der [MIT-Lizenz](LICENSE).

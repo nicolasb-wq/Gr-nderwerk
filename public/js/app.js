@@ -1,0 +1,4028 @@
+import {
+  FOUNDER_ARCHETYPES,
+  STARTUP_IDEAS,
+  HQ_PROPERTIES,
+  BUILDING_UPGRADES,
+  INVESTMENT_PROPERTIES,
+  TAX_ADVISOR_TIERS,
+  STAFF_ROLES,
+  SENIORITY_LEVELS,
+  EMPLOYEE_GOALS,
+  WORK_MODELS,
+  TOWER_ROOMS,
+  ESG_MEASURES,
+  MILESTONES,
+  RIVAL_RACES,
+  ANGEL_STARTUPS,
+  LEGACY_PROJECTS,
+  ACHIEVEMENTS,
+  GLOSSARY,
+  WEEKLY_CHALLENGE
+} from './data.js';
+import {
+  PRIVATE_HOMES,
+  PRIVATE_CARS,
+  RELATIONSHIP_STAGES,
+  MARKETING_CHANNELS,
+  ASSISTANT_TASKS
+} from './life_and_proptech.js';
+import {
+  FINANCING_MODES,
+  DEV_PLOT_TEMPLATES,
+  BAUTRAEGER_PHASES
+} from './realestate_company.js';
+import {
+  getSectorType,
+  isRealEstateSector,
+  getSectorBusinessPlanSteps,
+  getSectorLabels
+} from './sector_profiles.js';
+import {
+  INVESTOR_SEARCH_PROFILES,
+  getTrainingCoursesForEmployee,
+  AP_RD_TIERS,
+  COST_RD_UPGRADES
+} from './operations_and_growth.js';
+import {
+  ensureV6State,
+  createNewGame,
+  incorporateCompany,
+  computeMetrics,
+  getEmployeePower,
+  getProductStageName,
+  getNextStageInfo,
+  refreshApplicantPool,
+  hireApplicant,
+  updateEmployeeProfile,
+  careForEmployee,
+  trainEmployee,
+  promoteEmployee,
+  dismissEmployee,
+  triggerTeamIdeaWorkshop,
+  resolveEmployeeIdea,
+  sellSpinoffStake,
+  developApUpgrade,
+  runAutomationApSprint,
+  developCostUpgrade,
+  searchForInvestors,
+  setTaxAdvisorTier,
+  toggleAutoTaxReserve,
+  formIabTaxReserve,
+  claimResearchTaxCredit,
+  upgradeToHoldingOrVvGmbh,
+  rentHqProperty,
+  buyHqProperty,
+  refinanceRealEstate,
+  installBuildingUpgrade,
+  toggleSubleaseDesks,
+  buyInvestmentProperty,
+  repayMortgageChunk,
+  refreshPropertyMarket,
+  inspectPropertyDeal,
+  negotiatePropertyDeal,
+  acquirePortfolioBuilding,
+  managePortfolioBuilding,
+  startBautraegerProject,
+  stepBautraegerProject,
+  notifyEmployer,
+  setJobHours,
+  performEmployerDuty,
+  quitDayJob,
+  negotiateSeveranceExit,
+  setCeoSalary,
+  payDividendToPrivate,
+  changePrivateHome,
+  selectPrivateCar,
+  advanceRelationshipAction,
+  updateMarketingConfig,
+  upgradeAssistant,
+  toggleAssistantAutopilot,
+  runAssistantDirectTask,
+  getAssistantAdvice,
+  adjustPriceByPct,
+  toggleEsgMeasure,
+  takeCreditLine,
+  repayCreditLine,
+  executeRoomAction,
+  resolveInvestorOffer,
+  executeIpo,
+  investAsBusinessAngel,
+  launchVcFund,
+  setLegacyPledgePct,
+  fundLegacyProject,
+  triggerCompanyExit,
+  advanceMonth,
+  resolveWorldEvent,
+  buildFounderDiploma
+} from './engine.js';
+import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
+import { renderCharacterAvatar } from './avatars.js';
+import {
+  renderPrivateLifeSceneSVG,
+  renderEmploymentSceneSVG,
+  renderRealEstatePortfolioSceneSVG
+} from './scenes.js';
+import { renderCapTablePieSVG, renderHistoryChartSVG } from './charts.js';
+import { playTone, isSoundEnabled, toggleSound } from './audio.js';
+
+const STORAGE_KEY = 'gruenderwerk_save_v6';
+const urlParams = new URLSearchParams(window.location.search);
+
+const ui = {
+  screen: 'start',
+  archIndex: 0,
+  ideaSectorFilter: 'all',
+  selectedFinancingMode: 'balanced',
+  showGroupBox: Boolean(urlParams.get('gruppe')),
+  serialBonusNext: 0,
+  setup: {
+    founderName: 'Alex',
+    mode: 'ceo',
+    sideHustle: false,
+    groupCode: (urlParams.get('gruppe') || '').trim().toUpperCase(),
+    ideaId: STARTUP_IDEAS[0].id,
+    companyName: STARTUP_IDEAS[0].defaultCompany,
+    bpStepIdx: 0,
+    bpScore: 0,
+    bpFeedback: null,
+    bpEffects: {
+      chosenPrice: null,
+      bpDemandBonus: 0,
+      bpKnowledge: 0,
+      bpHype: 0,
+      bpDevPenalty: 0,
+      bpChurnBonus: 0,
+      sixMonthGoal: 45
+    },
+    planGrade: 'A',
+    bankGrant: 12000
+  },
+  game: null,
+  elevatorFloor: 1,
+  elevatorMoving: false,
+  peopleRoleFilter: 'all',
+  selectedEmpId: null,
+  showNovaModal: false,
+  showQuitConfirmModal: false,
+  editingProfile: false,
+  roomBubbleOverride: null,
+  hideBubble: false,
+  inspectContractDeal: null,
+  modal: null,
+  glossaryKey: 'startup',
+  leaderboardEntries: [],
+  scoreSubmitted: false,
+  toast: null,
+  toastTimer: null
+};
+
+function saveGame() {
+  if (!ui.game) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ui.game));
+  } catch {
+    // ignore
+  }
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('gruenderwerk_save_v5');
+    if (!raw) return null;
+    const g = JSON.parse(raw);
+    if (g && (g.version === 6 || g.version === 5) && g.companyName) return ensureV6State(g);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function clearSavedGame() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('gruenderwerk_save_v5');
+  } catch {
+    // ignore
+  }
+}
+
+function showToast(msg) {
+  ui.toast = msg;
+  const live = document.getElementById('live-announcer');
+  if (live) live.textContent = msg;
+  if (ui.toastTimer) clearTimeout(ui.toastTimer);
+  ui.toastTimer = setTimeout(() => {
+    ui.toast = null;
+    render();
+  }, 3400);
+}
+
+function spawnConfetti() {
+  const emojis = ['✨', '🚀', '🎉', '⭐', '💎', '🌿'];
+  for (let i = 0; i < 18; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.textContent = emojis[i % emojis.length];
+    el.style.left = `${8 + Math.random() * 84}vw`;
+    el.style.animationDuration = `${1.3 + Math.random() * 0.9}s`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2300);
+  }
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function lex(key, label) {
+  return `<button type="button" class="lex-term" data-action="open-lex" data-key="${esc(key)}">${esc(label)}</button>`;
+}
+
+const LOCAL_LB_KEY = 'gruenderwerk_local_leaderboard_v1';
+
+function readLocalLeaderboard(groupCode = '') {
+  try {
+    const arr = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
+    if (!Array.isArray(arr)) return [];
+    const filtered = groupCode ? arr.filter((e) => (e.groupCode || '') === groupCode) : arr;
+    return filtered.sort((a, b) => (b.finalScore || 0) - (a.finalScore || 0)).slice(0, 25);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchLeaderboard(groupCode = '') {
+  try {
+    const q = groupCode ? `?gruppe=${encodeURIComponent(groupCode)}` : '';
+    const res = await fetch(`./api/leaderboard${q}`);
+    if (res.ok) {
+      const data = await res.json();
+      ui.leaderboardEntries = data.entries || [];
+      return;
+    }
+  } catch {
+    // Statisches Hosting (z. B. GitHub Pages): Lokale Bestenliste nutzen!
+  }
+  ui.leaderboardEntries = readLocalLeaderboard(groupCode);
+}
+
+async function submitScoreOnce() {
+  if (!ui.game || ui.scoreSubmitted) return;
+  ui.scoreSubmitted = true;
+  const m = computeMetrics(ui.game);
+  const dip = buildFounderDiploma(ui.game);
+  const payload = {
+    companyName: ui.game.companyName,
+    founderName: ui.game.founderName,
+    archetype: ui.game.archetypeId,
+    mode: ui.game.mode,
+    groupCode: ui.game.groupCode,
+    monthsSurvived: ui.game.month,
+    founderWealth: m.totalFounderWealth,
+    impactMultiplier: m.impactMultiplier,
+    finalScore: m.gruenderWerkIndex,
+    rankTitle: dip.rankTitle
+  };
+  try {
+    const arr = readLocalLeaderboard('');
+    arr.push(payload);
+    localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(arr.slice(0, 50)));
+  } catch {
+    // ignore
+  }
+  try {
+    await fetch('./api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch {
+    // ignore in static hosting
+  }
+  await fetchLeaderboard(ui.game.groupCode);
+  render();
+}
+
+// ==================== 1. START SCREEN ====================
+function renderStartScreen() {
+  const saved = loadGame();
+  const arch = FOUNDER_ARCHETYPES[ui.archIndex];
+  const nextArch = FOUNDER_ARCHETYPES[(ui.archIndex + 1) % FOUNDER_ARCHETYPES.length];
+
+  return `
+    <div class="start-screen">
+      <div class="start-bg-photo" aria-hidden="true"></div>
+      <div class="start-bg-veil" aria-hidden="true"></div>
+
+      <main class="start-layout">
+        <section>
+          <div class="rocket-app-icon" aria-hidden="true">🏛️</div>
+          <h1 class="start-brand-title">GründerWerk</h1>
+          <p class="start-subtitle">Unternehmens-, Immobilien-, Steuer- &amp; Lebens-Simulation</p>
+
+          <p class="start-copy">
+            Gründe ein Tech- oder <strong>Immobilien-Startup</strong>, starte auf Wunsch aus dem ${lex('nebenerwerb', 'Angestelltenverhältnis')},
+            gestalte dein <strong>Privatleben</strong> (Wohnen, Beziehung, Auto, Familie) und lass dir von <strong>Assistentin Nova</strong> Aufgaben abnehmen.<br/>
+            Dein Gesamtindex = 💰 Vermögen × 🌍 ${lex('impact', 'Gemeinwohl')}.
+          </p>
+
+          <div class="info-pills-stack">
+            <div class="glass-info-pill">🏘️ <strong>Immobilien-Unternehmen:</strong> vvGmbH/Holding, Objekt-Ankauf, GEG/KfW &amp; 5-Phasen-Bauträger</div>
+            <div class="glass-info-pill">🧭 <strong>Maßgeschneiderte Schritte:</strong> Werkstatt, Rechtsform, Räume &amp; Rollen passen sich dem Startup an</div>
+            <div class="glass-info-pill">🏡 <strong>Privat, Job &amp; Nova:</strong> Hauptberuf, Eigenheim, Ehegattensplitting &amp; KI-Stabschefin</div>
+          </div>
+
+          ${
+            saved && !saved.gameOver
+              ? `
+            <div style="margin-top:14px;max-width:465px;background:#ffffff;border:2px solid #059669;border-radius:16px;padding:11px 15px;display:flex;justify-content:space-between;align-items:center;gap:10px;box-shadow:var(--shadow-soft);">
+              <div style="font-size:0.84rem;">
+                <strong>💾 Aktives Spiel: ${esc(saved.companyName)}</strong><br/>
+                <span style="color:var(--text-muted);">Monat ${saved.month} · Firma ${formatEUR(saved.cash)} · Privat ${formatEUR(saved.privateLife.savings)}</span>
+              </div>
+              <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="resume-saved">▶️ Weiter</button>
+            </div>`
+              : ''
+          }
+        </section>
+
+        <section class="setup-card" aria-label="Neues Spiel konfigurieren">
+          <h2>Neues Spiel starten ${ui.serialBonusNext > 0 ? `<span class="rank-badge">+${formatEUR(ui.serialBonusNext)} Erfahrungs-Bonus!</span>` : ''}</h2>
+          <p class="setup-sub">Drei Schritte bis zum Start in dein Unternehmerleben.</p>
+
+          <div class="step-label"><span class="step-num">1</span> Dein Name:</div>
+          <input id="inp-boss-name" class="clean-input" value="${esc(ui.setup.founderName)}" maxlength="26" />
+
+          <div class="step-label"><span class="step-num">2</span> Deine Gründer-Persönlichkeit (${ui.archIndex + 1}/9):</div>
+          <div class="carousel-row">
+            <button type="button" class="carousel-nav" data-action="prev-arch" aria-label="Vorherige Persönlichkeit">‹</button>
+            <div class="archetype-showcase">
+              <div class="arch-card">
+                <div class="arch-avatar-box">${renderCharacterAvatar(arch.id, arch.emoji, arch.bg)}</div>
+                <strong style="font-size:0.94rem;display:block;">${esc(arch.name)}</strong>
+                <div style="font-size:0.76rem;color:var(--text-body);margin-top:2px;">${esc(arch.tagline)}</div>
+                <div style="font-size:0.7rem;color:var(--brand-indigo);font-weight:700;margin-top:4px;">${esc(arch.perks[0])} · ${esc(arch.perks[1])}</div>
+              </div>
+              <button type="button" class="arch-peek" data-action="next-arch" title="Nächste Persönlichkeit">
+                <div class="arch-avatar-box">${renderCharacterAvatar(nextArch.id, nextArch.emoji, nextArch.bg)}</div>
+                <strong style="font-size:0.8rem;display:block;">${esc(nextArch.name)}</strong>
+                <div style="font-size:0.69rem;color:var(--text-muted);margin-top:2px;">${esc(nextArch.tagline)}</div>
+              </button>
+            </div>
+            <button type="button" class="carousel-nav" data-action="next-arch" aria-label="Nächste Persönlichkeit">›</button>
+          </div>
+
+          <div class="step-label"><span class="step-num">3</span> Spielmodus:</div>
+          <div class="mode-duo">
+            <button type="button" class="mode-choice ${ui.setup.mode === 'casual' ? 'active-casual' : ''}" data-action="pick-mode" data-mode="casual">
+              <strong style="display:block;font-size:0.92rem;">🚀 Direktstart</strong>
+              <span style="font-size:0.75rem;color:var(--text-body);">Sofort loslegen und Hauptquartier, Immobilien &amp; Privatleben entdecken.</span>
+            </button>
+            <button type="button" class="mode-choice ${ui.setup.mode === 'ceo' ? 'active-ceo' : ''}" data-action="pick-mode" data-mode="ceo">
+              <strong style="display:block;font-size:0.92rem;">🎓 Vorstands-Modus</strong>
+              <span style="font-size:0.75rem;color:var(--text-body);">Mit 6-stufiger Finanzplan-Werkstatt, Förderkredit, Handelsregister &amp; Urkunde.</span>
+            </button>
+          </div>
+
+          <button type="button" class="sidehustle-toggle ${ui.setup.sideHustle ? 'on' : ''}" data-action="toggle-sidehustle">
+            <span>💼 Ich bin angestellt – erst mal nebenbei im Hauptberuf gründen (15.000 € Erspartes, festes Gehalt, Chef-Genehmigung &amp; Teilzeit/Abfindung)</span>
+            <span>${ui.setup.sideHustle ? '✅' : '○'}</span>
+          </button>
+
+          <button type="button" class="btn-cta" data-action="go-ideas">🚀 Geschäftsmodell wählen →</button>
+
+          <div style="margin-top:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.78rem;">
+            <button type="button" class="lex-term" data-action="start-weekly-challenge">
+              🏆 Wochen-Meisterschaft (${esc(WEEKLY_CHALLENGE.companyName)})
+            </button>
+            <button type="button" class="lex-term" data-action="toggle-group-box">
+              🏫 Gruppen-Code &amp; Rangliste
+            </button>
+          </div>
+
+          ${
+            ui.showGroupBox
+              ? `
+            <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+              <input id="inp-group-code" class="clean-input" style="padding:7px 11px;font-size:0.84rem;" placeholder="Gruppen-Code z. B. GW-2026" value="${esc(ui.setup.groupCode)}" />
+              <button type="button" class="btn-soft" data-action="random-group">🎲</button>
+              <button type="button" class="btn-soft" data-action="open-leaderboard">🏆 Liste</button>
+            </div>`
+              : ''
+          }
+        </section>
+      </main>
+    </div>
+  `;
+}
+
+// ==================== 2. GESCHÄFTSMODELL-AUSWAHL (INKL. 2 IMMOBILIEN-STARTUPS!) ====================
+function renderDots(count) {
+  return `<span class="dots">${[1, 2, 3, 4, 5].map((n) => `<span class="dot-pip ${n <= count ? 'filled' : ''}"></span>`).join('')}</span>`;
+}
+
+function renderIdeasScreen() {
+  const filteredIdeas = STARTUP_IDEAS.filter((idea) => {
+    if (ui.ideaSectorFilter === 'immo') return isRealEstateSector(idea.id);
+    if (ui.ideaSectorFilter === 'hw') return getSectorType(idea.id) === 'hardware_green';
+    if (ui.ideaSectorFilter === 'saas') return getSectorType(idea.id) === 'software_saas';
+    return true;
+  });
+
+  const sectorBadgeFor = (idea) => {
+    if (idea.id === 'immo-bestand') return '🏘️ vvGmbH · Bestands-Portfolio & AfA';
+    if (idea.id === 'immo-dev') return '🏗️ 5-Phasen-Bauträger · MaBV & KfW';
+    if (idea.id === 'proptech-living') return '🏭 Gewerbe-Konversion & Quartier';
+    if (getSectorType(idea.id) === 'hardware_green') return `⚙️ Serien-Fertigung · ${idea.fairPrice} €/M.`;
+    return `💻 SaaS-Plattform · ${idea.fairPrice} €/M.`;
+  };
+
+  const selectedIdea = STARTUP_IDEAS.find((i) => i.id === ui.setup.ideaId) || STARTUP_IDEAS[0];
+  const selLabels = getSectorLabels(selectedIdea.id);
+
+  return `
+    <main class="wizard-wrap">
+      <div class="wizard-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h1 style="margin:0;font-size:1.68rem;">Welches Unternehmen gründest du, ${esc(ui.setup.founderName)}?</h1>
+            <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.9rem;">
+              Gründungsschritte, Rechtsformen, Hauptquartier-Räume, Fachrollen und Kennzahlen passen sich automatisch an deine Branche an!
+            </p>
+          </div>
+          <button type="button" class="btn-soft" data-action="back-start">← Zurück</button>
+        </div>
+
+        <div class="sector-filter-bar" role="tablist" aria-label="Branchenfilter">
+          <button type="button" class="btn-soft" style="${ui.ideaSectorFilter === 'all' ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="filter-idea-sector" data-sec="all">Alle (${STARTUP_IDEAS.length})</button>
+          <button type="button" class="btn-soft" style="${ui.ideaSectorFilter === 'immo' ? 'background:#059669;color:#fff;border-color:#059669;' : ''}" data-action="filter-idea-sector" data-sec="immo">🏘️ Immobilien-Unternehmen (3)</button>
+          <button type="button" class="btn-soft" style="${ui.ideaSectorFilter === 'hw' ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="filter-idea-sector" data-sec="hw">⚙️ Produktion &amp; GreenTech (4)</button>
+          <button type="button" class="btn-soft" style="${ui.ideaSectorFilter === 'saas' ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="filter-idea-sector" data-sec="saas">💻 Software &amp; KI (5)</button>
+        </div>
+
+        <div style="margin-top:12px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;background:var(--surface-soft);padding:11px 15px;border-radius:14px;">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <label for="inp-company-name" style="font-weight:700;font-size:0.88rem;">🏷️ Firmenname:</label>
+            <input id="inp-company-name" class="clean-input" style="max-width:260px;padding:7px 12px;" value="${esc(ui.setup.companyName)}" maxlength="28" />
+          </div>
+          <div style="font-size:0.79rem;color:var(--text-body);">
+            🧭 <strong>Angepasster Pfad für ${esc(selectedIdea.name)}:</strong>
+            ${
+              selLabels.isImmo
+                ? 'Immobilien-Kalkulation (Faktor/DSCR) · Notar-Wahl (vvGmbH / Holding / Bauträger-GmbH) · +235.000 € Objekt-EK-Pool'
+                : getSectorType(selectedIdea.id) === 'hardware_green'
+                  ? 'Stücklisten- & Serienfertigungs-Werkstatt · Ingenieur- & Serviceteam · Forschungszulage'
+                  : 'SaaS-Unit-Economics · Produktlabor & Kanal-Steuerpult · VC-Skalierung'
+            }
+          </div>
+        </div>
+
+        <div class="ideas-grid">
+          ${filteredIdeas
+            .map(
+              (idea) => `
+            <button type="button" class="idea-card ${ui.setup.ideaId === idea.id ? 'selected' : ''}" data-action="select-idea" data-id="${idea.id}">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:6px;">
+                <strong style="font-size:0.98rem;">${idea.emoji} ${esc(idea.name)}</strong>
+                <span style="font-size:0.71rem;font-weight:800;color:${idea.isRealEstateStartup ? '#059669' : 'var(--brand-indigo)'};">
+                  ${sectorBadgeFor(idea)}
+                </span>
+              </div>
+              <p style="font-size:0.78rem;color:var(--text-body);margin:6px 0 8px;">${esc(idea.desc)}</p>
+              <div class="dot-row"><span>Kapitalbedarf</span> ${renderDots(idea.ratings.kosten)}</div>
+              <div class="dot-row"><span>Skalierbarkeit</span> ${renderDots(idea.ratings.wachstum)}</div>
+              <div class="dot-row"><span>Gemeinwohl</span> ${renderDots(idea.ratings.impact)}</div>
+              <div class="dot-row"><span>Marktrisiko</span> ${renderDots(idea.ratings.risiko)}</div>
+            </button>`
+            )
+            .join('')}
+        </div>
+
+        <div style="margin-top:20px;display:flex;justify-content:flex-end;">
+          <button type="button" class="btn-cta" style="max-width:360px;margin:0;" data-action="confirm-idea">
+            ${
+              ui.setup.mode === 'ceo'
+                ? isRealEstateSector(selectedIdea.id)
+                  ? '🏛️ Weiter zur Immobilien-Prüfung (6 Schritte) →'
+                  : '🎓 Weiter zur Branchen-Werkstatt (6 Schritte) →'
+                : '🚀 Direkt gründen & starten!'
+            }
+          </button>
+        </div>
+      </div>
+    </main>
+  `;
+}
+
+// ==================== 3. BRANCHENSPEZIFISCHE WERKSTATT ====================
+function renderWorkshopScreen() {
+  const idea = STARTUP_IDEAS.find((i) => i.id === ui.setup.ideaId) || STARTUP_IDEAS[0];
+  const steps = getSectorBusinessPlanSteps(idea);
+  const current = steps[ui.setup.bpStepIdx];
+  const sectorTitle = isRealEstateSector(idea.id)
+    ? '🏘️ Immobilien-Ankaufs- & Bankenprüfung'
+    : getSectorType(idea.id) === 'hardware_green'
+      ? '⚙️ Serien- & Fertigungs-Werkstatt'
+      : '💻 SaaS- & Plattform-Werkstatt';
+
+  return `
+    <main class="wizard-wrap" style="max-width:820px;">
+      <div class="wizard-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span style="font-size:0.8rem;font-weight:800;color:${isRealEstateSector(idea.id) ? '#059669' : 'var(--brand-indigo)'};text-transform:uppercase;">
+            ${sectorTitle} · ${esc(current.title)}
+          </span>
+          <span style="font-size:0.8rem;color:var(--text-muted);">
+            ${
+              isRealEstateSector(idea.id)
+                ? '🏦 +235.000 € Objekt-Eigenkapitalpool bei Freigabe'
+                : ui.setup.sideHustle
+                  ? '💼 Nebenerwerbs-Start'
+                  : '👵 Familien-Startkapital: 5.000 €'
+            }
+          </span>
+        </div>
+        <div class="mini-progress" style="height:8px;margin-top:9px;">
+          <span style="width:${((ui.setup.bpStepIdx + 1) / steps.length) * 100}%;background:${isRealEstateSector(idea.id) ? '#059669' : 'var(--brand-indigo)'};"></span>
+        </div>
+        <div class="advisor-banner">
+          <div class="advisor-portrait">${renderCharacterAvatar('kanzlei', '🏛️', '#e0e7ff')}</div>
+          <div>
+            <strong style="display:block;font-size:0.94rem;">Dr. Henrik Thaler · ${isRealEstateSector(idea.id) ? 'Immobilienfinanzierung, Steuerrecht & Kreditausschuss' : 'Kanzlei & Förderbank'}</strong>
+            <p style="margin:5px 0 0;font-size:0.96rem;">${esc(current.question)}</p>
+          </div>
+        </div>
+        ${
+          ui.setup.bpFeedback
+            ? `
+          <div style="background:#f0fdf4;border:2px solid #059669;border-radius:16px;padding:15px 18px;">
+            <strong style="color:#065f46;">💡 Einschätzung:</strong>
+            <p style="margin:6px 0 12px;">${esc(ui.setup.bpFeedback)}</p>
+            <button type="button" class="btn-cta" style="margin:0;max-width:220px;padding:10px 16px;" data-action="next-bp-step">Weiter →</button>
+          </div>`
+            : `<div class="bp-options-stack">${current.options.map((opt, idx) => `<button type="button" class="bp-option-btn" data-action="answer-bp" data-idx="${idx}"><strong style="font-size:0.98rem;display:block;">${esc(opt.label)}</strong><span style="font-size:0.84rem;color:var(--text-body);">${esc(opt.desc)}</span></button>`).join('')}</div>`
+        }
+      </div>
+    </main>
+  `;
+}
+
+function renderBankResultScreen() {
+  const idea = STARTUP_IDEAS.find((i) => i.id === ui.setup.ideaId) || STARTUP_IDEAS[0];
+  return `
+    <main class="wizard-wrap" style="max-width:700px;">
+      <div class="wizard-card" style="text-align:center;">
+        <div style="width:96px;height:96px;margin:0 auto 12px;border-radius:22px;overflow:hidden;border:3px solid #c7d2fe;">
+          ${renderCharacterAvatar('kanzlei', '🏛️', '#e0e7ff')}
+        </div>
+        <span style="background:#fef3c7;color:#92400e;padding:5px 14px;border-radius:999px;font-weight:800;font-size:0.84rem;">
+          📋 Konzept-Note ${esc(ui.setup.planGrade)}
+        </span>
+        <h1 style="margin:12px 0 8px;">Bereit zum Start, ${esc(ui.setup.founderName)}!</h1>
+        <p style="color:var(--text-body);max-width:540px;margin:0 auto 16px;">
+          ${
+            isRealEstateSector(idea.id)
+              ? `Der Kreditausschuss gibt grünes Licht: ${esc(ui.setup.companyName)} startet inklusive +235.000 € Objekt-Eigenkapital und +${formatEUR(ui.setup.bankGrant)} Zuschuss für deinen ersten Hausankauf oder Bauträger-Start!`
+              : ui.setup.sideHustle
+                ? 'Du startest sicher aus deinem Angestelltenverhältnis heraus mit 10.000 € Firmenkapital und 15.000 € privatem Erspartem!'
+                : `Zu den 5.000 € Familien-Startgeld erhält ${esc(ui.setup.companyName)} +${formatEUR(ui.setup.bankGrant)} Gründerzuschuss!`
+          }
+        </p>
+        <button type="button" class="btn-cta" style="max-width:340px;margin:10px auto 0;" data-action="launch-from-workshop">
+          🏢 Notariat &amp; Hauptquartier öffnen!
+        </button>
+      </div>
+    </main>
+  `;
+}
+
+// ==================== 4. TOPBAR & HAUPTQUARTIER ====================
+function renderApDots(current, max) {
+  return Array.from({ length: max }).map((_, i) => `<span class="ap-dot ${i < current ? 'filled' : ''}"></span>`).join('');
+}
+
+function formatLegalFormBadge(g) {
+  if (g.isPublicIpo) return 'REIT/AG 🔔';
+  if (g.legalForm === 'vvgmbh') return 'vvGmbH (§9)';
+  if (g.legalForm === 'holding') return 'Holding (§8b)';
+  return g.legalForm ? g.legalForm.toUpperCase() : '';
+}
+
+function renderTopGameBar(g, m) {
+  const idea = STARTUP_IDEAS.find((i) => i.id === g.ideaId) || STARTUP_IDEAS[0];
+  return `
+    <header class="game-topbar">
+      <div class="topbar-left">
+        <button type="button" class="mini-rocket" style="border:none;" data-action="back-to-tower" title="Zum Hauptquartier">🏛️</button>
+        <strong style="font-size:1.02rem;">GründerWerk</strong>
+        <span style="color:var(--text-body);font-weight:600;font-size:0.88rem;">
+          ${idea.emoji} ${esc(g.companyName)} ${formatLegalFormBadge(g)} · Monat ${g.month}
+        </span>
+      </div>
+
+      <div class="topbar-icons">
+        ${
+          g.job.employed
+            ? `<button type="button" class="icon-pill-btn ${g.view === 'job' ? 'highlight' : ''}" data-action="open-view" data-view="job">
+                💼 Hauptberuf (${g.job.hoursPct}%)
+              </button>`
+            : ''
+        }
+        ${
+          g.isRealEstateStartup || m.pf.buildingCount > 0 || g.realEstate.devProjects.length > 0
+            ? `<button type="button" class="icon-pill-btn ${g.view === 'immo-hub' ? 'highlight' : ''}" style="border-color:#059669;color:#047857;" data-action="open-immo-hub">
+                🏘️ Portfolio &amp; Bau (${m.pf.totalUnits} WE · ${g.realEstate.devProjects.length} Bau)
+              </button>`
+            : `<button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="realestate">
+                🏢 Büro (${m.usedDesks}/${m.hq.maxDesks})
+              </button>`
+        }
+        <button type="button" class="icon-pill-btn ${g.view === 'costs' ? 'highlight' : ''}" style="border-color:#e11d48;color:#be123c;" data-action="open-view" data-view="costs" title="Monatskosten exakt aufschlüsseln & direkt senken">
+          💸 Kosten (${formatCompactEUR(m.totalCashOutflow)})
+        </button>
+        <button type="button" class="icon-pill-btn ${g.view === 'privatelife' ? 'highlight' : ''}" data-action="open-view" data-view="privatelife">
+          🏡 Privatleben (${formatCompactEUR(g.privateLife.savings)})
+        </button>
+        <button type="button" class="icon-pill-btn" data-action="quick-nav" data-room="people">
+          👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})
+        </button>
+        <button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="taxes">
+          🧾 Steuern (${(m.effectiveTaxRate * 100).toFixed(1)}%)
+        </button>
+        <button type="button" class="icon-pill-btn highlight" data-action="open-view" data-view="penthouse">
+          🏙️ Imperium
+        </button>
+        <button type="button" class="icon-pill-btn" data-action="toggle-sound">${isSoundEnabled() ? '🔊' : '🔇'}</button>
+        <button type="button" class="icon-pill-btn" data-action="open-lex" data-key="${g.isRealEstateStartup ? 'vvgmbh' : 'startup'}">📖</button>
+        <button type="button" class="icon-pill-btn" data-action="go-home">🏠</button>
+      </div>
+    </header>
+  `;
+}
+
+function renderRoomFooterHint(room, g, m, labels) {
+  switch (room.id) {
+    case 'chef':
+      return g.isRealEstateStartup
+        ? `Verwaltung (${g.price} €) · Kaltmiete <span class="gold">+${formatCompactEUR(m.pf.monthlyColdRent)}/M.</span>`
+        : `${esc(labels.priceNoun)} (${g.price} €) ${g.job.employed ? '· <span class="gold">💼 Nebenjob</span>' : '· <span class="gold">gratis</span>'}`;
+    case 'scale':
+      return g.isRealEstateStartup
+        ? `${g.realEstate.marketDeals.length} Exposés · <span class="gold">${m.pf.buildingCount} Häuser / ${g.realEstate.devProjects.length} Bau</span>`
+        : `${g.markets} Markt · Auslastung ${Math.min(100, Math.round((g.customers / m.maxCapacity) * 100))}%`;
+    case 'studio':
+      return g.isRealEstateStartup ? `Richtfest &amp; PR · <span class="gold">-3.000 €</span>` : `Live-Auftritt · <span class="gold">-3.000 €</span>`;
+    case 'lab':
+      return `${g.isRealEstateStartup ? 'BIM &amp; Sanierung' : 'Entwickeln'} · <span class="gold">ab -${formatNumber(Math.round(m.baseDevCost * 0.45))} €</span>`;
+    case 'hype':
+      return `Kanal-Pult (${formatEUR(g.marketing.monthlyBudget)}/M.) &amp; ${g.isRealEstateStartup ? 'Exposés' : 'Kampagnen'}`;
+    case 'people':
+      return `${g.employees.length} Fachkräfte · <span class="gold">Betreuen &amp; Befördern</span>`;
+    case 'cafe':
+      return `${g.isRealEstateStartup ? 'Off-Market-Kontakte' : 'Kundendialog'} · <span class="gold">gratis</span>`;
+    case 'impact':
+      return `Gemeinwohl (${m.impactMultiplier.toFixed(2)}x)`;
+    case 'bank':
+      return `${g.isRealEstateStartup ? 'vvGmbH, AfA &amp; NAV' : 'Steuern, Immo &amp; Wert'}: <span class="gold">${formatCompactEUR(m.valuation)}</span>`;
+    default:
+      return '';
+  }
+}
+
+function renderTowerOverview(g, m) {
+  const elevatorTopByFloor = { 3: 54, 2: 246, 1: 438 };
+  const elevTop = elevatorTopByFloor[ui.elevatorFloor] || 438;
+  const targetRoomId = m.activeMilestone?.targetRoom || null;
+  const labels = getSectorLabels(g.ideaId);
+
+  return `
+    <div class="play-shell">
+      ${renderTopGameBar(g, m)}
+
+      <div class="tower-workspace">
+        <aside class="left-hud" aria-label="Kennzahlen">
+          <div class="kpi-sidebar-card">
+            <div class="hud-stat ${m.burnRate > 0 && m.runwayMonths < 4 ? 'alert' : ''}">
+              <span class="hud-stat-icon">💵</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">FIRMENKASSE · ${lex('runway', m.burnRate > 0 ? `${m.runwayMonths} MON.` : 'PROFITABEL')}</div>
+                <div class="hud-stat-val">${formatEUR(g.cash)}</div>
+              </div>
+            </div>
+
+            <div class="hud-stat">
+              <span class="hud-stat-icon">📈</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">${g.isRealEstateStartup ? 'MIET- & VERWALTUNGSERLÖS' : 'EINNAHMEN / MON.'}</div>
+                <div class="hud-stat-val" style="color:var(--emerald);">${formatEUR(m.revenue + m.totalRentalIncome)}</div>
+              </div>
+            </div>
+
+            <div role="button" tabindex="0" class="hud-stat" style="cursor:pointer;border:1px solid #fecdd3;background:#fff1f2;" data-action="open-view" data-view="costs" title="Klicken: Monatskosten einzeln aufschlüsseln & senken!">
+              <span class="hud-stat-icon">💸</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">KOSTEN / MON. · DETAILS ↗</div>
+                <div class="hud-stat-val" style="color:var(--coral);">${formatEUR(m.totalCashOutflow)}</div>
+              </div>
+            </div>
+
+            ${
+              g.isRealEstateStartup
+                ? `<div role="button" tabindex="0" class="hud-stat" style="cursor:pointer;background:#ecfdf5;border:1px solid #a7f3d0;" data-action="open-immo-hub" title="Immobilien-Portfolio & Bauträger öffnen">
+                    <span class="hud-stat-icon">🏘️</span>
+                    <div class="hud-stat-body">
+                      <div class="hud-stat-lbl">PORTFOLIO · ${lex('dscr', `DSCR ${m.pf.dscr}x`)}</div>
+                      <div class="hud-stat-val" style="color:#065f46;">${m.pf.buildingCount} ${m.pf.buildingCount === 1 ? 'Haus' : 'Häuser'} (${m.pf.totalUnits} WE)</div>
+                    </div>
+                  </div>`
+                : `<div class="hud-stat">
+                    <span class="hud-stat-icon">👥</span>
+                    <div class="hud-stat-body">
+                      <div class="hud-stat-lbl">${esc(labels.customerNoun.toUpperCase())}</div>
+                      <div class="hud-stat-val">${formatNumber(g.customers)}</div>
+                    </div>
+                  </div>`
+            }
+
+            <div class="hud-stat">
+              <span class="hud-stat-icon">⚙️</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">${esc(labels.productNoun.toUpperCase())}</div>
+                <div class="hud-stat-val">Stufe ${g.productLevel} <span style="font-size:0.68rem;color:var(--text-muted);">(${getProductStageName(g.productLevel, g.ideaId)})</span></div>
+                <div class="mini-progress"><span style="width:${Math.min(100, g.productLevel * 5)}%;background:#10b981;"></span></div>
+              </div>
+            </div>
+
+            <div class="hud-stat">
+              <span class="hud-stat-icon">🔥</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">STRAHLKRAFT</div>
+                <div class="hud-stat-val">${Math.round(g.hype)}</div>
+                <div class="mini-progress"><span style="width:${g.hype}%;background:#f59e0b;"></span></div>
+              </div>
+            </div>
+
+            <div class="hud-stat ${m.deskOvercrowded ? 'alert' : ''}">
+              <span class="hud-stat-icon">🤝</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">TEAM · PLÄTZE ${m.usedDesks}/${m.hq.maxDesks}</div>
+                <div class="hud-stat-val">${m.teamCount === 1 ? '1 Person' : `${m.teamCount} Köpfe`} <span style="font-size:0.7rem;color:var(--text-muted);">(😊 ${m.avgMorale}%)</span></div>
+              </div>
+            </div>
+
+            <div class="hud-stat">
+              <span class="hud-stat-icon">🌿</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">${lex('impact', 'GEMEINWOHL')}</div>
+                <div class="hud-stat-val" style="color:#059669;">${m.impactMultiplier.toFixed(2)}x</div>
+              </div>
+            </div>
+
+            <div role="button" tabindex="0" class="hud-stat" style="cursor:pointer;" data-action="open-view" data-view="privatelife" title="Privatleben & Erspartes öffnen">
+              <span class="hud-stat-icon">🏡</span>
+              <div class="hud-stat-body">
+                <div class="hud-stat-lbl">ERSPARTES · ${g.job.employed ? 'JOB LÄUFT' : `GLÜCK ${g.privateLife.happiness}%`}</div>
+                <div class="hud-stat-val">${formatEUR(g.privateLife.savings)}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="navy-control-card">
+            <div class="month-pill-dark">🗓️ Monat ${g.month} · Wissen ${g.knowledge} 🧠</div>
+            <div role="button" tabindex="0" class="ap-dots-bar" style="cursor:pointer;" data-action="open-view" data-view="costs" title="Durch F&E weitere AP freischalten!">
+              ${renderApDots(g.actionsLeft, m.maxAp)}
+              <span style="font-size:0.74rem;color:#cbd5e1;margin-left:4px;">${g.actionsLeft}/${m.maxAp} AP ${m.rdApBonus > 0 ? `(+${m.rdApBonus}⚡)` : '(+⚡F&E)'}</span>
+            </div>
+
+            <button type="button" class="quest-gold-btn" data-action="open-modal" data-modal="milestones">
+              🎯 ${m.activeMilestone ? esc(m.activeMilestone.title) : 'Alle Etappen gemeistert — baue dein Imperium aus!'}
+            </button>
+
+            <div class="navy-mini-duo">
+              <button type="button" class="navy-mini-btn" data-action="open-modal" data-modal="news">
+                📱 Mitteilungen
+                ${g.unreadNews > 0 ? `<span class="unread-dot">${g.unreadNews}</span>` : ''}
+              </button>
+              <button type="button" class="navy-mini-btn" data-action="open-modal" data-modal="races">
+                🏁 Marktrennen
+              </button>
+            </div>
+
+            <div class="ticker-box">${esc(g.tickerText)}</div>
+
+            <button type="button" class="btn-end-month" data-action="end-month">
+              🗓️ Monat abschließen
+            </button>
+          </div>
+        </aside>
+
+        <section class="building-exterior" aria-label="Unternehmenszentrale">
+          <div class="building-roof">
+            <span class="roof-location-badge">
+              ${m.hq.emoji} ${esc(m.hq.name)} (${g.realEstate.hqOwned ? 'Eigentum 🔑' : `${formatEUR(m.hqRent)}/Mon.`})
+            </span>
+            <div class="neon-company-sign">${esc(g.companyName)}</div>
+            <span class="roof-location-badge">
+              🧾 ${m.hasGewStExemption ? '0 % GewSt (§ 9 Nr. 1)' : `Hebesatz ${m.hq.gewerbesteuerHebesatz} %`} · Immo-Netto ${formatCompactEUR(m.netRealEstateEquity)}
+            </span>
+          </div>
+
+          <div class="building-body">
+            <div class="elevator-shaft" aria-hidden="true">
+              <div class="elevator-cable"></div>
+              <div class="elevator-cabin" style="top:${elevTop}px;"></div>
+            </div>
+
+            <div class="floors-stack">
+              ${[3, 2, 1]
+                .map((floorNum) => {
+                  const roomsOnFloor = TOWER_ROOMS.filter((r) => r.floor === floorNum);
+                  const floorEmp = g.employees[3 - floorNum] || null;
+                  return `
+                    <div class="floor-row">
+                      <div class="rooms-grid-3">
+                        ${roomsOnFloor
+                          .map((room) => {
+                            const isQuest = targetRoomId === room.id;
+                            const roomTitle = labels.rooms[room.id]?.name || room.name;
+                            return `
+                              <div
+                                role="button"
+                                tabindex="0"
+                                class="room-diorama-card ${isQuest ? 'quest-target' : ''}"
+                                data-action="enter-room"
+                                data-room="${room.id}"
+                                data-floor="${room.floor}"
+                                aria-label="${esc(roomTitle)}"
+                              >
+                                <img src="${room.image}" alt="${esc(roomTitle)}" class="room-card-img" style="object-position:${room.cropPos || '50% 54%'};" />
+                                <div class="room-card-sheen"></div>
+                                <span class="room-pill-tag" style="background:${room.pillColor};">${room.icon} ${esc(roomTitle)}</span>
+                                ${isQuest ? `<span class="quest-pin">🎯</span>` : ''}
+                                <div class="room-card-footer">${renderRoomFooterHint(room, g, m, labels)}</div>
+                              </div>
+                            `;
+                          })
+                          .join('')}
+                      </div>
+                      ${
+                        floorEmp
+                          ? `<button type="button" class="floor-staff-chip" style="left:${floorNum === 2 ? '52%' : '20%'};" data-action="open-emp-dossier" data-emp="${floorEmp.id}">
+                              <span class="floor-staff-mini-av">${renderCharacterAvatar(floorEmp.avatarSeed, '🙂', '#e0e7ff')}</span>
+                              <span>${floorEmp.morale >= 70 ? '😊' : floorEmp.stress >= 70 ? '😓' : '🙂'} ${esc(floorEmp.name.split(' ')[0])} (Skill ${floorEmp.skill})</span>
+                            </button>`
+                          : ''
+                      }
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== 5. PRIVATLEBEN-ZENTRUM (WOHNEN, BEZIEHUNG, AUTO, FAMILIE) ====================
+function renderPrivateLifeView(g, m) {
+  const life = g.privateLife;
+  const priv = m.priv;
+  const relObj = RELATIONSHIP_STAGES[life.relationshipStage] || RELATIONSHIP_STAGES[0];
+  const nextRel = RELATIONSHIP_STAGES[life.relationshipStage + 1] || null;
+
+  return `
+    <div class="play-shell">
+      ${renderTopGameBar(g, m)}
+
+      <div class="room-detail-wrap">
+        <div class="room-topbar">
+          <div>
+            <h2 style="margin:0;">🏡 Dein Privatleben &amp; Vermögensaufbau</h2>
+            <span style="font-size:0.84rem;color:var(--text-muted);">
+              ${relObj.emoji} ${esc(relObj.label)} · ${life.children} Kind(er) · Lebensglück <strong>${life.happiness}%</strong>
+            </span>
+          </div>
+          <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+        </div>
+
+        ${renderPrivateLifeSceneSVG(life)}
+
+        <div class="room-columns">
+          <!-- Linke Spalte: Private Einnahmen/Ausgaben, GF-Gehalt & Dividende -->
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="white-panel">
+              <h3>💰 Private Monatsbilanz &amp; Erspartes</h3>
+              <div class="stat-line"><span>🏦 Privates Bankguthaben (Erspartes)</span><strong style="font-size:1.1rem;color:var(--brand-indigo);">${formatEUR(life.savings)}</strong></div>
+              <div class="stat-line"><span>🏡 Privates Gesamtvermögen (inkl. Eigenheim)</span><strong>${formatEUR(priv.privateNetWorth)}</strong></div>
+              <div class="stat-line"><span>Netto-Erwerbseinkommen (Steuersatz ${(priv.personalTaxAndSocialRate * 100).toFixed(0)}%)</span><strong style="color:var(--emerald);">+${formatEUR(priv.netEarnedIncome)}</strong></div>
+              ${priv.kindergeld > 0 ? `<div class="stat-line"><span>👶 Kindergeld (${life.children}×)</span><strong style="color:var(--emerald);">+${formatEUR(priv.kindergeld)}</strong></div>` : ''}
+              ${priv.zuschuss > 0 ? `<div class="stat-line"><span>🚀 ${lex('gruendungszuschuss', 'Gründungszuschuss')} (${g.job.gruendungszuschussMonthsLeft} Mon.)</span><strong style="color:var(--emerald);">+1.500 €</strong></div>` : ''}
+              <div class="stat-line"><span>🏠 Wohnen (${esc(priv.home.name)})</span><strong style="color:var(--coral);">-${formatEUR(priv.housingOutflow)}</strong></div>
+              <div class="stat-line"><span>🚗 Mobilität (${esc(priv.car.name)})</span><strong style="color:var(--coral);">-${formatEUR(priv.carPrivateOutflow)}</strong></div>
+              <div class="stat-line"><span>🛒 Alltag, Gesundheit &amp; Familie</span><strong style="color:var(--coral);">-${formatEUR(priv.familyAndLiving)}</strong></div>
+              <div class="stat-line"><span><strong>= Monatliche Privat-Sparrate</strong></span><strong style="color:${priv.monthlySavingsDelta >= 0 ? 'var(--emerald)' : 'var(--coral)'}">${priv.monthlySavingsDelta >= 0 ? '+' : ''}${formatEUR(priv.monthlySavingsDelta)} / Mon.</strong></div>
+
+              <!-- Geschäftsführer-Gehalt & Dividende -->
+              <div style="margin-top:14px;padding:12px;background:var(--surface-soft);border-radius:14px;">
+                <strong style="font-size:0.86rem;display:block;margin-bottom:6px;">💶 Geschäftsführer-Gehalt aus ${esc(g.companyName)} (Betriebsausgabe!):</strong>
+                <div class="slider-control-row">
+                  <span>Brutto: <strong id="lbl-ceo-sal">${formatEUR(life.ceoGrossSalary)}</strong>/Mon.</span>
+                  <input id="rng-ceo-salary" type="range" min="0" max="15000" step="250" value="${life.ceoGrossSalary}" />
+                  <button type="button" class="btn-soft" data-action="apply-ceo-salary">Speichern</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                  <button type="button" class="btn-soft" data-action="pay-dividend" data-amt="10000" ${g.cash < 20000 ? 'disabled' : ''}>🥂 10.000 € Dividende ausschütten</button>
+                  <button type="button" class="btn-soft" data-action="pay-dividend" data-amt="50000" ${g.cash < 60000 ? 'disabled' : ''}>🥂 50.000 € Dividende ausschütten</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Beziehung & Familie -->
+            <div class="white-panel">
+              <h3>❤️ Beziehung, Hochzeit &amp; Familie</h3>
+              <div class="stat-line"><span>Aktueller Status</span><strong>${relObj.emoji} ${esc(relObj.label)}</strong></div>
+              <div class="stat-line"><span>Beziehungs-Harmonie</span><strong>${life.relationshipHarmony}%</strong></div>
+              <div class="stat-line"><span>Kinder im Haushalt</span><strong>${life.children} 👶</strong></div>
+              <p style="font-size:0.8rem;color:var(--text-muted);margin:8px 0;">
+                Zusammenziehen spart 30 % deiner Wohnkosten; eine Hochzeit aktiviert das <strong>Ehegattensplitting</strong> (-5,5 % Einkommensteuer)!
+              </p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-soft" data-action="rel-act" data-type="quality-time">
+                  🌹 Gemeinsame Auszeit (-${life.relationshipStage >= 2 ? 350 : 120} €)
+                </button>
+                ${
+                  nextRel
+                    ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="rel-act" data-type="next-stage">
+                        ${nextRel.emoji} Nächster Schritt: ${esc(nextRel.label.split(' ')[0])}
+                      </button>`
+                    : ''
+                }
+                <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="rel-act" data-type="have-child" ${life.relationshipStage < 2 ? 'disabled' : ''}>
+                  👶 Familienzuwachs planen
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rechte Spalte: Wohnen & Auto -->
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="white-panel">
+              <h3>🏠 Privates Wohnen (Mieten oder Kaufen)</h3>
+              <div style="display:flex;flex-direction:column;gap:9px;">
+                ${PRIVATE_HOMES.map((h) => {
+                  const isCurr = life.homeId === h.id;
+                  const ekNeed = h.purchasePrice ? Math.round(h.purchasePrice * 0.2) : 0;
+                  return `
+                    <div style="padding:10px 13px;border-radius:14px;border:2px solid ${isCurr ? 'var(--brand-indigo)' : 'var(--border-light)'};background:${isCurr ? '#f5f3ff' : 'var(--surface-soft)'};">
+                      <div style="display:flex;justify-content:space-between;">
+                        <strong>${h.emoji} ${esc(h.name)}</strong>
+                        <span style="font-size:0.75rem;color:var(--text-muted);">bis ${h.maxFamilySize} Pers.</span>
+                      </div>
+                      <div style="font-size:0.76rem;color:var(--text-body);margin:3px 0 7px;">${esc(h.desc)}</div>
+                      <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                        <button type="button" class="btn-soft" data-action="priv-home" data-id="${h.id}" data-buy="false" ${isCurr && !life.homeOwned ? 'disabled' : ''}>
+                          ${isCurr && !life.homeOwned ? '📍 Aktuell gemietet' : `Mieten (${formatEUR(h.monthlyRent)}/Mon.)`}
+                        </button>
+                        ${
+                          h.purchasePrice
+                            ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="priv-home" data-id="${h.id}" data-buy="true" ${(isCurr && life.homeOwned) || life.savings < ekNeed ? 'disabled' : ''}>
+                                ${isCurr && life.homeOwned ? '🔑 Dein Eigenheim' : `Kaufen (ab ${formatCompactEUR(ekNeed)} Privat-EK)`}
+                              </button>`
+                            : ''
+                        }
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="white-panel">
+              <h3>🚗 Auto &amp; Mobilität (inkl. ${lex('dienstwagen', '0,25-%-E-Dienstwagen')})</h3>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${PRIVATE_CARS.map((c) => {
+                  const isCurr = life.carId === c.id;
+                  return `
+                    <button type="button" class="mode-choice ${isCurr ? 'active-casual' : ''}" data-action="priv-car" data-id="${c.id}">
+                      <div style="display:flex;justify-content:space-between;">
+                        <strong>${c.emoji} ${esc(c.name)}</strong>
+                        <span style="font-weight:800;color:var(--coral);">-${c.monthlyCost} € privat/Mon.</span>
+                      </div>
+                      <div style="font-size:0.75rem;color:var(--text-body);margin-top:2px;">${esc(c.desc)}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== 6. ANGESTELLTENVERHÄLTNIS / HAUPTBERUF ====================
+function renderJobView(g, m) {
+  const job = g.job;
+  job.NettoText = `${formatEUR(m.priv.netEarnedIncome)} Netto`;
+
+  return `
+    <div class="play-shell">
+      ${renderTopGameBar(g, m)}
+
+      <div class="room-detail-wrap">
+        <div class="room-topbar">
+          <div>
+            <h2 style="margin:0;">💼 Dein Angestelltenverhältnis (${esc(job.employerName)})</h2>
+            <span style="font-size:0.84rem;color:var(--text-muted);">
+              Position: <strong>${esc(job.positionTitle)}</strong> · ${job.hoursPct} % Arbeitszeit · Brutto ${formatEUR(Math.round(job.grossMonthlySalary * (job.hoursPct / 100)))}/Mon.
+            </span>
+          </div>
+          <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+        </div>
+
+        ${renderEmploymentSceneSVG(job)}
+
+        <div class="room-columns">
+          <div class="white-panel">
+            <h3>📋 Pflichten, Leistung &amp; Arbeitsrecht im Hauptberuf</h3>
+            <div class="stat-line"><span>Leistungs-Bewertung der Chefin</span><strong style="color:${job.jobPerformance < 45 ? 'var(--coral)' : 'var(--emerald)'}">${job.jobPerformance} / 100</strong></div>
+            <div class="stat-line"><span>Nebentätigkeits-Genehmigung</span><strong>${job.bossApprovalStatus === 'approved' ? '✅ Schriftlich genehmigt' : job.bossApprovalStatus === 'secret-risk' ? '⚠️ Heimlich (Abmahn-Risiko!)' : '⏳ Noch ungeklärt'}</strong></div>
+            <div class="stat-line"><span>Sparrate aufs Privatkonto</span><strong style="color:var(--emerald);">+${formatEUR(m.priv.monthlySavingsDelta)} / Mon.</strong></div>
+            <div class="stat-line"><span>Aktionspunkte für ${esc(g.companyName)}</span><strong>${m.maxAp} AP / Monat</strong></div>
+
+            <div style="margin-top:14px;display:flex;flex-direction:column;gap:9px;">
+              ${
+                !job.bossNotified
+                  ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="boss-notify" data-honest="true">
+                      ✅ Nebentätigkeit offiziell bei Vorgesetzter anzeigen (empfohlen!)
+                    </button>`
+                  : ''
+              }
+              <button type="button" class="btn-cta" style="margin:0;" data-action="do-job-duty" ${job.workTaskDoneThisMonth ? 'disabled' : ''}>
+                ${job.workTaskDoneThisMonth ? '✅ Monats-Projekt beim Arbeitgeber erledigt' : '💼 Pflicht-Projekt im Hauptjob abliefern (+14 Leistung, Chance auf Beförderung!)'}
+              </button>
+            </div>
+          </div>
+
+          <div class="white-panel">
+            <h3>⏱️ Teilzeit-Brücke, Abfindung oder Vollzeit-Sprung</h3>
+            <p style="font-size:0.83rem;color:var(--text-body);margin-top:0;">
+              Tipp: Reduzierst du im Hauptberuf auf <strong>60 % Teilzeit</strong>, gewinnst du bereits <strong>+1 vollen Aktionspunkt</strong> fürs eigene Unternehmen, behältst aber 60 % deines sicheren Gehalts!
+            </p>
+            <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+              ${[100, 80, 60]
+                .map(
+                  (pct) => `
+                <button type="button" class="btn-soft" style="${job.hoursPct === pct ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="set-job-hours" data-pct="${pct}">
+                  ${pct} % (${pct === 60 ? '2 AP!' : '1 AP'})
+                </button>`
+                )
+                .join('')}
+            </div>
+
+            <div style="padding-top:12px;border-top:1px solid var(--border-light);display:flex;flex-direction:column;gap:9px;">
+              <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="negotiate-severance" ${job.jobPerformance < 65 ? 'disabled' : ''}>
+                🤝 Aufhebungsvertrag mit Abfindung verhandeln (ab 65 Job-Leistung)
+              </button>
+              <button type="button" class="btn-cta" style="margin:0;background:linear-gradient(135deg,#059669,#10b981);" data-action="open-quit-modal">
+                🚀 Job kündigen – 100 % Vollzeit gründen (inkl. Gründungszuschuss-Prüfung)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== 7. IMPERIUMS-PENTHOUSE (INKL. VERMÄCHTNIS-SPENDENQUOTE & SERIEN-BONUS!) ====================
+function renderPenthouseView(g, m) {
+  return `
+    <div class="play-shell">
+      ${renderTopGameBar(g, m)}
+
+      <div class="room-detail-wrap">
+        <div class="white-panel" style="margin-bottom:16px;background:linear-gradient(135deg,#fffbeb,#f3f0ff);border:2px solid #fde68a;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+              <span style="font-size:0.78rem;font-weight:800;color:#92400e;text-transform:uppercase;">🏙️ GründerWerk Imperiums-Penthouse</span>
+              <h1 style="margin:4px 0;">Deine unternehmerische Freiheit, ${esc(g.founderName)}!</h1>
+            </div>
+            <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+          </div>
+
+          <div class="report-kpi-grid" style="margin-top:12px;margin-bottom:0;">
+            <div class="report-kpi-box" style="background:#fff;"><div style="font-size:0.73rem;color:var(--text-muted);">Privat-Erspartes</div><strong style="font-size:1.12rem;color:var(--emerald);">${formatEUR(g.privateLife.savings)}</strong></div>
+            <div class="report-kpi-box" style="background:#fff;"><div style="font-size:0.73rem;color:var(--text-muted);">Gesamtvermögen</div><strong style="font-size:1.12rem;">${formatCompactEUR(m.totalFounderWealth)}</strong></div>
+            <div class="report-kpi-box" style="background:#fff;"><div style="font-size:0.73rem;color:var(--text-muted);">Gemeinwohl-Faktor</div><strong style="font-size:1.12rem;color:#059669;">${m.impactMultiplier.toFixed(2)}x</strong></div>
+            <div class="report-kpi-box" style="background:#fff;"><div style="font-size:0.73rem;color:var(--text-muted);">GründerWerk-Index</div><strong style="font-size:1.18rem;color:var(--brand-indigo);">${formatNumber(m.gruenderWerkIndex)}</strong></div>
+          </div>
+        </div>
+
+        <div class="penthouse-grid">
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="empire-cards-grid">
+              <div class="white-panel">
+                <h3>🏛️ ${esc(g.companyName)} (${g.capTable.founderPct.toFixed(1)} %)</h3>
+                <p style="font-size:0.83rem;color:var(--text-body);">Bewertung: <strong>${formatCompactEUR(m.valuation)}</strong></p>
+                <button type="button" class="btn-cta" style="margin-top:6px;" data-action="execute-ipo" ${g.isPublicIpo || m.valuation < 5_000_000 ? 'disabled' : ''}>
+                  🔔 ${g.isPublicIpo ? 'Börsennotiert ✅' : 'Börsengang (ab 5 Mio. €)'}
+                </button>
+                <button type="button" class="btn-soft" style="width:100%;margin-top:7px;border-color:#059669;color:#047857;" data-action="trigger-exit">
+                  🥂 Firma verkaufen &amp; Urkunde
+                </button>
+                <button type="button" class="btn-soft" style="width:100%;margin-top:7px;color:var(--coral);" data-action="abandon-serial">
+                  🧑‍🚀 Aufgeben &amp; Serien-Neustart (+25.000 € Bonus)
+                </button>
+              </div>
+
+              <div class="white-panel">
+                <h3>🏦 Eigener Beteiligungs-Fonds</h3>
+                <p style="font-size:0.83rem;color:var(--text-body);">15 Mio. € Fondsvolumen („2 und 20“). Ab 1 Mio. € Vermögen &amp; 100k € Eigenanteil.</p>
+                <button type="button" class="btn-cta" data-action="launch-vc-fund" ${g.career.vcFundActive ? 'disabled' : ''}>
+                  ${g.career.vcFundActive ? '✅ Fonds aktiv (+12.000 €/Mon.)' : '🏦 15-Mio.-€-Fonds starten'}
+                </button>
+              </div>
+
+              <div class="white-panel">
+                <h3>🛠️ Sanierungs-Mission</h3>
+                <p style="font-size:0.83rem;color:var(--text-body);">Übernimm eine Krisenfirma mit 95 Kunden, Schulden &amp; 5 gestressten Mitarbeitenden!</p>
+                <button type="button" class="btn-soft" style="width:100%;margin-top:6px;" data-action="start-turnaround">🚨 Sanierung übernehmen</button>
+              </div>
+            </div>
+
+            <div class="white-panel">
+              <h3>👼 Business-Angel-Club</h3>
+              <div class="method-grid-2">
+                ${ANGEL_STARTUPS.map((st) => {
+                  const ex = g.career.angelInvestments.find((a) => a.id === st.id);
+                  return `<div class="method-card" style="text-align:left;"><div style="display:flex;justify-content:space-between;"><strong>${st.emoji} ${esc(st.name)}</strong><span class="rank-badge">${st.equityPct} %</span></div><div style="font-size:0.76rem;color:var(--text-body);margin:4px 0 8px;">${esc(st.pitch)}</div>${ex ? `<strong style="font-size:0.8rem;color:var(--emerald);">${ex.exited ? '🥂 Exit realisiert!' : `📈 Wert: ${formatEUR(ex.currentVal)}`}</strong>` : `<button type="button" class="btn-soft" style="width:100%;" data-action="angel-invest" data-id="${st.id}">💶 ${formatEUR(st.ticket)} investieren</button>`}</div>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="white-panel">
+              <h3>💜 Dein Vermächtnis &amp; Stiftungs-Versprechen</h3>
+              <p style="font-size:0.82rem;color:var(--text-body);margin-top:0;">
+                Welchen Teil deines Vermögens widmest du dauerhaft dem Gemeinwohl?
+              </p>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px;">
+                ${[0, 10, 25, 50, 90]
+                  .map(
+                    (pct) => `
+                  <button type="button" class="btn-soft" style="${g.career.legacyPledgePct === pct ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="set-pledge" data-pct="${pct}">
+                    ${pct} % Versprechen
+                  </button>`
+                  )
+                  .join('')}
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${LEGACY_PROJECTS.map((lp) => {
+                  const done = g.career.legacyProjects.some((p) => p.id === lp.id);
+                  return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 13px;background:var(--surface-soft);border-radius:13px;"><div><strong>${esc(lp.name)}</strong> <span style="color:#059669;font-weight:700;">(+${lp.impactBonus}x)</span><div style="font-size:0.75rem;color:var(--text-body);">${esc(lp.desc)}</div></div><button type="button" class="btn-soft" data-action="fund-legacy" data-id="${lp.id}" ${done ? 'disabled' : ''}>${done ? '✅ Gestiftet' : `${formatCompactEUR(lp.minDonation)} stiften`}</button></div>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="white-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <h3 style="margin:0;">👤 Dein Profil</h3>
+                <button type="button" class="btn-soft" style="white-space:nowrap;padding:4px 10px;font-size:0.78rem;" data-action="toggle-edit-profile">${ui.editingProfile ? 'Fertig' : '✏️ Bearbeiten'}</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;margin-top:12px;">
+                <div style="width:60px;height:60px;border-radius:16px;overflow:hidden;flex-shrink:0;">${renderCharacterAvatar(g.archetypeId, '🚀', '#dcd7fe')}</div>
+                <div style="flex:1;">
+                  ${
+                    ui.editingProfile
+                      ? `<input id="inp-edit-founder" class="clean-input" style="padding:6px 9px;margin-bottom:5px;" value="${esc(g.founderName)}" />
+                         <input id="inp-edit-motto" class="clean-input" style="padding:6px 9px;font-size:0.8rem;" value="${esc(g.founderMotto)}" />`
+                      : `<strong>${esc(g.founderName)}</strong><div style="font-size:0.8rem;color:var(--text-muted);font-style:italic;">„${esc(g.founderMotto)}“</div>`
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="white-panel">
+              <h3>🏅 Ehren-Abzeichen (${g.career.achievements.length}/${ACHIEVEMENTS.length})</h3>
+              <div style="display:flex;flex-direction:column;gap:7px;">
+                ${ACHIEVEMENTS.map((ach) => {
+                  const unlocked = g.career.achievements.includes(ach.id);
+                  return `<div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:11px;background:${unlocked ? '#ecfdf5' : 'var(--surface-soft)'};opacity:${unlocked ? '1' : '0.55'};"><span>${unlocked ? ach.icon : '🔒'}</span><div><strong style="font-size:0.82rem;display:block;">${esc(ach.title)}</strong><span style="font-size:0.72rem;color:var(--text-body);">${esc(ach.desc)}</span></div></div>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== 7B. REALISTISCHES IMMOBILIEN-PORTFOLIO & 5-PHASEN-BAUTRÄGER-ZENTRUM ====================
+function renderEnergyBadge(cls) {
+  const safeClass = cls === 'A+' ? 'Aplus' : cls || 'E';
+  return `<span class="energy-badge energy-${esc(safeClass)}">Energie ${esc(cls)}</span>`;
+}
+
+function renderImmoCompanyHubContent(g, m) {
+  const sub = g.immoHubSubTab || 'market';
+  const fin = FINANCING_MODES.find((f) => f.id === ui.selectedFinancingMode) || FINANCING_MODES[1];
+
+  const kpiStrip = `
+    <div class="immo-kpi-strip">
+      <div class="immo-kpi-card">
+        <span>🏘️ Eigener Hausbestand</span>
+        <strong>${m.pf.buildingCount} ${m.pf.buildingCount === 1 ? 'Haus' : 'Häuser'} · ${m.pf.totalUnits} WE</strong>
+      </div>
+      <div class="immo-kpi-card">
+        <span>💶 Nettokaltmiete / Mon.</span>
+        <strong style="color:var(--emerald);">+${formatEUR(m.pf.monthlyColdRent)}</strong>
+      </div>
+      <div class="immo-kpi-card">
+        <span>🏦 Zins + Tilgung / Mon.</span>
+        <strong style="color:var(--coral);">-${formatEUR(m.pf.monthlyInterest + m.pf.monthlyTilgung)}</strong>
+      </div>
+      <div class="immo-kpi-card">
+        <span>⚖️ ${lex('dscr', 'DSCR (Kapitaldienst)')}</span>
+        <strong style="color:${m.pf.dscr >= 1.2 ? 'var(--emerald)' : 'var(--coral)'};">${m.pf.dscr}x</strong>
+      </div>
+      <div class="immo-kpi-card">
+        <span>🧾 ${lex('sonderafa', 'Gebäude-AfA / Mon.')}</span>
+        <strong style="color:var(--brand-indigo);">${formatEUR(m.pf.monthlyAfa)} steuerfrei</strong>
+      </div>
+      <div class="immo-kpi-card">
+        <span>💎 Netto-Substanz (NAV)</span>
+        <strong>${formatCompactEUR(m.pf.netPortfolioEquity)}</strong>
+      </div>
+    </div>
+  `;
+
+  const subNav = `
+    <div class="subtab-bar" role="tablist" style="margin-bottom:14px;">
+      <button type="button" class="subtab-pill ${sub === 'market' ? 'active' : ''}" data-action="set-immo-subtab" data-sub="market">
+        🔍 Ankaufs-Exposés &amp; Due Diligence (${g.realEstate.marketDeals.length})
+      </button>
+      <button type="button" class="subtab-pill ${sub === 'portfolio' ? 'active' : ''}" data-action="set-immo-subtab" data-sub="portfolio">
+        🏘️ Eigener Hausbestand &amp; Sanierung (${m.pf.buildingCount})
+      </button>
+      <button type="button" class="subtab-pill ${sub === 'bautraeger' ? 'active' : ''}" data-action="set-immo-subtab" data-sub="bautraeger">
+        🏗️ 5-Phasen-Bauträger &amp; Neubau (${g.realEstate.devProjects.length})
+      </button>
+    </div>
+  `;
+
+  // 1) ANKAUFS-EXPOSÉS & DUE DILIGENCE
+  if (sub === 'market') {
+    return `
+      ${kpiStrip}
+      ${subNav}
+      <div class="white-panel" style="margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+          <div>
+            <strong style="font-size:0.92rem;">🏦 Bank-Finanzierungsstruktur (LTV, Zins &amp; Tilgung) für deinen nächsten Ankauf:</strong>
+            <div style="font-size:0.77rem;color:var(--text-muted);">${esc(fin.desc)}</div>
+          </div>
+          <button type="button" class="btn-soft" data-action="immo-refresh-market">🔄 Neue Exposés anfordern</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;">
+          ${FINANCING_MODES.map(
+            (fm) => `
+            <button type="button" class="mode-choice ${ui.selectedFinancingMode === fm.id ? 'active-ceo' : ''}" data-action="pick-fin-mode" data-mode="${fm.id}">
+              <strong style="font-size:0.82rem;display:block;">${esc(fm.label)}</strong>
+              <span style="font-size:0.72rem;color:var(--text-muted);">Tilgung ${(fm.tilgungAnnual * 100).toFixed(1)} % p.a.</span>
+            </button>`
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="immo-deals-grid">
+        ${g.realEstate.marketDeals
+          .map((d) => {
+            const ancPct = d.grunderwerbsteuerPct + d.notaryPct + d.brokerPct;
+            const ancCost = Math.round(d.negotiatedPrice * ancPct);
+            const eqDown = Math.round(d.negotiatedPrice * fin.ekPct);
+            const totalCash = eqDown + ancCost;
+            const estInterest = Math.round(((d.negotiatedPrice - eqDown) * fin.interestAnnual) / 12);
+            const estRent = Math.round(d.annualIstRent / 12);
+            return `
+            <div class="immo-deal-card ${d.offMarket ? 'featured' : ''}">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                <div>
+                  <strong style="font-size:1rem;display:block;">${d.emoji} ${esc(d.title)}</strong>
+                  <span style="font-size:0.76rem;color:var(--text-muted);">📍 ${esc(d.location)} · ${d.units} WE · ${d.areaSqm} m²</span>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+                  ${d.offMarket ? `<span class="rank-badge" style="background:#dcfce7;color:#065f46;">🤫 Off-Market (0 % Makler)</span>` : ''}
+                  ${renderEnergyBadge(d.energyClass)}
+                </div>
+              </div>
+
+              <div class="stat-line">
+                <span>Kaufpreis (Faktor <strong>${d.factor}x</strong> · Rendite <strong>${d.grossYieldPct}%</strong>)</span>
+                <strong>${d.negotiated ? `<s style="color:var(--text-muted);font-weight:500;">${formatEUR(d.askingPrice)}</s> ` : ''}${formatEUR(d.negotiatedPrice)}</strong>
+              </div>
+              <div class="stat-line">
+                <span>Ist-Miete → Mietspiegel-Potenzial</span>
+                <strong>${d.istRentSqm.toFixed(2)} € → <span style="color:var(--emerald);">${d.mietspiegelMaxSqm.toFixed(2)} €/m²</span> (Leerstand ${Math.round(d.vacancyPct * 100)}%)</strong>
+              </div>
+              <div class="stat-line">
+                <span>Nebenkosten (${(ancPct * 100).toFixed(2)}% GrESt/Notar/Makler)</span>
+                <span style="color:var(--coral);">+${formatEUR(ancCost)}</span>
+              </div>
+              <div class="stat-line">
+                <span><strong>Benötigtes Eigenkapital (${Math.round(fin.ekPct * 100)}% EK + NK)</strong></span>
+                <strong style="color:var(--brand-indigo);">${formatEUR(totalCash)}</strong>
+              </div>
+              <div style="font-size:0.74rem;color:var(--text-muted);">
+                Monats-Vorschau ab Tag 1: Kaltmiete +${formatEUR(estRent)} vs. Bankzins -${formatEUR(estInterest)} · Ausbaupotenzial: +${d.canAddAtticUnits} DG-Wohnungen &amp; ${(d.kfwSubsidyPct * 100).toFixed(0)} % KfW-Zuschuss
+              </div>
+
+              ${
+                d.inspected
+                  ? `<div style="padding:8px 10px;border-radius:10px;font-size:0.76rem;background:${d.hasHiddenDefect ? '#fffbeb' : '#ecfdf5'};border:1px solid ${d.hasHiddenDefect ? '#fbbf24' : '#86efac'};">
+                      ${d.hasHiddenDefect ? `⚠️ <strong>Baugutachten:</strong> ${esc(d.possibleDefect.text)} (jetzt Preis stark nachverhandeln!)` : '✅ <strong>Baugutachten:</strong> Trockene Substanz, kein versteckter Sanierungsstau!'}
+                    </div>`
+                  : ''
+              }
+
+              <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:4px;">
+                <button type="button" class="btn-soft" data-action="immo-inspect" data-id="${d.dealId}" ${d.inspected || g.cash < 2800 ? 'disabled' : ''}>
+                  ${d.inspected ? '✅ Geprüft' : '🔍 Gutachten (-2.800 €)'}
+                </button>
+                <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="immo-negotiate" data-id="${d.dealId}" ${d.negotiated ? 'disabled' : ''}>
+                  ${d.negotiated ? '🤝 Verhandelt' : '🤝 Preis verhandeln'}
+                </button>
+                <button type="button" class="btn-cta" style="margin:0;flex:1;min-width:170px;padding:9px 12px;" data-action="immo-buy" data-id="${d.dealId}" ${g.cash < totalCash ? 'disabled' : ''}>
+                  ✍️ Notariell kaufen (-${formatCompactEUR(totalCash)})
+                </button>
+              </div>
+            </div>`;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  // 2) EIGENER HAUSBESTAND & AKTIVES ASSET-MANAGEMENT
+  if (sub === 'portfolio') {
+    return `
+      ${kpiStrip}
+      ${subNav}
+      <div class="white-panel" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div style="font-size:0.82rem;">
+          ⚖️ <strong>Steuerstatus &amp; 3-Objekt-Grenze:</strong> Verkaufte Bestandsobjekte: <strong>${g.taxes.soldObjectsCount} / 3</strong> ·
+          Rechtsform: <strong>${formatLegalFormBadge(g)}</strong>
+          ${
+            g.legalForm === 'holding'
+              ? '<span style="color:var(--emerald);font-weight:700;"> (95 % steuerfreie Objekt-Exits nach § 8b KStG &amp; 0 % GewSt aktiv!)</span>'
+              : g.legalForm === 'vvgmbh'
+                ? '<span style="color:var(--emerald);font-weight:700;"> (0 % Gewerbesteuer nach § 9 Nr. 1 GewStG — Vorsicht ab dem 4. Objektverkauf!)</span>'
+                : '<span style="color:var(--text-muted);"> (Tipp: Im Steuer-Cockpit auf vvGmbH oder Holding upgraden!)</span>'
+          }
+        </div>
+        <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="refinance-re" ${m.pf.buildingCount === 0 && !g.realEstate.hqOwned ? 'disabled' : ''}>
+          🏦 Wertzuwachs steuerfrei nachbeleihen (72 % LTV)
+        </button>
+      </div>
+
+      ${
+        g.realEstate.portfolioBuildings.length === 0
+          ? `<div class="white-panel" style="text-align:center;padding:28px;">
+              <h3 style="margin-top:0;">🏘️ Dein Immobilien-Portfolio ist bereit für das erste Haus</h3>
+              <p style="color:var(--text-body);max-width:520px;margin:6px auto 16px;">
+                Sichte im Ankaufs-Markt realistische Mehrfamilienhäuser, beauftrage ein Baugutachten, verhandle den Kaufpreis herunter und hebe über GEG-Sanierung &amp; Dachgeschoss-Ausbau stille Reserven!
+              </p>
+              <button type="button" class="btn-cta" style="max-width:320px;margin:0 auto;" data-action="set-immo-subtab" data-sub="market">
+                🔍 Jetzt Ankaufs-Exposés prüfen →
+              </button>
+            </div>`
+          : `<div class="immo-deals-grid">
+              ${g.realEstate.portfolioBuildings
+                .map((b) => {
+                  const coldRent = Math.round(b.areaSqm * (1 - b.vacancyPct) * b.rentPerSqm);
+                  const interest = Math.round((b.debt * b.interestAnnual) / 12);
+                  const tilgung = Math.round((b.debt * b.tilgungAnnual) / 12);
+                  const bauDiscount = Math.min(0.25, m.rolePower.dev * 0.06 + g.productLevel * 0.004);
+                  const grossReno = Math.round(b.renovationCost * (1 - bauDiscount));
+                  const denaBonus = Math.min(0.08, m.rolePower.ai * 0.03);
+                  const kfwGrant = Math.round(grossReno * (b.kfwSubsidyPct + denaBonus));
+                  const netReno = Math.max(0, grossReno - kfwGrant);
+                  const netEquity = Math.max(0, b.marketValue - b.debt);
+
+                  return `
+                  <div class="immo-deal-card ${b.renovatedGeg ? 'featured' : ''}">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                      <div>
+                        <strong style="font-size:1rem;display:block;">${b.emoji} ${esc(b.title)}</strong>
+                        <span style="font-size:0.76rem;color:var(--text-muted);">📍 ${esc(b.location)} · ${b.units} WE · ${b.areaSqm} m²</span>
+                      </div>
+                      ${renderEnergyBadge(b.energyClass)}
+                    </div>
+
+                    <div class="stat-line">
+                      <span>Kaltmiete (Mietspiegel max. ${b.mietspiegelMaxSqm.toFixed(2)} €/m²)</span>
+                      <strong style="color:var(--emerald);">${b.rentPerSqm.toFixed(2)} €/m² (+${formatEUR(coldRent)}/M.)</strong>
+                    </div>
+                    <div class="stat-line">
+                      <span>Leerstand / Kapitaldienst (Zins + Tilgung)</span>
+                      <span><strong>${Math.round(b.vacancyPct * 100)} %</strong> · <span style="color:var(--coral);">-${formatEUR(interest + tilgung)}/M.</span></span>
+                    </div>
+                    <div class="stat-line">
+                      <span>Ertragswert / Restschuld (Netto-EK ${formatCompactEUR(netEquity)})</span>
+                      <strong>${formatCompactEUR(b.marketValue)} / -${formatCompactEUR(b.debt)}</strong>
+                    </div>
+                    <div class="stat-line">
+                      <span>Steuerfreie Gebäude-AfA</span>
+                      <strong style="color:var(--brand-indigo);">${(b.afaRateAnnual * 100).toFixed(0)} % p.a. (${formatEUR(Math.round((b.costBasis * 0.8 * b.afaRateAnnual) / 12))}/M.)</strong>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:4px;">
+                      <button type="button" class="btn-soft" data-action="immo-manage" data-id="${b.id}" data-act="adjust-rent" data-val="0.6">
+                        💶 Miete +0,60 €/m²
+                      </button>
+                      <button type="button" class="btn-soft" data-action="immo-manage" data-id="${b.id}" data-act="fill-vacancy" ${b.vacancyPct <= 0.02 || g.cash < 1600 ? 'disabled' : ''}>
+                        ${b.vacancyPct <= 0.02 ? '✅ Vollvermietet' : '🔑 Neu vermieten (-1,6k €)'}
+                      </button>
+                      <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="immo-manage" data-id="${b.id}" data-act="geg-renovate" ${b.renovatedGeg || g.cash < netReno ? 'disabled' : ''}>
+                        ${b.renovatedGeg ? '☀️ GEG saniert ✅' : `☀️ GEG/KfW (-${formatCompactEUR(netReno)})`}
+                      </button>
+                      <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="immo-manage" data-id="${b.id}" data-act="build-attic" ${b.atticBuilt || !b.canAddAtticUnits || g.cash < b.atticCost ? 'disabled' : ''}>
+                        ${b.atticBuilt || !b.canAddAtticUnits ? '🏗️ DG ausgebaut ✅' : `🏗️ +${b.canAddAtticUnits} DG-WE (-${formatCompactEUR(b.atticCost)})`}
+                      </button>
+                      <button type="button" class="btn-soft" data-action="immo-manage" data-id="${b.id}" data-act="afa-gutachten" ${b.afaRateAnnual >= 0.04 || g.cash < 2200 ? 'disabled' : ''}>
+                        ${b.afaRateAnnual >= 0.04 ? '🧾 4%-AfA aktiv ✅' : '🧾 4%-AfA-Gutachten (-2,2k €)'}
+                      </button>
+                      <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="immo-manage" data-id="${b.id}" data-act="sell-building">
+                        💰 Verkaufen (~+${formatCompactEUR(netEquity)})
+                      </button>
+                    </div>
+                  </div>`;
+                })
+                .join('')}
+            </div>`
+      }
+    `;
+  }
+
+  // 3) 5-PHASEN-BAUTRÄGER & PROJEKTENTWICKLUNG
+  return `
+    ${kpiStrip}
+    ${subNav}
+
+    ${
+      g.realEstate.devProjects.length > 0
+        ? `<div style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px;">
+            ${g.realEstate.devProjects
+              .map((p) => {
+                const phaseInfo = BAUTRAEGER_PHASES.find((bp) => bp.phase === p.phase) || BAUTRAEGER_PHASES[0];
+                return `
+                <div class="white-panel" style="border:2px solid var(--brand-indigo);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                    <div>
+                      <strong style="font-size:1.04rem;">${p.emoji} ${esc(p.title)}</strong>
+                      <span style="font-size:0.8rem;color:var(--text-muted);"> · 📍 ${esc(p.location)} · ${p.units} WE (${p.livingSqm} m²) · Ziel-Volumen ${formatCompactEUR(p.targetSaleVolume)}</span>
+                    </div>
+                    <span class="rank-badge">Phase ${p.phase}/5 · ${lex('mabv', `Vorvertrieb ${p.presalePct}%`)}</span>
+                  </div>
+
+                  <div class="phase-stepper">
+                    ${BAUTRAEGER_PHASES.map(
+                      (st) => `
+                      <div class="phase-step ${p.phase > st.phase ? 'done' : p.phase === st.phase ? 'active' : ''}">
+                        ${p.phase > st.phase ? '✅ ' : ''}${esc(st.name)}
+                      </div>`
+                    ).join('')}
+                  </div>
+
+                  <p style="font-size:0.83rem;color:var(--text-body);margin:6px 0 10px;">
+                    🧭 <strong>Aktueller Projektschritt:</strong> ${esc(phaseInfo.hint)}
+                  </p>
+
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    ${
+                      p.phase === 1
+                        ? `<button type="button" class="btn-cta" style="margin:0;max-width:340px;" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="soil-report" ${g.cash < 4500 ? 'disabled' : ''}>
+                            🧪 Baugrundgutachten beauftragen (-4.500 € · schützt vor Nachträgen!)
+                          </button>
+                          <button type="button" class="btn-soft" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="skip">
+                            🎲 Ohne Gutachten direkt zum Bauantrag
+                          </button>`
+                        : p.phase === 2
+                          ? `<button type="button" class="btn-cta" style="margin:0;max-width:380px;" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="citizen-dialog" ${g.cash < 5500 ? 'disabled' : ''}>
+                              🤝 Bürgerdialog &amp; §34-Abstimmung (-5.500 € · schnellere Bauzeit &amp; +12% Vorvertrieb)
+                            </button>
+                            <button type="button" class="btn-soft" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="standard">
+                              📄 Regulären Bauantrag einreichen (0 €)
+                            </button>`
+                          : p.phase === 3
+                            ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="presale-push" ${g.cash < 7500 ? 'disabled' : ''}>
+                                📣 3D-Exposé &amp; MaBV-Vorvertriebs-Push (-7.500 € · aktuell ${p.presalePct}% / 30%)
+                              </button>
+                              <button type="button" class="btn-cta" style="margin:0;max-width:270px;" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="gu" ${p.presalePct < 30 ? 'disabled' : ''}>
+                                🛡️ Baustart: GU-Festpreis (ab 30%)
+                              </button>
+                              <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="einzel" ${p.presalePct < 30 ? 'disabled' : ''}>
+                                ⚙️ Baustart: Einzelvergabe (-9% Baukosten)
+                              </button>`
+                            : p.phase === 4
+                              ? `<div style="padding:8px 14px;background:#eef2ff;border-radius:12px;font-weight:700;color:var(--brand-indigo);">
+                                  🏗️ Rohbau &amp; Innenausbau laufen (${p.contractingMode === 'einzel' ? 'Einzelvergabe' : 'GU-Festpreis'}) — noch <strong>${p.buildMonthsLeft} Monat(e)</strong> bis zur Abnahme!
+                                </div>`
+                              : `<button type="button" class="btn-cta" style="margin:0;max-width:270px;" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="weg-single">
+                                  🏢 WEG-Einzelverkauf (~${formatCompactEUR(p.targetSaleVolume)})
+                                </button>
+                                <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="global-exit">
+                                  🏛️ Global-Exit (~${formatCompactEUR(Math.round(p.targetSaleVolume * 0.91))}${g.legalForm === 'holding' ? ' · §8b steuerfrei!' : ''})
+                                </button>
+                                <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="step-bautraeger" data-uid="${p.uid}" data-choice="hold-portfolio">
+                                  🔑 Eigenbestand (${p.units} WE · 5% §7b Neubau-AfA!)
+                                </button>`
+                    }
+                  </div>
+                </div>`;
+              })
+              .join('')}
+          </div>`
+        : ''
+    }
+
+    <div class="white-panel">
+      <h3 style="margin-top:0;">📐 Verfügbare Baugrundstücke &amp; Konversions-Areale (25 % Grundstücks-EK + 5 % Nebenkosten)</h3>
+      <div class="immo-deals-grid">
+        ${DEV_PLOT_TEMPLATES.map((tpl) => {
+          const landEq = Math.round(tpl.landPrice * 0.3);
+          const targetVol = tpl.livingSqm * tpl.targetSalePerSqm;
+          return `
+            <div class="immo-deal-card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                <div>
+                  <strong style="font-size:0.98rem;display:block;">${tpl.emoji} ${esc(tpl.title)}</strong>
+                  <span style="font-size:0.75rem;color:var(--text-muted);">📍 ${esc(tpl.location)} · ${tpl.units} WE · ${tpl.livingSqm} m² Wohnfläche</span>
+                </div>
+                <span class="rank-badge" style="background:#dcfce7;color:#065f46;">KfW +${formatCompactEUR(tpl.kfwQngSubsidy)}</span>
+              </div>
+              <p style="font-size:0.78rem;color:var(--text-body);margin:2px 0;">${esc(tpl.desc)}</p>
+              <div class="stat-line"><span>Grundstück / Baukosten (85% Bankfinanziert)</span><strong>${formatCompactEUR(tpl.landPrice)} / ${formatCompactEUR(tpl.constructionBudget)}</strong></div>
+              <div class="stat-line"><span>Erwartetes Verkaufsvolumen / Zielmiete</span><strong style="color:var(--emerald);">~${formatCompactEUR(targetVol)} (${tpl.targetRentPerSqm} €/m²)</strong></div>
+              <button type="button" class="btn-cta" style="margin:4px 0 0;padding:9px;" data-action="start-bautraeger" data-id="${tpl.id}" ${g.cash < landEq ? 'disabled' : ''}>
+                🏗️ Grundstück ankaufen &amp; Phase 1 starten (-${formatEUR(landEq)} EK)
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderImmoCompanyView(g, m) {
+  return `
+    <div class="play-shell">
+      ${renderTopGameBar(g, m)}
+      <div class="room-detail-wrap">
+        <div class="room-topbar">
+          <div>
+            <h2 style="margin:0;">🏘️ Immobilien-Portfolio, Ankauf &amp; 5-Phasen-Bauträger</h2>
+            <span style="font-size:0.84rem;color:var(--text-muted);">
+              ${esc(g.companyName)} (${formatLegalFormBadge(g)}) · Kasse <strong>${formatEUR(g.cash)}</strong> · Netto-Immobilienvermögen <strong>${formatEUR(m.netRealEstateEquity)}</strong>
+            </span>
+          </div>
+          <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+        </div>
+
+        ${renderRealEstatePortfolioSceneSVG(g.realEstate.portfolioBuildings, g.realEstate.devProjects, m.pf)}
+        ${renderImmoCompanyHubContent(g, m)}
+      </div>
+    </div>
+  `;
+}
+
+function renderEmployeeIdeasPanel(g) {
+  const ideas = g.employeeIdeas || [];
+  const spinoffs = g.spinoffs || [];
+  const wsCooldownLeft = Math.max(0, 3 - (g.month - (g.operations?.lastIdeaWorkshopMonth || -5)));
+  const workshopReady = g.employees.length > 0 && wsCooldownLeft === 0 && ideas.length < 4;
+
+  return `
+    <div class="white-panel" style="margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <div>
+          <h3 style="margin:0;">💡 Mitarbeiter-Ideenschmiede &amp; Tochter-Ausgründungen</h3>
+          <span style="font-size:0.77rem;color:var(--text-muted);">Mitarbeitende entwickeln eigene Produktfunktionen, Tochterfirmen (Spin-offs) &amp; neue Geschäftsideen!</span>
+        </div>
+        <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="team-idea-workshop" ${!workshopReady || g.cash < 1400 ? 'disabled' : ''}>
+          ${wsCooldownLeft > 0 ? `⏳ Ideen-Werkstatt in ${wsCooldownLeft} Mon. bereit` : '💡 Ideen-Werkstatt anstoßen (-1.400 € · 0 AP)'}
+        </button>
+      </div>
+
+      ${
+        ideas.length === 0
+          ? `<p style="font-size:0.82rem;color:var(--text-muted);margin:6px 0;">
+              Aktuell keine offenen Einreichungen — gib Mitarbeitenden in der Personalakte den Fokus <strong>„💡 Ideen- &amp; Spin-off-Fokus“</strong>, buche Fach-Weiterbildungen oder starte oben eine Ideen-Werkstatt!
+            </p>`
+          : ideas
+              .map(
+                (idObj) => `
+              <div class="idea-proposal-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="rank-badge">${esc(idObj.badge)}</span>
+                  <span style="font-size:0.76rem;color:var(--text-muted);">Eingereicht von <strong>${esc(idObj.empName)}</strong></span>
+                </div>
+                <strong style="display:block;font-size:0.96rem;margin:5px 0 3px;">${esc(idObj.title)}</strong>
+                <p style="font-size:0.8rem;color:var(--text-body);margin:0 0 8px;">„${esc(idObj.pitch)}“</p>
+                <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                  ${
+                    idObj.kind === 'feature'
+                      ? `<button type="button" class="btn-cta" style="margin:0;padding:7px 12px;max-width:340px;font-size:0.82rem;" data-action="resolve-emp-idea" data-id="${idObj.id}" data-dec="implement" ${g.cash < idObj.implementCost ? 'disabled' : ''}>
+                          🚀 Funktion umsetzen (-${formatEUR(idObj.implementCost)} · ${esc(idObj.effectSummary)})
+                        </button>`
+                      : idObj.kind === 'spinoff'
+                        ? `<button type="button" class="btn-cta" style="margin:0;padding:7px 12px;max-width:330px;font-size:0.82rem;" data-action="resolve-emp-idea" data-id="${idObj.id}" data-dec="spinoff-launch" ${g.cash < idObj.spinoffSeedCost ? 'disabled' : ''}>
+                            🚀 Tochterfirma ausgründen (-${formatEUR(idObj.spinoffSeedCost)} · 45% Anteil · +${formatEUR(idObj.monthlyProfitShare)}/M.)
+                          </button>
+                          <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="resolve-emp-idea" data-id="${idObj.id}" data-dec="spinoff-internal" ${g.cash < idObj.internalCost ? 'disabled' : ''}>
+                            🏢 Intern als Sparte (-${formatEUR(idObj.internalCost)})
+                          </button>`
+                        : `<button type="button" class="btn-cta" style="margin:0;padding:7px 12px;max-width:310px;font-size:0.82rem;" data-action="resolve-emp-idea" data-id="${idObj.id}" data-dec="venture-license" ${g.cash < idObj.licenseCost ? 'disabled' : ''}>
+                            📜 Lizenzmodell starten (-${formatEUR(idObj.licenseCost)} → +${formatEUR(idObj.monthlyLicenseIncome)}/M.)
+                          </button>
+                          <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="resolve-emp-idea" data-id="${idObj.id}" data-dec="venture-sell">
+                            💰 Konzept verkaufen (+${formatEUR(idObj.instantSaleBonus)} sofort!)
+                          </button>`
+                  }
+                  <button type="button" class="btn-soft" data-action="resolve-emp-idea" data-id="${idObj.id}" data-dec="archive">🙏 400 € Prämie &amp; ablehnen</button>
+                </div>
+              </div>`
+              )
+              .join('')
+      }
+
+      ${
+        spinoffs.length > 0
+          ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-light);">
+              <strong style="font-size:0.84rem;display:block;margin-bottom:6px;">🏢 Aktive Tochterfirmen / Spin-offs im Konzernverbund:</strong>
+              ${spinoffs
+                .map(
+                  (sp) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 11px;background:#ecfdf5;border-radius:12px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+                  <div style="font-size:0.82rem;">
+                    <strong>🚀 ${esc(sp.name)}</strong> (${sp.equityPct}% Anteil · GF ${esc(sp.founderName)})<br/>
+                    <span style="color:#065f46;">Gewinnabführung: <strong>+${formatEUR(sp.monthlyProfitShare)}/Mon.</strong> · Firmenwert: ${formatEUR(sp.valuation)}</span>
+                  </div>
+                  <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="sell-spinoff" data-id="${sp.id}">
+                    🥂 Anteil verkaufen (~+${formatCompactEUR(Math.round(sp.valuation * (sp.equityPct / 100)))})
+                  </button>
+                </div>`
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
+function renderApAndCostRdPanel(g, m) {
+  const nextApTier = AP_RD_TIERS.find((t) => t.level === (g.operations?.apRdLevel || 0) + 1) || null;
+  const effApCost = nextApTier
+    ? Math.round(nextApTier.cost * (1 - Math.min(0.3, m.rolePower.ai * 0.08 + m.devDiscount * 0.5)))
+    : 0;
+  const sprintWait = Math.max(0, 2 - (g.month - (g.operations?.lastSprintMonth || -5)));
+  const sprintReady = sprintWait === 0;
+  const sprintCost = Math.max(1600, Math.round(3600 * (1 - Math.min(0.45, m.rolePower.ai * 0.12))));
+
+  return `
+    <div class="white-panel">
+      <h3>⚡ Zusätzliche Aktionspunkte (AP) durch Entwicklung generieren</h3>
+      <div class="stat-line">
+        <span>Aktuelles monatliches AP-Kontingent</span>
+        <strong style="color:var(--brand-indigo);font-size:1.05rem;">${m.maxAp} AP / Monat (${m.baseTeamAp} Basis + ${m.rdApBonus} F&amp;E)</strong>
+      </div>
+
+      ${
+        nextApTier
+          ? `<div style="padding:11px 13px;background:#eef2ff;border:1.5px solid #a5b4fc;border-radius:14px;margin:10px 0;">
+              <div style="display:flex;justify-content:space-between;gap:8px;">
+                <strong>${esc(nextApTier.name)}</strong>
+                <span class="rank-badge">ab Stufe ${nextApTier.minProductLevel}</span>
+              </div>
+              <p style="font-size:0.78rem;color:var(--text-body);margin:4px 0 8px;">${esc(nextApTier.desc)}</p>
+              <button type="button" class="btn-cta" style="margin:0;padding:9px;" data-action="dev-ap-tier" ${g.actionsLeft < 1 || g.productLevel < nextApTier.minProductLevel || g.cash < effApCost ? 'disabled' : ''}>
+                ⚡ Dauerhaft +1 AP/Monat entwickeln (-${formatEUR(effApCost)} · 1 AP)
+              </button>
+            </div>`
+          : `<div style="padding:9px 12px;background:#ecfdf5;border-radius:12px;color:#065f46;font-weight:700;font-size:0.82rem;margin:10px 0;">
+              👑 Maximale F&amp;E-Automatisierung erreicht (+3 dauerhafte Zusatz-AP jeden Monat aktiv)!
+            </div>`
+      }
+
+      <button type="button" class="btn-soft" style="width:100%;border-color:#059669;color:#047857;" data-action="dev-ap-sprint" ${!sprintReady || g.cash < sprintCost ? 'disabled' : ''}>
+        ${sprintReady ? `🚀 Entwicklungs- & Automatisierungs-Sprint starten (-${formatEUR(sprintCost)} · 0 AP → sofort +1 AP!)` : `⏳ Automatisierungs-Sprint in ${sprintWait} Mon. wieder bereit`}
+      </button>
+
+      <h3 style="margin-top:16px;">🔧 Dauerhafte Kostensenkung durch F&amp;E (0 AP)</h3>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        ${COST_RD_UPGRADES.map((up) => {
+          const key = up.id === 'lean_overhead' ? 'leanOverheadLevel' : 'unitEfficiencyLevel';
+          const lvl = g.operations?.[key] || 0;
+          const cost = Math.round(up.baseCost * Math.pow(1.65, lvl) * (1 - m.devDiscount * 0.5));
+          return `
+            <div style="padding:10px 12px;background:var(--surface-soft);border-radius:13px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:0.85rem;">${esc(up.name)}</strong>
+                <span class="rank-badge">Stufe ${lvl}/${up.maxLevel} (-${Math.round(lvl * up.savingPerLevelPct * 100)}%)</span>
+              </div>
+              <div style="font-size:0.75rem;color:var(--text-body);margin:3px 0 7px;">${esc(up.desc)}</div>
+              <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="dev-cost-rd" data-id="${up.id}" ${lvl >= up.maxLevel || g.cash < cost ? 'disabled' : ''}>
+                ${lvl >= up.maxLevel ? '✅ Maximal optimiert' : `🔧 Stufe ${lvl + 1} entwickeln (-${formatEUR(cost)})`}
+              </button>
+            </div>`;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ==================== 7C. INTERAKTIVES MONATSKOSTEN- & EFFIZIENZ-COCKPIT ====================
+function renderCostsView(g, m) {
+  const cb = m.costBreakdown;
+  const totalInflow = m.revenue + m.totalRentalIncome + (g.career.vcFundActive ? 12000 : 0);
+  const totalOut = Math.max(1, cb.totalCashOutflow);
+  const pct = (v) => +((v / totalOut) * 100).toFixed(1);
+
+  const officeTotal = cb.hqRent + cb.hqOperatingCost;
+  const mktTotal = cb.marketingRecurring + cb.abTestingFee;
+  const esgTotal = cb.esgTotalCost + cb.co2Tax;
+  const debtTotal = cb.bankLoanInterest + cb.silentMezzanineFee + cb.mortgageInterest + cb.mortgagePrincipal;
+  const taxTotal = cb.advisorCost + cb.estimatedMonthlyTax;
+
+  return `
+    <div class="play-shell">
+      ${renderTopGameBar(g, m)}
+
+      <div class="room-detail-wrap">
+        <div class="room-topbar">
+          <div>
+            <h2 style="margin:0;">💸 Monatskosten-Aufschlüsselung &amp; Direkt-Steuerung</h2>
+            <span style="font-size:0.84rem;color:var(--text-muted);">
+              Einnahmen <strong style="color:var(--emerald);">+${formatEUR(totalInflow)}</strong> − Gesamtabfluss <strong style="color:var(--coral);">-${formatEUR(cb.totalCashOutflow)}</strong> = Netto-Cashflow <strong style="color:${m.netCashflow >= 0 ? 'var(--emerald)' : 'var(--coral)'};">${m.netCashflow >= 0 ? '+' : ''}${formatEUR(m.netCashflow)}/Mon.</strong>
+            </span>
+          </div>
+          <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+        </div>
+
+        <div class="white-panel" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong>📊 Prozentuale Zusammensetzung deiner ${formatEUR(cb.totalCashOutflow)} Monatsausgaben:</strong>
+            <span style="font-size:0.78rem;color:var(--emerald);font-weight:700;">
+              Durch F&amp;E &amp; Gebäude-Upgrades bereits gespart: -${formatEUR(cb.overheadSavedEur + cb.varCostSavedEur + cb.upgradeOpSaving)} / Monat!
+            </span>
+          </div>
+          <div class="cost-bar-track" aria-hidden="true">
+            <div class="cost-bar-seg" style="width:${pct(cb.totalPersonnelCost)}%;background:#6366f1;" title="Personal"></div>
+            <div class="cost-bar-seg" style="width:${pct(cb.fixedOverhead)}%;background:#f59e0b;" title="Basis-Fixkosten"></div>
+            <div class="cost-bar-seg" style="width:${pct(cb.variableCosts)}%;background:#ec4899;" title="Variable Stück-/Objektkosten"></div>
+            <div class="cost-bar-seg" style="width:${pct(officeTotal)}%;background:#0ea5e9;" title="Büro & Betrieb"></div>
+            <div class="cost-bar-seg" style="width:${pct(mktTotal)}%;background:#8b5cf6;" title="Marketing"></div>
+            <div class="cost-bar-seg" style="width:${pct(debtTotal)}%;background:#ef4444;" title="Zins & Tilgung"></div>
+            <div class="cost-bar-seg" style="width:${pct(esgTotal + taxTotal)}%;background:#10b981;" title="Steuern & ESG"></div>
+          </div>
+        </div>
+
+        <div class="room-columns">
+          <!-- Linke Spalte: Alle Kostenblöcke einzeln erklärt & direkt anpassbar! -->
+          <div>
+            <div class="white-panel">
+              <h3 style="margin-top:0;">🔍 Alle Kostenpositionen einzeln prüfen &amp; sofort anpassen</h3>
+
+              <!-- 1. Personal -->
+              <div class="cost-row-card">
+                <div class="cost-row-head">
+                  <strong>👥 1. Personal, GF-Gehalt &amp; Lohnnebenkosten (${pct(cb.totalPersonnelCost)}%)</strong>
+                  <strong style="color:var(--coral);">-${formatEUR(cb.totalPersonnelCost)} / Mon.</strong>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-body);margin-top:3px;">
+                  Team-Brutto: ${formatEUR(cb.grossSalaries)} · GF-Gehalt: ${formatEUR(cb.ceoGross)} · Arbeitgeber-Abgaben (20%): ${formatEUR(cb.payrollTaxes)}${cb.companyCarCost > 0 ? ` · E-Dienstwagen: ${formatEUR(cb.companyCarCost)}` : ''}
+                </div>
+                ${
+                  g.employees.length > 0
+                    ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">
+                        ${g.employees
+                          .map((emp) => {
+                            const empFullCost = Math.round(emp.salary * ((emp.hoursPct || 100) / 100) * 1.2);
+                            const sev = Math.round(emp.salary * 0.5);
+                            return `
+                            <div style="display:flex;justify-content:space-between;align-items:center;background:#fff;padding:6px 9px;border-radius:10px;font-size:0.77rem;gap:6px;flex-wrap:wrap;">
+                              <span><strong>${esc(emp.name)}</strong> (${emp.hoursPct || 100}%) · inkl. AG-Anteil <strong>-${formatEUR(empFullCost)}/M.</strong></span>
+                              <div style="display:flex;gap:4px;">
+                                ${[100, 80, 60]
+                                  .map(
+                                    (h) => `<button type="button" class="btn-soft" style="padding:2px 7px;font-size:0.71rem;${(emp.hoursPct || 100) === h ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="cost-emp-hours" data-emp="${emp.id}" data-hours="${h}">${h}%</button>`
+                                  )
+                                  .join('')}
+                                <button type="button" class="btn-soft" style="padding:2px 8px;font-size:0.71rem;color:var(--coral);border-color:#fecaca;" data-action="emp-dismiss" data-emp="${emp.id}" ${g.cash < sev ? 'disabled' : ''}>🚪 Entlassen (Abf. ${formatEUR(sev)})</button>
+                              </div>
+                            </div>`;
+                          })
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+                ${
+                  cb.ceoGross > 0
+                    ? `<div class="cost-row-actions">
+                        <button type="button" class="btn-soft" data-action="cost-cut-ceo" data-val="${Math.max(0, cb.ceoGross - 1000)}">↘️ GF-Gehalt -1.000 €</button>
+                        <button type="button" class="btn-soft" data-action="cost-cut-ceo" data-val="0">⏸️ GF-Gehalt auf 0 € setzen</button>
+                      </div>`
+                    : ''
+                }
+              </div>
+
+              <!-- 2. Basis-Fixkosten -->
+              <div class="cost-row-card">
+                <div class="cost-row-head">
+                  <strong>⚙️ 2. Basis-Fixkosten &amp; Regionale Infrastruktur (${pct(cb.fixedOverhead)}%)</strong>
+                  <strong style="color:var(--coral);">-${formatEUR(cb.fixedOverhead)} / Mon.</strong>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-body);margin-top:3px;">
+                  Roh-Fixkosten (${g.markets} Region(en), Infra-Stufe ${g.infraLevel}): ${formatEUR(cb.rawFixedOverhead)} · F&amp;E-Ersparnis: <strong style="color:var(--emerald);">-${formatEUR(cb.overheadSavedEur)} (-${Math.round(cb.overheadCutPct * 100)}%)</strong>
+                </div>
+              </div>
+
+              <!-- 3. Variable Stück- & Objektkosten -->
+              <div class="cost-row-card">
+                <div class="cost-row-head">
+                  <strong>📦 3. Variable Stück- &amp; Objektbewirtschaftung (${pct(cb.variableCosts)}%)</strong>
+                  <strong style="color:var(--coral);">-${formatEUR(cb.variableCosts)} / Mon.</strong>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-body);margin-top:3px;">
+                  ${g.customers} Einheiten × ${m.varCostPerCustomer} €${cb.pfNonRecovCosts > 0 ? ` + Haus-Instandhaltung ${formatEUR(cb.pfNonRecovCosts)}` : ''} · F&amp;E-Ersparnis: <strong style="color:var(--emerald);">-${formatEUR(cb.varCostSavedEur)} (-${Math.round(cb.varCostCutPct * 100)}%)</strong>
+                </div>
+              </div>
+
+              <!-- 4. Büro & Gebäude-Upgrades -->
+              <div class="cost-row-card">
+                <div class="cost-row-head">
+                  <strong>🏢 4. Büromiete &amp; Standort-Nebenkosten (${pct(officeTotal)}%)</strong>
+                  <strong style="color:var(--coral);">-${formatEUR(officeTotal)} / Mon.</strong>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-body);margin-top:3px;">
+                  Miete: ${formatEUR(cb.hqRent)} + Betriebskosten: ${formatEUR(cb.hqOperatingCost)} ${cb.subleaseIncome > 0 ? `· Gegenrechnung Untervermietung: <strong style="color:var(--emerald);">+${formatEUR(cb.subleaseIncome)}/M.</strong>` : ''}
+                </div>
+                <div class="cost-row-actions">
+                  ${
+                    m.freeDesks > 0
+                      ? `<button type="button" class="btn-soft" style="${g.realEstate.subleaseFreeDesks ? 'background:#ecfdf5;border-color:#059669;color:#065f46;' : ''}" data-action="toggle-sublease">
+                          🔑 ${g.realEstate.subleaseFreeDesks ? `Untervermietung aktiv (+${m.freeDesks * 180} €)` : `${m.freeDesks} freie Plätze untervermieten (+${m.freeDesks * 180} €/M.)`}
+                        </button>`
+                      : ''
+                  }
+                  ${
+                    !g.realEstate.hqOwned && g.realEstate.hqId !== 'coworking' && m.usedDesks <= 5
+                      ? `<button type="button" class="btn-soft" data-action="rent-hq" data-id="coworking">🏢 Zurück ins Co-Working (650 €/M.)</button>`
+                      : ''
+                  }
+                  ${BUILDING_UPGRADES.filter((u) => u.opSaving > 0 && !g.realEstate.upgrades.includes(u.id))
+                    .map(
+                      (up) => `
+                    <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="buy-upgrade" data-id="${up.id}" ${!g.realEstate.hqOwned || g.cash < up.cost ? 'disabled' : ''}>
+                      ${esc(up.name)} (-${up.opSaving} €/M. sparen · ${g.realEstate.hqOwned ? formatCompactEUR(up.cost) : 'Eigentums-HQ nötig'})
+                    </button>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+
+              <!-- 5. Marketing -->
+              <div class="cost-row-card">
+                <div class="cost-row-head">
+                  <strong>📡 5. Dauer-Marketing &amp; Konversions-Tests (${pct(mktTotal)}%)</strong>
+                  <strong style="color:var(--coral);">-${formatEUR(mktTotal)} / Mon.</strong>
+                </div>
+                <div class="cost-row-actions">
+                  ${
+                    cb.marketingRecurring > 0
+                      ? `<button type="button" class="btn-soft" data-action="cost-cut-mkt" data-val="${Math.floor(cb.marketingRecurring / 2)}">↘️ Budget halbieren (${formatEUR(Math.floor(cb.marketingRecurring / 2))})</button>
+                         <button type="button" class="btn-soft" data-action="cost-cut-mkt" data-val="0">⏸️ Auf 0 € pausieren</button>`
+                      : `<button type="button" class="btn-soft" data-action="quick-nav" data-room="hype">📡 Marketing-Pult öffnen</button>`
+                  }
+                  ${cb.abTestingFee > 0 ? `<button type="button" class="btn-soft" data-action="toggle-ab-test">🧪 Tests ausschalten (-450 €/M. sparen)</button>` : ''}
+                </div>
+              </div>
+
+              <!-- 6. Zins, Tilgung & Steuern -->
+              <div class="cost-row-card" style="margin-bottom:0;">
+                <div class="cost-row-head">
+                  <strong>🏦 6. Kapitaldienst (${formatEUR(debtTotal)}) + Steuern &amp; ESG (${formatEUR(taxTotal + esgTotal)})</strong>
+                  <strong style="color:var(--coral);">-${formatEUR(debtTotal + taxTotal + esgTotal)} / Mon.</strong>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-body);margin-top:3px;">
+                  Kreditzins: ${formatEUR(cb.bankLoanInterest)} · Hypothek Zins+Tilgung: ${formatEUR(cb.mortgageInterest + cb.mortgagePrincipal)}${cb.silentMezzanineFee > 0 ? ` · Stille Beteiligung: ${formatEUR(cb.silentMezzanineFee)}` : ''} · Kanzlei &amp; Ertragsteuer: ${formatEUR(taxTotal)} · ESG &amp; CO₂: ${formatEUR(esgTotal)}
+                </div>
+                <div class="cost-row-actions">
+                  ${g.bankDebt > 0 ? `<button type="button" class="btn-soft" data-action="repay-loan">🏦 Bankkredit tilgen (${formatEUR(g.bankDebt)})</button>` : ''}
+                  ${g.realEstate.mortgageDebt > 0 ? `<button type="button" class="btn-soft" data-action="repay-mortgage" ${g.cash < 5000 ? 'disabled' : ''}>🏠 15.000 € Hypothek sondertilgen</button>` : ''}
+                  <button type="button" class="btn-soft" data-action="quick-bank-tab" data-tab="taxes">🧾 Steuer-Hebel anpassen</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rechte Spalte: F&E-AP-Generierung, Kostensenkungs-Entwicklung & Mitarbeiter-Ideen -->
+          <div>
+            ${renderApAndCostRdPanel(g, m)}
+            ${renderEmployeeIdeasPanel(g)}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== 8. DETAIL-RÄUME (BRANCHEN-ANGEPASST!) ====================
+function renderRoomDetailView(g, m) {
+  const room = TOWER_ROOMS.find((r) => r.id === g.view) || TOWER_ROOMS[0];
+  const labels = getSectorLabels(g.ideaId);
+  const roomTitle = labels.rooms[room.id]?.name || room.name;
+  const bubbleText = ui.roomBubbleOverride || room.quote;
+
+  return `
+    <div class="play-shell">
+      ${renderTopGameBar(g, m)}
+
+      <div class="room-detail-wrap">
+        <div class="room-topbar">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <button type="button" class="btn-soft" data-action="back-to-tower">← Hauptquartier</button>
+            <h2 style="margin:0;font-size:1.25rem;">${room.icon} ${esc(roomTitle)}</h2>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-weight:800;">💵 ${formatEUR(g.cash)}</span>
+            <div style="background:var(--navy-dark);padding:6px 11px;border-radius:10px;display:flex;gap:5px;">
+              ${renderApDots(g.actionsLeft, m.maxAp)}
+            </div>
+          </div>
+        </div>
+
+        <section class="room-panorama">
+          <img src="${room.image}" alt="${esc(roomTitle)}" class="room-panorama-img" style="object-position:${room.cropPos || '50% 54%'};" />
+          ${room.hotspots.map((hs) => `<button type="button" class="hotspot-btn" style="left:${hs.x}%;top:${hs.y}%;" data-action="hotspot-tip" data-tip="${esc(hs.tip)}">${hs.emoji}</button>`).join('')}
+          <div class="room-character-overlay">
+            <div class="room-char-portrait" data-action="show-bubble" style="cursor:pointer;">${renderCharacterAvatar(room.leadKey, room.leadEmoji, room.leadBg)}</div>
+            ${!ui.hideBubble ? `<div class="room-speech-bubble"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><strong style="font-size:0.88rem;">${esc(room.leadName)} · <span style="color:var(--text-muted);">${esc(room.leadRole)}</span></strong><button type="button" style="border:none;background:#f1f5f9;border-radius:50%;width:22px;height:22px;font-size:0.75rem;" data-action="hide-bubble">✕</button></div><p style="margin:5px 0 0;font-size:0.92rem;">${esc(bubbleText)}</p></div>` : ''}
+          </div>
+        </section>
+
+        ${room.id === 'bank' ? renderBankAndTaxAndRealtySection(g, m) : `<div class="room-columns">${renderOtherRoomColumns(room.id, g, m, labels)}</div>`}
+      </div>
+    </div>
+  `;
+}
+
+function renderBankAndTaxAndRealtySection(g, m) {
+  const tab = g.bankSubTab || (g.isRealEstateStartup ? 'immo-hub' : 'funding');
+  const subTabsHtml = `
+    <div class="subtab-bar" role="tablist">
+      <button type="button" class="subtab-pill ${tab === 'immo-hub' ? 'active' : ''}" data-action="set-bank-tab" data-tab="immo-hub">🏘️ Immobilien-Portfolio &amp; Bauträger</button>
+      <button type="button" class="subtab-pill ${tab === 'taxes' ? 'active' : ''}" data-action="set-bank-tab" data-tab="taxes">🧾 Steuern, vvGmbH &amp; Holding</button>
+      <button type="button" class="subtab-pill ${tab === 'funding' ? 'active' : ''}" data-action="set-bank-tab" data-tab="funding">🍰 Beteiligungen &amp; Kredit</button>
+      <button type="button" class="subtab-pill ${tab === 'realestate' ? 'active' : ''}" data-action="set-bank-tab" data-tab="realestate">🏢 Büro-Standorte (HQ)</button>
+    </div>
+  `;
+
+  if (tab === 'immo-hub' || tab === 'proptech') {
+    return `
+      ${subTabsHtml}
+      ${renderRealEstatePortfolioSceneSVG(g.realEstate.portfolioBuildings, g.realEstate.devProjects, m.pf)}
+      ${renderImmoCompanyHubContent(g, m)}
+    `;
+  }
+
+  if (tab === 'taxes') {
+    return `
+      ${subTabsHtml}
+      <div class="room-columns">
+        <div class="white-panel">
+          <h3>🧾 Steuer- &amp; Finanzamts-Cockpit</h3>
+          <div class="stat-line"><span>Rechtsform &amp; Privileg</span><strong>${formatLegalFormBadge(g)} ${m.hasGewStExemption ? '· 0 % GewSt (§ 9 Nr. 1) ✅' : ''}</strong></div>
+          <div class="stat-line"><span>Standort &amp; ${lex('gewerbesteuer', 'Gewerbesteuer-Hebesatz')}</span><strong>${esc(m.hq.city)} (${m.hasGewStExemption ? 'befreit!' : `${m.hq.gewerbesteuerHebesatz} %`})</strong></div>
+          <div class="stat-line"><span>Effektiver Ertragsteuersatz</span><strong style="color:var(--brand-indigo);">${(m.effectiveTaxRate * 100).toFixed(2)} %</strong></div>
+          <div class="stat-line"><span>Monatliche ${lex('afa', 'Gebäude- & Hardware-AfA')}</span><strong style="color:var(--emerald);">-${formatEUR(m.totalMonthlyAfa)} steuerfrei</strong></div>
+          <div class="stat-line"><span>Aktiver ${lex('verlustvortrag', 'Verlustvortrag')}</span><strong style="color:var(--emerald);">${formatEUR(g.taxes.lossCarryforward)}</strong></div>
+          <div class="stat-line"><span>Gebildeter ${lex('iab', 'Investitionsabzugsbetrag (IAB)')}</span><strong style="color:var(--emerald);">${formatEUR(g.taxes.iabReserve)}</strong></div>
+          <div class="stat-line"><span>3-Objekt-Zähler (Grundstückshandel)</span><strong>${g.taxes.soldObjectsCount} / 3 Verkäufe</strong></div>
+          <div class="stat-line"><span>Aufgelaufene Quartals-Zahllast / Rücklage</span><span><strong style="color:var(--coral);">${formatEUR(g.taxes.accruedTaxDue)}</strong> / <strong style="color:var(--emerald);">${formatEUR(g.taxes.taxReserve)}</strong></span></div>
+
+          <div style="margin-top:12px;padding:11px 13px;background:var(--surface-soft);border-radius:14px;">
+            <strong style="font-size:0.84rem;display:block;margin-bottom:6px;">🏛️ Gesellschaftsstruktur steuerlich umwandeln:</strong>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="upgrade-legal" data-form="vvgmbh" ${g.legalForm === 'vvgmbh' || g.legalForm === 'holding' || g.cash < 1800 ? 'disabled' : ''}>
+                🏘️ ${lex('vvgmbh', 'vvGmbH (§ 9 Nr. 1: 0% GewSt)')} · -1.800 €
+              </button>
+              <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="upgrade-legal" data-form="holding" ${g.legalForm === 'holding' || g.cash < 3200 ? 'disabled' : ''}>
+                🏛️ Holding-Struktur (§ 8b: 95% Exit steuerfrei) · -3.200 €
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="white-panel">
+          <h3>⚖️ Legale Steuer-Hebel &amp; Kanzlei</h3>
+          <button type="button" class="sidehustle-toggle ${g.taxes.autoReserve ? 'on' : ''}" style="margin-top:0;margin-bottom:10px;" data-action="toggle-tax-reserve">
+            <span>🛡️ Automatische monatliche Steuerrücklage</span>
+            <span>${g.taxes.autoReserve ? '✅' : '⬜'}</span>
+          </button>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="claim-rnd" ${m.rndRefundAvailable < 250 ? 'disabled' : ''}>
+              🧪 ${formatEUR(m.rndRefundAvailable)} Forschungs-/Planungszulage abrufen
+            </button>
+            <button type="button" class="btn-soft" data-action="form-iab" ${g.taxes.iabReserve >= 60000 ? 'disabled' : ''}>
+              📉 +15.000 € IAB-Steuerrücklage (§ 7g)
+            </button>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${TAX_ADVISOR_TIERS.map((tier) => `<button type="button" class="mode-choice ${g.taxes.advisorTier === tier.id ? 'active-casual' : ''}" data-action="set-tax-advisor" data-tier="${tier.id}"><div style="display:flex;justify-content:space-between;"><strong>${esc(tier.name)}</strong><span style="font-weight:800;">${tier.monthlyFee > 0 ? `-${formatEUR(tier.monthlyFee)}/M.` : '0 €'}</span></div><div style="font-size:0.76rem;color:var(--text-body);">${esc(tier.desc)}</div></button>`).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'realestate') {
+    return `
+      ${subTabsHtml}
+      <div class="room-columns">
+        <div class="white-panel">
+          <h3>🏢 Dein Hauptquartier &amp; Nachbeleihung</h3>
+          <div class="stat-line"><span>Aktuelles Objekt</span><strong>${m.hq.emoji} ${esc(m.hq.name)} (${g.realEstate.hqOwned ? 'Eigentum 🔑' : 'Miete'})</strong></div>
+          <div class="stat-line"><span>Belegte Plätze</span><strong>${m.usedDesks} / ${m.hq.maxDesks}</strong></div>
+          <div class="stat-line"><span>Immobilienwert / Hypothek</span><strong>${formatCompactEUR(m.totalRealEstateValue)} / -${formatCompactEUR(m.totalMortgageDebt)}</strong></div>
+          <div class="stat-line"><span>Laufende Mieteinnahmen</span><strong style="color:var(--emerald);">+${formatEUR(m.totalRentalIncome)} / Mon.</strong></div>
+
+          <button type="button" class="sidehustle-toggle ${g.realEstate.subleaseFreeDesks ? 'on' : ''}" data-action="toggle-sublease">
+            <span>🔑 Freie Schreibtische (${m.freeDesks}) untervermieten (+${m.freeDesks * 180} €/Mon.)</span>
+            <span>${g.realEstate.subleaseFreeDesks ? '✅' : '⬜'}</span>
+          </button>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            ${g.realEstate.hqOwned ? `<button type="button" class="btn-soft" data-action="repay-mortgage" ${g.cash < 5000 || g.realEstate.mortgageDebt <= 0 ? 'disabled' : ''}>🏦 15.000 € Sondertilgung</button>` : ''}
+            ${g.realEstate.hqOwned || m.pf.buildingCount > 0 ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="refinance-re">💶 Wertzuwachs nachbeleihen</button>` : ''}
+          </div>
+
+          <h4 style="margin:14px 0 7px;">☀️ Energetischer &amp; sozialer Gebäude-Ausbau:</h4>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            ${BUILDING_UPGRADES.map((up) => {
+              const inst = g.realEstate.upgrades.includes(up.id);
+              return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 11px;background:var(--surface-soft);border-radius:12px;"><div><strong style="font-size:0.83rem;">${esc(up.name)}</strong><div style="font-size:0.74rem;color:var(--text-body);">${esc(up.desc)}</div></div><button type="button" class="btn-soft" data-action="buy-upgrade" data-id="${up.id}" ${!g.realEstate.hqOwned || inst || g.cash < up.cost ? 'disabled' : ''}>${inst ? '✅' : formatCompactEUR(up.cost)}</button></div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="white-panel">
+          <h3>🏗️ Gewerbe-Standorte (Mieten oder kaufen · 20 % EK + 5 % Nebenkosten)</h3>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            ${HQ_PROPERTIES.map((p) => {
+              const isCurr = g.realEstate.hqId === p.id;
+              const downNeed = p.purchasePrice ? Math.round(p.purchasePrice * 0.25) : 0;
+              return `<div style="padding:10px 13px;border-radius:14px;border:2px solid ${isCurr ? 'var(--brand-indigo)' : 'var(--border-light)'};background:${isCurr ? '#f5f3ff' : 'var(--surface-soft)'};"><div style="display:flex;justify-content:space-between;"><strong>${p.emoji} ${esc(p.name)} (${p.maxDesks} Pl.)</strong><span class="rank-badge">Hebesatz ${p.gewerbesteuerHebesatz}%</span></div><div style="font-size:0.76rem;color:var(--text-body);margin:3px 0 7px;">${esc(p.desc)}</div><div style="display:flex;gap:7px;flex-wrap:wrap;"><button type="button" class="btn-soft" data-action="rent-hq" data-id="${p.id}" ${isCurr && !g.realEstate.hqOwned ? 'disabled' : ''}>${isCurr && !g.realEstate.hqOwned ? '📍 Gemietet' : `Mieten (${formatEUR(p.monthlyRent)}/M.)`}</button>${p.purchasePrice ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="buy-hq" data-id="${p.id}" ${(isCurr && g.realEstate.hqOwned) || g.cash < downNeed ? 'disabled' : ''}>${isCurr && g.realEstate.hqOwned ? '🔑 Eigentum' : `Kaufen (ab ${formatCompactEUR(downNeed)})`}</button>` : ''}</div></div>`;
+            }).join('')}
+          </div>
+
+          <h4 style="margin:14px 0 7px;">🏘️ Kleine Beikauf-Einheiten:</h4>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            ${INVESTMENT_PROPERTIES.map((ip) => {
+              const owned = g.realEstate.investmentProps.some((o) => o.id === ip.id);
+              const ek = Math.round(ip.price * 0.3);
+              return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 11px;background:var(--surface-soft);border-radius:12px;"><div><strong>${ip.emoji} ${esc(ip.name)}</strong> <span style="color:var(--emerald);font-weight:700;">+${formatEUR(ip.monthlyRentIncome)}/M.</span></div><button type="button" class="btn-soft" data-action="buy-inv-prop" data-id="${ip.id}" ${owned || g.cash < ek ? 'disabled' : ''}>${owned ? '✅' : `Ab ${formatCompactEUR(ek)}`}</button></div>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const noAp = g.actionsLeft <= 0;
+  const nextInboundEarliest = Math.max(12, (g.investorState?.lastInboundOfferMonth || 0) + 12);
+  return `
+    ${subTabsHtml}
+    <div class="white-panel" style="margin-bottom:14px;background:#f8fafc;border:1.5px solid #cbd5e1;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div style="font-size:0.83rem;">
+          📬 <strong>Ruhiger Investoren-Rhythmus:</strong> Unaufgeforderte Anfragen von Investoren treffen <strong>maximal 1× im Jahr</strong> ein (frühestens ab Monat ${nextInboundEarliest} &amp; 200.000 € Bewertung). Du kannst hier aber jederzeit <strong>aktiv gezielt nach Investoren suchen</strong>:
+        </div>
+      </div>
+    </div>
+
+    <div class="room-columns">
+      <div class="white-panel">
+        <h3>🔍 Aktiv nach Investoren &amp; Beteiligungskapital suchen (1 AP)</h3>
+        <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
+          ${INVESTOR_SEARCH_PROFILES.map((prof) => {
+            const lockedVal = m.valuation < prof.minValuation;
+            return `
+              <div style="padding:10px 13px;background:var(--surface-soft);border:1.5px solid var(--border-light);border-radius:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <strong>${prof.emoji} ${esc(prof.name)}</strong>
+                  <span class="rank-badge">${prof.isSilent ? '0 % Anteilsabgabe!' : `Ticket ab ${formatCompactEUR(prof.minTicket)}`}</span>
+                </div>
+                <div style="font-size:0.76rem;color:var(--text-body);margin:4px 0 8px;">${esc(prof.desc)}</div>
+                <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="search-investor" data-profile="${prof.id}" ${noAp || lockedVal || g.cash < prof.searchCost || g.investorRoundsDone >= 5 ? 'disabled' : ''}>
+                  ${lockedVal ? `🔒 Ab ${formatCompactEUR(prof.minValuation)} Bewertung` : `🔍 Ansprache starten (-${formatEUR(prof.searchCost)} · 1 AP)`}
+                </button>
+              </div>`;
+          }).join('')}
+        </div>
+
+        <h3>🍰 Gesellschafter-Struktur (${lex('captable', 'Cap Table')})</h3>
+        ${renderCapTablePieSVG(g.capTable)}
+        <button type="button" class="btn-soft" style="width:100%;margin-top:10px;border-color:#059669;color:#047857;padding:10px;" data-action="trigger-exit">🥂 Unternehmen verkaufen (${formatCompactEUR(m.founderStakeValue)})</button>
+      </div>
+      <div class="white-panel">
+        <h3>📊 Bewertung (inkl. Immobilien &amp; Spin-offs) &amp; Kreditlinie</h3>
+        <div class="stat-line"><span>${lex('bewertung', 'Unternehmensbewertung')}</span><strong style="font-size:1.1rem;">${formatCompactEUR(m.valuation)}</strong></div>
+        <div class="stat-line"><span>🏘️ Davon Netto-Immobilienvermögen</span><strong style="color:#059669;">${formatEUR(m.netRealEstateEquity)}</strong></div>
+        ${m.spinoffEquityValue > 0 ? `<div class="stat-line"><span>🚀 Davon Tochter-Spin-offs (45%)</span><strong style="color:var(--brand-indigo);">${formatEUR(m.spinoffEquityValue)}</strong></div>` : ''}
+        <div class="stat-line"><span>💰 Dein Anteilswert</span><strong style="color:var(--brand-indigo);">${formatEUR(m.founderStakeValue)}</strong></div>
+        <div class="stat-line"><span>🎯 GründerWerk-Index</span><strong style="color:#d97706;">${formatNumber(m.gruenderWerkIndex)} Pkt.</strong></div>
+        <div style="margin-top:10px;padding:10px 12px;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;font-size:0.75rem;color:var(--text-body);">
+          <strong style="color:var(--brand-indigo);display:block;margin-bottom:3px;">📐 Transparente Bewertungs-Formel:</strong>
+          Operativ (${formatCompactEUR(m.revenue * 12)}/J. × ${m.industryMultiple}x Multiple × ${m.growthMult}x Wachstum × ${m.hypeMult}x Strahlkraft) + Kasse (${formatCompactEUR(Math.max(0, g.cash))}) + Immo-Netto (${formatCompactEUR(m.netRealEstateEquity)})${m.spinoffEquityValue > 0 ? ` + Spin-offs (${formatCompactEUR(m.spinoffEquityValue)})` : ''} = <strong>${formatCompactEUR(m.valuation)}</strong>
+        </div>
+        <div style="margin-top:12px;background:var(--surface-soft);border-radius:14px;padding:12px;">
+          <strong>🏦 Betriebsmittel- &amp; Objektkreditlinie (Verfügbar: ${formatEUR(m.availableCredit)})</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="btn-soft" data-action="take-loan" data-amt="10000" ${m.availableCredit < 10000 ? 'disabled' : ''}>+10.000 €</button>
+            <button type="button" class="btn-soft" data-action="take-loan" data-amt="50000" ${m.availableCredit < 50000 ? 'disabled' : ''}>+50.000 €</button>
+            ${m.availableCredit > 0 && m.availableCredit < 50000 ? `<button type="button" class="btn-soft" data-action="take-loan" data-amt="${m.availableCredit}">Restrahmen (+${formatEUR(m.availableCredit)})</button>` : ''}
+            ${g.bankDebt > 0 ? `<button type="button" class="btn-soft" data-action="repay-loan">Tilgen (${formatEUR(g.bankDebt)})</button>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderOtherRoomColumns(roomId, g, m, labels) {
+  const noAp = g.actionsLeft <= 0;
+
+  // FEINGRANULARES MARKETING- / VERMARKTUNGS-STEUERPULT!
+  if (roomId === 'hype') {
+    const mk = g.marketing;
+    const creatorCost = g.archetypeId === 'reichweiten-profi' ? 7500 : 10000;
+    return `
+      <div class="white-panel">
+        <h3>🎛️ ${g.isRealEstateStartup ? 'Vermarktungs- & Deal-Sourcing-Steuerpult' : 'Präzises Marketing-Steuerpult'} (0 AP · monatlich)</h3>
+        <div style="background:var(--surface-soft);padding:12px;border-radius:14px;margin-bottom:12px;">
+          <div class="slider-control-row">
+            <strong>Monatsbudget: <span id="lbl-mkt-budget">${formatEUR(mk.monthlyBudget)}</span></strong>
+            <input id="rng-mkt-budget" type="range" min="0" max="30000" step="500" value="${mk.monthlyBudget}" />
+            <span style="font-size:0.75rem;color:var(--text-muted);">${lex('roas', 'ROAS')}</span>
+          </div>
+
+          <strong style="font-size:0.8rem;display:block;margin:8px 0 4px;">Kanal-Gewichtung:</strong>
+          ${MARKETING_CHANNELS.map(
+            (ch) => `
+            <div class="slider-control-row">
+              <span title="${esc(ch.desc)}">${esc(labels.channels?.[ch.id] || ch.name.split(' (')[0])}</span>
+              <input class="rng-mkt-weight" data-ch="${ch.id}" type="range" min="0" max="100" step="5" value="${mk.weights[ch.id]}" />
+              <strong id="lbl-w-${ch.id}">${mk.weights[ch.id]}</strong>
+            </div>`
+          ).join('')}
+
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            ${[
+              { id: 'value', label: g.isRealEstateStartup ? '🏷️ Bezahlbarer Wohnraum' : '🏷️ Preis-Leistung' },
+              { id: 'quality', label: g.isRealEstateStartup ? '⭐ Neubau-/Altbau-Qualität' : '⭐ Qualitätsführer' },
+              { id: 'green', label: g.isRealEstateStartup ? '🌿 KfW-Klimaquartier' : '🌿 Grünes Gewissen' }
+            ]
+              .map(
+                (pos) => `
+              <button type="button" class="btn-soft" style="font-size:0.76rem;${mk.positioningFocus === pos.id ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="set-mkt-pos" data-pos="${pos.id}">
+                ${pos.label}
+              </button>`
+              )
+              .join('')}
+            <button type="button" class="btn-soft" style="font-size:0.76rem;${mk.abTestingActive ? 'background:#059669;color:#fff;' : ''}" data-action="toggle-ab-test">
+              🧪 ${g.isRealEstateStartup ? '3D-Staging' : 'A/B-Tests'} (${mk.abTestingActive ? (mk.abConversionBonus > 0 ? `+${Math.round(mk.abConversionBonus * 100)}% Konv.` : 'aktiv · +2,5%/M.') : '450 €/M.'})
+            </button>
+          </div>
+
+          <button type="button" class="btn-cta" style="margin-top:10px;padding:9px;" data-action="save-mkt-config">
+            💾 Kanal-Mix &amp; Monatsbudget aktivieren
+          </button>
+        </div>
+
+        ${
+          mk.lastMonthReport
+            ? `
+          <div style="font-size:0.78rem;background:#f0fdf4;border:1px solid #86efac;padding:10px 12px;border-radius:12px;">
+            <strong>📊 Letzte Monats-Auswertung (ROAS ${mk.lastMonthReport.roas}x):</strong><br/>
+            +${mk.lastMonthReport.directCust} Direktabschlüsse · +${mk.lastMonthReport.funnelLeads} Interessenten
+          </div>`
+            : ''
+        }
+      </div>
+
+      <div class="white-panel">
+        <h3>📡 Sofort-Kampagnen (1 AP · Interessenten: ${g.demandFunnel}${g.isRealEstateStartup ? ' · +16% MaBV-Vorvertrieb!' : ''})</h3>
+        <div class="method-grid-2">
+          <button type="button" class="method-card" data-action="room-act" data-room="hype" data-id="social" ${noAp || g.cash < 2000 ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🏠 3D-Exposé & Portal-Boost' : '📱 ClipStrom-Impuls'}</strong><div class="method-cost">-2.000 €</div><div style="font-size:0.74rem;">Schnelle Reichweite &amp; +12 Strahlkraft</div></button>
+          <button type="button" class="method-card" data-action="room-act" data-room="hype" data-id="ki-ads" ${noAp || g.cash < 8000 ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '✉️ Eigentümer-Ankaufsbriefe' : '🎯 Performance-Sprint'}</strong><div class="method-cost">-8.000 €</div><div style="font-size:0.74rem;">Starker Abschluss-Schub</div></button>
+          <button type="button" class="method-card" data-action="room-act" data-room="hype" data-id="influencer" ${noAp || g.cash < creatorCost ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🏛️ Architektur-Reportage' : '🤳 Creator-Deal'}</strong><div class="method-cost">-${formatEUR(creatorCost)}</div><div style="font-size:0.74rem;">+22 Strahlkraft &amp; Vertrauen</div></button>
+          <button type="button" class="method-card" data-action="room-act" data-room="hype" data-id="global" ${noAp || g.cash < 35000 || g.markets < 2 ? 'disabled' : ''}><strong>🌐 Überregionale Offensive</strong><div class="method-cost">-35.000 €</div><div style="font-size:0.74rem;">${g.markets < 2 ? '🔒 Ab 2 Regionen' : 'Große Marktwelle'}</div></button>
+        </div>
+      </div>
+    `;
+  }
+
+  // TALENT- / BAU- & HAUSVERWALTUNGS-TEAM
+  if (roomId === 'people') {
+    const filteredApps = ui.peopleRoleFilter === 'all' ? g.applicantPool : g.applicantPool.filter((a) => a.role === ui.peopleRoleFilter);
+    const devTarget = Math.max(1, Math.ceil(g.productLevel / 8));
+    const roleLabel = (rId) => labels.roles?.[rId] || STAFF_ROLES.find((x) => x.id === rId) || STAFF_ROLES[0];
+    return `
+      <div class="white-panel">
+        <h3>👥 Dein Team (${g.employees.length} Mitarbeitende · Plätze ${m.usedDesks}/${m.hq.maxDesks})</h3>
+        <div style="background:var(--surface-soft);padding:10px 12px;border-radius:13px;margin-bottom:12px;">
+          <div class="ratio-row"><div style="display:flex;justify-content:space-between;"><span>🎧 ${esc(roleLabel('support').short)}</span><strong>${m.supportCapacity} / ${g.customers}</strong></div><div class="ratio-track"><div class="ratio-fill" style="width:${Math.min(100, Math.round((m.supportCapacity / Math.max(1, g.customers)) * 50))}%;"></div></div></div>
+          <div class="ratio-row" style="margin-bottom:0;"><div style="display:flex;justify-content:space-between;"><span>👷 ${esc(roleLabel('dev').short)} (~1 je 8 Stufen)</span><strong>${m.roleCounts.dev} / ${devTarget}</strong></div><div class="ratio-track"><div class="ratio-fill" style="width:${Math.min(100, (m.roleCounts.dev / devTarget) * 100)}%;"></div></div></div>
+        </div>
+        ${
+          g.employees.length === 0
+            ? `<p style="color:var(--text-muted);font-size:0.86rem;">Wähle rechts Fachkräfte aus (${g.isRealEstateStartup ? 'Bauleitung senkt Sanierungskosten, Scouts finden Off-Market-Häuser, Energieberater erhöhen KfW-Zuschüsse!' : 'Skaliere Produkt, Service & Vertrieb!'})</p>`
+            : `<div class="emp-roster-list">${g.employees
+                .map((emp) => {
+                  const baseRole = STAFF_ROLES.find((r) => r.id === emp.role) || STAFF_ROLES[0];
+                  const rTitle = emp.customTitle || roleLabel(emp.role).name;
+                  const senObj = SENIORITY_LEVELS[emp.seniority] || SENIORITY_LEVELS[0];
+                  return `<div class="emp-card"><div class="emp-avatar">${renderCharacterAvatar(emp.avatarSeed, baseRole.emoji, '#e0e7ff')}</div><div class="emp-body"><div><strong>${esc(emp.name)}</strong> <span class="rank-badge">${esc(senObj.title)}</span> <span style="font-size:0.72rem;color:var(--text-muted);">${esc(rTitle)} (${emp.hoursPct || 100}%)</span></div><div style="font-size:0.75rem;">Skill <strong>${emp.skill}</strong> · Laune <strong>${emp.morale}%</strong> · Stress <strong>${emp.stress}%</strong> · Kraft <strong>${getEmployeePower(emp)}x</strong></div><div style="font-size:0.71rem;color:${emp.wishFulfilled ? '#059669' : 'var(--text-muted)'};">${emp.wishFulfilled ? '💚 Wunsch erfüllt!' : `💭 ${esc(emp.wishText || '')}`}</div></div><button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="open-emp-dossier" data-emp="${emp.id}">✏️ Akte</button></div>`;
+                })
+                .join('')}</div>`
+        }
+        ${renderEmployeeIdeasPanel(g)}
+      </div>
+
+      <div class="white-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h3 style="margin:0;">📋 Fachkräftemarkt (1 AP · 900 €)</h3>
+          <button type="button" class="btn-soft" data-action="refresh-applicants">🔄 Neu</button>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
+          <button type="button" class="btn-soft" style="${ui.peopleRoleFilter === 'all' ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="filter-role" data-role="all">Alle</button>
+          ${STAFF_ROLES.map((r) => `<button type="button" class="btn-soft" style="${ui.peopleRoleFilter === r.id ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="filter-role" data-role="${r.id}">${r.emoji} ${esc(roleLabel(r.id).short)}</button>`).join('')}
+        </div>
+        <div class="emp-roster-list">
+          ${filteredApps
+            .slice(0, 5)
+            .map((app) => {
+              const baseRole = STAFF_ROLES.find((r) => r.id === app.role) || STAFF_ROLES[0];
+              return `<div class="emp-card"><div class="emp-avatar">${renderCharacterAvatar(app.avatarSeed, baseRole.emoji, '#fae8ff')}</div><div class="emp-body"><strong>${esc(app.name)}</strong> <span class="rank-badge">${esc(SENIORITY_LEVELS[app.seniority].title)}</span><div style="font-size:0.76rem;">${baseRole.emoji} ${esc(roleLabel(app.role).name)} · Skill <strong>${app.skill}</strong></div><div style="font-size:0.72rem;color:var(--brand-indigo);font-weight:700;">✨ ${esc(app.trait)} · ${formatEUR(app.salary)}/M.</div></div><button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="hire-applicant" data-id="${app.id}" ${noAp || g.cash < 900 ? 'disabled' : ''}>+ Einstellen</button></div>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // VORSTANDS-ATELIER / MIET- & BESTANDSSTEUERUNG
+  if (roomId === 'chef') {
+    return `
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        ${
+          g.job.employed
+            ? `<div class="white-panel" style="border:2px solid #fbbf24;background:#fffbeb;">
+                <h3>💼 Gründen neben dem Hauptberuf</h3>
+                <p style="font-size:0.83rem;color:var(--text-body);margin-top:0;">
+                  Du bist aktuell noch bei <strong>${esc(g.job.employerName)}</strong> (${g.job.hoursPct} %) angestellt: Dein Gehalt speist dein Erspartes (aktuell <strong>${formatEUR(g.privateLife.savings)}</strong>).
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn-soft" data-action="open-view" data-view="job">📋 Hauptberuf verwalten</button>
+                  <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="open-quit-modal">🚀 Job kündigen – Vollzeit gründen</button>
+                </div>
+              </div>`
+            : ''
+        }
+        ${
+          g.isRealEstateStartup
+            ? `<div class="white-panel" style="border:2px solid #10b981;background:#f0fdf4;">
+                <h3>🏘️ Direkter Objekt-Mietspiegel &amp; Hausbestand</h3>
+                <p style="font-size:0.83rem;color:var(--text-body);margin-top:0;">
+                  Eigene Nettokaltmieten: <strong>+${formatEUR(m.pf.monthlyColdRent)}/Mon.</strong> aus <strong>${m.pf.totalUnits} Wohneinheiten</strong> (DSCR ${m.pf.dscr}x). Passe Mieten pro Haus im Portfolio-Zentrum an!
+                </p>
+                <button type="button" class="btn-cta" style="margin:0;max-width:300px;background:#059669;" data-action="open-immo-hub">
+                  🏘️ Hausbestand &amp; Mieten je Objekt steuern →
+                </button>
+              </div>`
+            : ''
+        }
+        <div class="white-panel">
+          <h3>📊 ${g.isRealEstateStartup ? 'Hausverwaltungs- & Service-Mandate' : `Deine ${esc(labels.priceNoun)}-Mathematik`}</h3>
+          <div class="stat-line"><span>Aktueller ${esc(labels.priceNoun)}</span><strong>${g.price} €/Monat</strong></div>
+          <div class="stat-line"><span>Operativer Erlös (${g.customers} × ${g.price} €)</span><strong style="color:var(--brand-indigo);">${formatEUR(m.revenue)}/Mon.</strong></div>
+          <div class="stat-line"><span>Variable Stückkosten</span><strong style="color:var(--coral);">-${m.varCostPerCustomer} €</strong></div>
+          <div class="stat-line"><span>= Deckungsbeitrag je Einheit</span><strong style="color:var(--emerald);">+${m.contributionPerCustomer} €</strong></div>
+          <div class="stat-line"><span>Langzeitwert (${lex('ltv', 'LTV')})</span><strong>${formatEUR(m.ltv)}</strong></div>
+          <div class="stat-line"><span>Mitbewerber (${esc(g.rival.name)})</span><strong>${g.rival.active ? `${g.rival.price} € · Stufe ${g.rival.productLevel}` : 'Übernommen 🏆'}</strong></div>
+        </div>
+      </div>
+
+      <div class="white-panel">
+        <h3>🏷️ ${esc(labels.priceNoun)} anpassen (gratis · 0 AP!)</h3>
+        <div class="method-grid-2">
+          <button type="button" class="method-card" data-action="price-pct" data-pct="-0.2"><strong>📉 -20 % Einstieg</strong><div class="method-cost free">gratis</div></button>
+          <button type="button" class="method-card" data-action="price-pct" data-pct="-0.1"><strong>↘️ -10 % Nachlass</strong><div class="method-cost free">gratis</div></button>
+          <button type="button" class="method-card" data-action="price-pct" data-pct="0.1"><strong>↗️ +10 % Anhebung</strong><div class="method-cost free">gratis</div></button>
+          <button type="button" class="method-card" data-action="price-pct" data-pct="0.2"><strong>💎 +20 % Premium</strong><div class="method-cost free">gratis</div></button>
+        </div>
+      </div>
+    `;
+  }
+
+  // PLANUNGS- & SANIERUNGSBÜRO / SERIEN-WERKSTATT / INNOVATIONS-LABOR
+  if (roomId === 'lab') {
+    const cQuick = Math.round(m.baseDevCost * 0.7);
+    const cSolid = m.baseDevCost;
+    const cRes = Math.round(m.baseDevCost * 1.5);
+    const cVibe = Math.round(m.baseDevCost * 0.45);
+    const lm = labels.labMethods || {
+      'quick-hack': { title: 'Schnellschuss', desc: '+1 Stufe, 25 % Fehlerrisiko' },
+      'solid-build': { title: 'Saubere Architektur', desc: '+1 Stufe, null Risiko' },
+      research: { title: 'Forschung', desc: 'Chance auf +2 Stufen!' },
+      vibecoding: { title: 'KI-Paarprogrammierung', desc: 'Günstig & +6 Strahlkraft' }
+    };
+    return `
+      <div>
+        <div class="white-panel">
+          <h3>📊 ${esc(labels.productNoun)} &amp; F&amp;E</h3>
+          <div class="stat-line"><span>⭐ Aktuelle Reife</span><strong style="color:var(--emerald);">${getProductStageName(g.productLevel, g.ideaId)} · Stufe ${g.productLevel}</strong></div>
+          <div class="mini-progress" style="height:8px;margin:8px 0;"><span style="width:${Math.min(100, (g.productLevel % 10) * 10 || 10)}%;background:linear-gradient(90deg,#ec4899,#6366f1);"></span></div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;">${getNextStageInfo(g.productLevel, g.ideaId)}</div>
+          <div class="stat-line"><span>Abwanderungsrate (${lex('churn', 'Churn')})</span><strong>${Math.round(m.churnRate * 100)} % / Mon.</strong></div>
+          <div class="stat-line"><span>Team-Effizienzrabatt</span><strong style="color:var(--brand-indigo);">-${Math.round(m.devDiscount * 100)} %</strong></div>
+        </div>
+        ${renderEmployeeIdeasPanel(g)}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="white-panel">
+          <h3>⚙️ Methode wählen (1 AP)</h3>
+          <div class="method-grid-2">
+            <button type="button" class="method-card" data-action="room-act" data-room="lab" data-id="quick-hack" ${noAp || g.cash < cQuick ? 'disabled' : ''}><strong>⚡ ${esc(lm['quick-hack'].title)}</strong><div class="method-cost">-${formatEUR(cQuick)}</div><div style="font-size:0.74rem;">${esc(lm['quick-hack'].desc)}</div></button>
+            <button type="button" class="method-card" data-action="room-act" data-room="lab" data-id="solid-build" ${noAp || g.cash < cSolid ? 'disabled' : ''}><strong>🧱 ${esc(lm['solid-build'].title)}</strong><div class="method-cost">-${formatEUR(cSolid)}</div><div style="font-size:0.74rem;">${esc(lm['solid-build'].desc)}</div></button>
+            <button type="button" class="method-card" data-action="room-act" data-room="lab" data-id="research" ${noAp || g.cash < cRes ? 'disabled' : ''}><strong>🔬 ${esc(lm.research.title)}</strong><div class="method-cost">-${formatEUR(cRes)}</div><div style="font-size:0.74rem;">${esc(lm.research.desc)}</div></button>
+            <button type="button" class="method-card" data-action="room-act" data-room="lab" data-id="vibecoding" ${noAp || g.cash < cVibe ? 'disabled' : ''}><strong>🤖 ${esc(lm.vibecoding.title)}</strong><div class="method-cost">-${formatEUR(cVibe)}</div><div style="font-size:0.74rem;">${esc(lm.vibecoding.desc)}</div></button>
+          </div>
+        </div>
+        ${renderApAndCostRdPanel(g, m)}
+      </div>
+    `;
+  }
+
+  if (roomId === 'cafe') {
+    return `
+      <div class="white-panel">
+        <h3>☕ ${g.isRealEstateStartup ? 'Stimmen von Eigentümern & Mieter:innen' : 'Stimmen deiner Kundschaft'}</h3>
+        ${g.cafeQuotes.length === 0 ? `<p style="color:var(--text-muted);font-size:0.86rem;">${g.isRealEstateStartup ? 'Knüpfe gratis Kontakte für provisionsfreie Off-Market-Häuser!' : 'Sprich gratis mit Gästen für deine ersten echten Kunden!'}</p>` : g.cafeQuotes.slice(0, 4).map((q) => `<div style="padding:9px 12px;background:var(--surface-soft);border-radius:12px;margin-bottom:7px;font-size:0.85rem;font-style:italic;">🗣️ ${esc(q)}</div>`).join('')}
+      </div>
+      <div class="white-panel" style="text-align:center;">
+        <h3>💬 ${g.isRealEstateStartup ? 'Eigentümer- & Mieter-Dialog' : 'Kundendialog starten'}</h3>
+        <button type="button" class="btn-cta" data-action="room-act" data-room="cafe" data-id="talk-customers" ${noAp ? 'disabled' : ''}>☕ ${g.isRealEstateStartup ? 'Off-Market-Gespräch führen · gratis (1 AP)' : 'Mit Kundschaft sprechen · gratis (1 AP)'}</button>
+      </div>
+    `;
+  }
+
+  if (roomId === 'impact') {
+    return `
+      <div class="white-panel">
+        <h3>🌿 Gemeinwohl &amp; Klimabilanz</h3>
+        <div class="stat-line"><span>Gemeinwohl-Faktor</span><strong style="color:#059669;font-size:1.1rem;">${m.impactMultiplier.toFixed(2)}x</strong></div>
+        <div class="stat-line"><span>CO₂-Ausstoß / Abgabe</span><strong>${m.netCo2Tons} t (-${formatEUR(m.co2Tax)}/M.)</strong></div>
+        <button type="button" class="btn-cta" style="margin-top:12px;" data-action="room-act" data-room="impact" data-id="impact-day" ${noAp || g.cash < 1500 ? 'disabled' : ''}>🌻 ${g.isRealEstateStartup ? 'Nachbarschafts- & Mieterstrom-Tag (-1.500 € · 1 AP)' : 'Gemeinwohl-Initiative (-1.500 € · 1 AP)'}</button>
+      </div>
+      <div class="white-panel">
+        <h3>🌱 Betriebs-Standards (0 AP)</h3>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${ESG_MEASURES.map((esg) => `<button type="button" class="sidehustle-toggle ${g.esg[esg.id] ? 'on' : ''}" style="margin:0;text-align:left;" data-action="toggle-esg" data-id="${esg.id}"><div><strong style="display:block;">${esc(esg.name)}</strong><span style="font-size:0.74rem;color:var(--text-muted);">${esc(esg.desc)}</span></div><span>${g.esg[esg.id] ? '✅' : '⬜'}</span></button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  if (roomId === 'scale') {
+    return `
+      <div class="white-panel">
+        <h3>🌐 ${g.isRealEstateStartup ? 'Objekt-Pipeline & Regionale Präsenz' : 'Märkte & Infrastruktur'}</h3>
+        <div class="stat-line"><span>Aktive Regionen / Märkte</span><strong>${g.markets} ×</strong></div>
+        <div class="stat-line"><span>${esc(labels.capacityNoun)}</span><strong>${g.customers} / ${m.maxCapacity}</strong></div>
+        ${
+          g.isRealEstateStartup
+            ? `<div style="margin-top:12px;padding:12px;background:#ecfdf5;border:1.5px solid #10b981;border-radius:14px;">
+                <strong style="color:#065f46;display:block;margin-bottom:6px;">🏘️ Ankaufs-Exposés, Hausbestand &amp; 5-Phasen-Bauträger:</strong>
+                <div style="font-size:0.8rem;color:var(--text-body);margin-bottom:9px;">
+                  Aktuell ${g.realEstate.marketDeals.length} Exposés am Markt · ${m.pf.buildingCount} eigene Häuser (${m.pf.totalUnits} WE) · ${g.realEstate.devProjects.length} Bauträger-Projekte.
+                </div>
+                <button type="button" class="btn-cta" style="margin:0;background:#059669;" data-action="open-immo-hub">
+                  🏗️ Immobilien-Leitstand öffnen (0 AP) →
+                </button>
+              </div>`
+            : ''
+        }
+      </div>
+      <div class="white-panel">
+        <h3>🚀 Skalierungs-Schritte (1 AP)</h3>
+        <div class="method-grid-2">
+          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="infra-small" ${noAp || g.cash < 18000 ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🖧 Digitales Hausverwaltungs-ERP' : '🖧 Kapazitäts-Ausbau'}</strong><div class="method-cost">-18.000 €</div></button>
+          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="infra-big" ${noAp || g.cash < 120000 ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🏗️ Eigenes Modul- & Bauwerk' : '🏗️ Groß-Infrastruktur'}</strong><div class="method-cost">-120.000 €</div></button>
+          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="new-market" ${noAp || g.cash < 150000 ? 'disabled' : ''}><strong>🌐 Neue Region erschließen</strong><div class="method-cost">-150.000 €</div></button>
+          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="mega-campaign" ${noAp || g.cash < 80000 ? 'disabled' : ''}><strong>📣 Groß-Offensive</strong><div class="method-cost">-80.000 €</div></button>
+        </div>
+        <button type="button" class="btn-cta" style="margin-top:10px;" data-action="room-act" data-room="scale" data-id="buy-rival" ${noAp || !g.rival.active || g.cash < 1_000_000 ? 'disabled' : ''}>🏆 ${g.rival.active ? `${esc(g.rival.name)} übernehmen (-1 Mio. €)` : 'Übernommen ✅'}</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="white-panel">
+      <h3>🎬 Quoten auf dem Medien-Deck</h3>
+      <div class="stat-line"><span>🎆 Viraler Hit</span><strong style="color:var(--emerald);">${g.archetypeId === 'ideen-wirbel' ? '65 %' : '50 %'}</strong></div>
+      <div class="stat-line"><span>📰 Fachpresse / 🙈 Panne</span><strong>30 % / 20 %</strong></div>
+    </div>
+    <div class="white-panel" style="text-align:center;">
+      <h3>🎬 Live-Inszenierung</h3>
+      <button type="button" class="btn-cta" data-action="room-act" data-room="studio" data-id="pr-stunt" ${noAp || g.cash < 3000 ? 'disabled' : ''}>🎬 Live-Stunt produzieren · -3.000 € (1 AP)</button>
+    </div>
+  `;
+}
+
+// ==================== 9. GAMEOVER ====================
+function renderGameOverScreen() {
+  const g = ui.game;
+  const m = computeMetrics(g);
+  const dip = buildFounderDiploma(g);
+  return `
+    <main class="wizard-wrap">
+      <div class="wizard-card">
+        <div style="text-align:center;">
+          <span style="background:#ede9fe;color:var(--brand-indigo);padding:6px 16px;border-radius:999px;font-weight:800;">${dip.emoji} GründerWerk-Urkunde · ${esc(dip.grade)}</span>
+          <h1 style="font-size:2.1rem;margin:12px 0 8px;">${esc(dip.rankTitle)}</h1>
+          <p style="color:var(--text-body);max-width:680px;margin:0 auto 20px;">${esc(dip.summary)}</p>
+        </div>
+        <div style="background:linear-gradient(135deg,#f3f0ff,#ecfdf5);border:2px solid #c4b5fd;border-radius:20px;padding:18px;display:grid;grid-template-columns:1fr auto 1fr auto 1.2fr;align-items:center;text-align:center;gap:10px;margin-bottom:20px;">
+          <div><div style="font-size:1.3rem;font-weight:900;">${formatEUR(m.totalFounderWealth)}</div><div style="font-size:0.75rem;color:var(--text-muted);">Gesamtvermögen</div></div>
+          <div style="font-size:1.3rem;font-weight:900;">×</div>
+          <div><div style="font-size:1.3rem;font-weight:900;color:#059669;">${m.impactMultiplier.toFixed(2)}x</div><div style="font-size:0.75rem;color:var(--text-muted);">Gemeinwohl</div></div>
+          <div style="font-size:1.3rem;font-weight:900;">=</div>
+          <div><div style="font-size:1.55rem;font-weight:900;color:var(--brand-indigo);">${formatNumber(m.gruenderWerkIndex)}</div><div style="font-size:0.75rem;color:var(--text-muted);">GründerWerk-Index</div></div>
+        </div>
+        <div class="room-columns">
+          <div class="white-panel" style="background:var(--surface-soft);"><h3>🎓 Deine Bilanz</h3><ul style="padding-left:18px;display:flex;flex-direction:column;gap:8px;">${dip.insights.map((ins) => `<li>${esc(ins)}</li>`).join('')}</ul></div>
+          <div class="white-panel" style="background:var(--surface-soft);"><h3>📈 Wertentwicklung</h3>${renderHistoryChartSVG(g.history, [{ key: 'valuation', color: '#5546f2' }, { key: 'realEstateEquity', color: '#059669' }])}</div>
+        </div>
+        <div style="margin-top:20px;display:flex;justify-content:center;gap:12px;">
+          <button type="button" class="btn-soft" data-action="open-leaderboard">🏆 Bestenliste</button>
+          <button type="button" class="btn-cta" style="max-width:280px;margin:0;" data-action="restart-fresh">🚀 Neues Unternehmen starten</button>
+        </div>
+      </div>
+    </main>
+  `;
+}
+
+// ==================== 10. MODALS (INKL. NOVA-DELEGATION, KÜNDIGUNGS-DIALOG & PERSONALAKTE!) ====================
+function renderOverlays() {
+  const g = ui.game;
+
+  // 0) ASSISTENTIN NOVA DELEGATIONS- & BERATUNGS-MODAL
+  if (ui.showNovaModal && g) {
+    const tips = getAssistantAdvice(g);
+    const freeTaskReady = g.assistant.directTaskUsedMonth !== g.month;
+    const upCost = g.assistant.level * 6500;
+
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:740px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div style="width:68px;height:68px;border-radius:18px;overflow:hidden;border:3px solid #c7d2fe;">
+                ${renderCharacterAvatar('nova-ai-chief', '🤖', '#ddd6fe')}
+              </div>
+              <div>
+                <span class="rank-badge">Stabschefin &amp; KI-Assistentin · Stufe ${g.assistant.level}/4</span>
+                <h2 style="margin:3px 0 0;">Assistentin Nova</h2>
+              </div>
+            </div>
+            <button type="button" class="btn-soft" data-action="close-nova">✕ Schließen</button>
+          </div>
+
+          <!-- Proaktive Lage-Analyse -->
+          <div style="margin:14px 0;background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:15px;padding:12px 14px;">
+            <strong style="font-size:0.84rem;color:var(--brand-indigo);display:block;margin-bottom:6px;">🧭 Novas aktuelle Lage-Empfehlungen:</strong>
+            ${tips
+              .map(
+                (t) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:0.84rem;">
+                <span>${esc(t.text)}</span>
+                <button type="button" class="btn-soft" style="padding:4px 9px;font-size:0.75rem;" data-action="nova-jump" data-target="${t.targetView}">Öffnen →</button>
+              </div>`
+              )
+              .join('')}
+          </div>
+
+          <!-- 1x pro Monat kostenloser Direkt-Auftrag (0 AP!) -->
+          <div style="margin-bottom:14px;">
+            <strong style="font-size:0.86rem;display:block;margin-bottom:7px;">
+              ⚡ Sofort-Auftrag an Nova delegieren (1× pro Monat · 0 Aktionspunkte!):
+            </strong>
+            <div class="method-grid-2">
+              <button type="button" class="btn-soft" data-action="nova-task" data-task="scout-customers" ${!freeTaskReady ? 'disabled' : ''}>${g.isRealEstateStartup ? '🏠 Off-Market-Exposés aufspüren (-6 %)' : '🧲 Kunden &amp; Leads akquirieren'}</button>
+              <button type="button" class="btn-soft" data-action="nova-task" data-task="headhunt-star" ${!freeTaskReady ? 'disabled' : ''}>🌟 Top-Fachkraft abwerben</button>
+              <button type="button" class="btn-soft" data-action="nova-task" data-task="team-pulse" ${!freeTaskReady ? 'disabled' : ''}>💚 Team-Entlastung (+Laune / -Stress)</button>
+              <button type="button" class="btn-soft" data-action="nova-task" data-task="tax-audit-prep" ${!freeTaskReady ? 'disabled' : ''}>🧾 Beleg- &amp; Vorsteuer-Optimierung</button>
+            </div>
+          </div>
+
+          <!-- Dauerhafte Autopilot-Aufgaben -->
+          <div style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:0.86rem;">🔄 Dauerhafte Autopilot-Delegation (erledigt Nova jeden Monat selbstständig):</strong>
+              ${
+                g.assistant.level < 4
+                  ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="upgrade-nova" ${g.cash < upCost ? 'disabled' : ''}>⬆️ Nova ausbauen (-${formatEUR(upCost)})</button>`
+                  : ''
+              }
+            </div>
+            <div style="display:flex;flex-direction:column;gap:7px;">
+              ${ASSISTANT_TASKS.map(
+                (t) => `
+                <button type="button" class="sidehustle-toggle ${g.assistant.autopilots[t.id] ? 'on' : ''}" style="margin:0;text-align:left;" data-action="toggle-nova-auto" data-id="${t.id}">
+                  <div>
+                    <strong style="display:block;">${esc(t.name)}</strong>
+                    <span style="font-size:0.74rem;color:var(--text-muted);">${esc(t.desc)}</span>
+                  </div>
+                  <span>${g.assistant.autopilots[t.id] ? '✅ Aktiv' : '⬜ Aus'}</span>
+                </button>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div style="background:var(--surface-soft);padding:10px 12px;border-radius:12px;font-size:0.76rem;color:var(--text-body);">
+            <strong>📋 Zuletzt von Nova erledigt:</strong> ${esc(g.assistant.recentActions[0] || '')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 0b) KÜNDIGUNGS-BESTÄTIGUNG FÜR HAUPTBERUF (WIE IM ORIGINAL MIT SPERRZEIT & GRÜNDUNGSZUSCHUSS!)
+  if (ui.showQuitConfirmModal && g) {
+    const priv = computeMetrics(g).priv;
+    const monthsPrivateRunway = Math.max(1, Math.floor(g.privateLife.savings / Math.max(1, priv.totalPrivateOutflow)));
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:580px;">
+          <span style="font-size:0.78rem;font-weight:800;color:#92400e;text-transform:uppercase;">💼 Schritt in die Vollzeit-Selbstständigkeit</span>
+          <h2 style="margin:6px 0 10px;">Hauptberuf wirklich kündigen?</h2>
+          <ul style="padding-left:18px;color:var(--text-body);font-size:0.88rem;display:flex;flex-direction:column;gap:7px;">
+            <li>Du gewinnst ab sofort <strong>+1 vollen Aktionspunkt pro Monat</strong> fürs eigene Unternehmen, erhältst aber kein Angestellten-Gehalt mehr.</li>
+            <li>Deine privaten Lebenshaltungskosten (aktuell <strong>${formatEUR(priv.totalPrivateOutflow)}/Monat</strong>) gehen von deinem Ersparten (<strong>${formatEUR(g.privateLife.savings)}</strong> ≈ <strong>${monthsPrivateRunway} Monate</strong> Puffer) ab — danach muss deine Firma dir ein Geschäftsführer-Gehalt zahlen!</li>
+            <li>Mit gutem Konzept (Note A/B) überbrückt der steuerfreie ${lex('gruendungszuschuss', 'Gründungszuschuss')} (6 Monate je +1.500 €) die Startphase nach der Eigenkündigung!</li>
+          </ul>
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+            <button type="button" class="btn-soft" data-action="close-quit-modal">Noch angestellt bleiben</button>
+            <button type="button" class="btn-cta" style="margin:0;max-width:260px;" data-action="confirm-quit-job">🚀 Ja, kündigen &amp; durchstarten!</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 1) MITARBEITER-PERSONALAKTE (INKL. STUNDEN, ZIELFOKUS, WUNSCH & C-LEVEL-BEFÖRDERUNG!)
+  if (ui.selectedEmpId && g) {
+    const emp = g.employees.find((e) => e.id === ui.selectedEmpId);
+    if (emp) {
+      const labels = getSectorLabels(g.ideaId);
+      const roleObj = STAFF_ROLES.find((r) => r.id === emp.role) || STAFF_ROLES[0];
+      const sectorRoleName = labels.roles?.[emp.role]?.name || roleObj.name;
+      const senObj = SENIORITY_LEVELS[emp.seniority] || SENIORITY_LEVELS[0];
+      const nextSen = SENIORITY_LEVELS[emp.seniority + 1] || null;
+      const pwr = getEmployeePower(emp);
+
+      return `
+        <div class="overlay-backdrop" role="dialog" aria-modal="true">
+          <div class="modal-box" style="max-width:780px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+              <div style="display:flex;gap:14px;align-items:center;">
+                <div style="width:72px;height:72px;border-radius:18px;overflow:hidden;border:3px solid #e0e7ff;flex-shrink:0;">
+                  ${renderCharacterAvatar(emp.avatarSeed, roleObj.emoji, '#e0e7ff')}
+                </div>
+                <div>
+                  <span class="rank-badge">${esc(senObj.title)} · Wirkkraft ${pwr}x</span>
+                  <h2 style="margin:3px 0 2px;">${esc(emp.name)}</h2>
+                  <div style="font-size:0.8rem;color:${emp.wishFulfilled ? '#059669' : 'var(--brand-indigo)'};font-weight:700;">
+                    ${emp.wishFulfilled ? '💚 Persönlicher Wunsch erfüllt (+Loyalitäts-Bonus aktiv!)' : `💭 Persönlicher Wunsch: ${esc(emp.wishText || 'Gute Zusammenarbeit')}`}
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn-soft" data-action="close-emp-dossier">✕ Schließen</button>
+            </div>
+
+            <div class="report-kpi-grid" style="margin:11px 0;">
+              <div class="report-kpi-box"><div style="font-size:0.72rem;color:var(--text-muted);">Skill</div><strong style="color:var(--brand-indigo);">${emp.skill} / 100</strong><div class="mini-progress"><span style="width:${emp.skill}%;background:var(--brand-indigo);"></span></div></div>
+              <div class="report-kpi-box"><div style="font-size:0.72rem;color:var(--text-muted);">Zufriedenheit</div><strong style="color:var(--emerald);">${emp.morale} / 100</strong><div class="mini-progress"><span style="width:${emp.morale}%;background:var(--emerald);"></span></div></div>
+              <div class="report-kpi-box"><div style="font-size:0.72rem;color:var(--text-muted);">Belastung</div><strong style="color:${emp.stress > 70 ? 'var(--coral)' : 'inherit'};">${emp.stress} / 100</strong><div class="mini-progress"><span style="width:${emp.stress}%;background:${emp.stress > 70 ? 'var(--coral)' : '#f59e0b'};"></span></div></div>
+            </div>
+
+            <div style="background:var(--surface-soft);padding:12px;border-radius:15px;margin-bottom:11px;">
+              <strong style="font-size:0.84rem;display:block;margin-bottom:7px;">✏️ Vertrag, Arbeitszeit, Schwerpunkt &amp; Rolle individuell bearbeiten:</strong>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+                <div><label style="font-size:0.7rem;color:var(--text-muted);">Name</label><input id="emp-inp-name" class="clean-input" style="padding:6px 8px;font-size:0.82rem;" value="${esc(emp.name)}" /></div>
+                <div><label style="font-size:0.7rem;color:var(--text-muted);">Titel</label><input id="emp-inp-title" class="clean-input" style="padding:6px 8px;font-size:0.82rem;" placeholder="${esc(sectorRoleName)}" value="${esc(emp.customTitle || '')}" /></div>
+                <div><label style="font-size:0.7rem;color:var(--text-muted);">Abteilung</label><select id="emp-sel-role" class="clean-input" style="padding:6px 8px;font-size:0.82rem;">${STAFF_ROLES.map((r) => `<option value="${r.id}" ${r.id === emp.role ? 'selected' : ''}>${r.emoji} ${esc(labels.roles?.[r.id]?.short || r.short)}</option>`).join('')}</select></div>
+                <div><label style="font-size:0.7rem;color:var(--text-muted);">Arbeitsmodell</label><select id="emp-sel-wm" class="clean-input" style="padding:6px 8px;font-size:0.82rem;">${WORK_MODELS.map((w) => `<option value="${w.id}" ${w.id === emp.workModel ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}</select></div>
+                <div><label style="font-size:0.7rem;color:var(--text-muted);">Stundenumfang</label><select id="emp-sel-hours" class="clean-input" style="padding:6px 8px;font-size:0.82rem;"><option value="100" ${(emp.hoursPct || 100) === 100 ? 'selected' : ''}>100 % Vollzeit</option><option value="80" ${emp.hoursPct === 80 ? 'selected' : ''}>80 % Teilzeit</option><option value="60" ${emp.hoursPct === 60 ? 'selected' : ''}>60 % Teilzeit</option></select></div>
+                <div><label style="font-size:0.7rem;color:var(--text-muted);">Zielvereinbarung</label><select id="emp-sel-goal" class="clean-input" style="padding:6px 8px;font-size:0.82rem;">${EMPLOYEE_GOALS.map((gl) => `<option value="${gl.id}" ${gl.id === (emp.goalFocus || 'balanced') ? 'selected' : ''}>${esc(gl.label.split(' (')[0])}</option>`).join('')}</select></div>
+              </div>
+              <button type="button" class="btn-soft" style="margin-top:8px;border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="save-emp-profile" data-emp="${emp.id}">💾 Personalakte speichern</button>
+            </div>
+
+            <div style="margin-bottom:11px;">
+              <strong style="font-size:0.84rem;display:block;margin-bottom:6px;">💚 Betreuen &amp; Wertschätzen (0 AP):</strong>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button type="button" class="btn-soft" data-action="emp-care" data-emp="${emp.id}" data-care="coaching">💬 1-on-1 Gespräch (gratis)</button>
+                <button type="button" class="btn-soft" data-action="emp-care" data-emp="${emp.id}" data-care="sabbatical">🏖️ Erholungswoche (-600 €)</button>
+                <button type="button" class="btn-soft" data-action="emp-care" data-emp="${emp.id}" data-care="bonus">🎁 Prämie (-1.500 €)</button>
+                <button type="button" class="btn-soft" data-action="emp-care" data-emp="${emp.id}" data-care="raise">💶 +8 % Gehalt</button>
+                <button type="button" class="btn-soft" data-action="emp-care" data-emp="${emp.id}" data-care="esop">🤝 +0,5 % Firmenanteile</button>
+              </div>
+            </div>
+
+            <div class="mode-duo">
+              <div style="background:var(--surface-soft);padding:11px;border-radius:14px;">
+                <strong style="font-size:0.84rem;display:block;margin-bottom:6px;">🎓 Positions- &amp; Fach-Weiterbildungen (0 AP):</strong>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  ${getTrainingCoursesForEmployee(emp, g.ideaId).map((c) => {
+                    const done = emp.coursesDone.includes(c.id);
+                    return `<button type="button" class="btn-soft" style="text-align:left;" data-action="emp-train" data-emp="${emp.id}" data-course="${c.id}" ${done || g.cash < c.cost ? 'disabled' : ''}><div style="display:flex;justify-content:space-between;gap:6px;"><strong>${esc(c.name)}</strong><strong>${done ? '✅' : `-${formatEUR(c.cost)}`}</strong></div><div style="font-size:0.71rem;color:var(--text-muted);font-weight:500;">${esc(c.desc)}</div></button>`;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div style="background:#f5f3ff;padding:11px;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between;">
+                <div>
+                  <strong style="font-size:0.84rem;display:block;margin-bottom:5px;">🎖️ Karriereleiter (bis C-Level):</strong>
+                  ${
+                    nextSen
+                      ? `<p style="font-size:0.79rem;margin:0 0 8px;">Nächste Stufe: <strong>${esc(nextSen.title)}</strong> (${nextSen.outputMult}x) · ab Skill <strong>${nextSen.minSkill}</strong> · Prämie <strong>${formatEUR(nextSen.promoCost)}</strong></p>
+                         <button type="button" class="btn-cta" style="margin:0;padding:8px;" data-action="emp-promote" data-emp="${emp.id}" ${emp.skill < nextSen.minSkill || g.cash < nextSen.promoCost ? 'disabled' : ''}>🎖️ Zu „${esc(nextSen.title)}“ befördern</button>`
+                      : `<p style="font-size:0.8rem;color:var(--emerald);font-weight:700;">👑 Mitglied der Geschäftsleitung (C-Level)!</p>`
+                  }
+                </div>
+                <button type="button" class="btn-soft" style="margin-top:8px;color:var(--coral);" data-action="emp-dismiss" data-emp="${emp.id}">🚪 Trennung (${formatEUR(Math.round(emp.salary * 0.5))} Abfindung)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  // 2) Branchenspezifisches Notariat & Rechtsform-Wahl!
+  if (ui.screen === 'play' && g && !g.legalForm) {
+    if (g.isRealEstateStartup) {
+      return `
+        <div class="overlay-backdrop" role="dialog" aria-modal="true">
+          <div class="modal-box" style="max-width:720px;">
+            <span style="font-size:0.8rem;font-weight:800;color:#059669;text-transform:uppercase;">⚖️ Notariat &amp; Handelsregister · Immobilien-Struktur</span>
+            <h2 style="margin:6px 0 6px;">Gesellschafts- &amp; Steuerstruktur für ${esc(g.companyName)} wählen</h2>
+            <p style="margin:0 0 14px;font-size:0.84rem;color:var(--text-body);">
+              Im Immobiliensektor entscheidet die Rechtsform über tausende Euro Gewerbesteuer (§ 9 Nr. 1 GewStG) und steuerfreie Objektverkäufe (§ 8b KStG):
+            </p>
+            <div class="method-grid-2">
+              <button type="button" class="mode-choice active-ceo" style="border-color:#059669;background:#f0fdf4;" data-action="incorporate" data-form="vvgmbh" ${g.cash < 13000 ? 'disabled' : ''}>
+                <strong>🏘️ Vermögensverwaltende GmbH (vvGmbH)</strong>
+                <div style="color:#059669;font-weight:800;">-1.400 € Notar · 0 % Gewerbesteuer (§ 9 Nr. 1)</div>
+                <span style="font-size:0.76rem;color:var(--text-body);">Mietgewinne nur mit ~15,8 % Körperschaftsteuer versteuern! (Vorsicht ab &gt;3 Objektverkäufen).</span>
+              </button>
+              <button type="button" class="mode-choice active-ceo" data-action="incorporate" data-form="holding" ${g.cash < 16000 ? 'disabled' : ''}>
+                <strong>🏛️ Holding + Objekt-GmbH Struktur</strong>
+                <div style="color:var(--brand-indigo);font-weight:800;">-2.400 € Notar · 0 % GewSt + 95 % Exit steuerfrei!</div>
+                <span style="font-size:0.76rem;color:var(--text-body);">Königsklasse: Steuerfreie Mieten UND Objekt-Share-Deals nach § 8b KStG fast steuerfrei (~1,5 %)!</span>
+              </button>
+              <button type="button" class="mode-choice active-casual" data-action="incorporate" data-form="gmbh" ${g.cash < 13000 ? 'disabled' : ''}>
+                <strong>🏗️ Operative Bauträger-GmbH</strong>
+                <div style="color:var(--coral);font-weight:800;">-1.200 € Notar</div>
+                <span style="font-size:0.76rem;color:var(--text-body);">Klassische Handels- &amp; Bauträgergesellschaft für unbegrenzte WEG-Einzelverkäufe.</span>
+              </button>
+              <button type="button" class="mode-choice" data-action="incorporate" data-form="ug">
+                <strong>🐣 Schlanke Immobilien-UG</strong>
+                <div style="color:var(--coral);font-weight:800;">-500 € Notar</div>
+                <span style="font-size:0.76rem;color:var(--text-body);">Minimaler Gründungsaufwand; später im Steuer-Cockpit in vvGmbH/Holding umwandelbar.</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:600px;">
+          <span style="font-size:0.8rem;font-weight:800;color:var(--brand-indigo);">⚖️ Handelsregister</span>
+          <h2 style="margin:6px 0 8px;">Rechtsform für ${esc(g.companyName)} wählen</h2>
+          <div class="mode-duo" style="margin-top:14px;">
+            <button type="button" class="mode-choice active-casual" data-action="incorporate" data-form="ug"><strong>🐣 UG (haftungsbeschränkt)</strong><div style="color:var(--coral);font-weight:800;">-500 €</div><span style="font-size:0.78rem;">Schont dein Startkapital optimal.</span></button>
+            <button type="button" class="mode-choice active-ceo" data-action="incorporate" data-form="gmbh" ${g.cash < 13000 ? 'disabled' : ''}><strong>🏛️ GmbH</strong><div style="color:var(--coral);font-weight:800;">-1.200 € (ab 13k €)</div><span style="font-size:0.78rem;">+6 Strahlkraft &amp; +8 % Bewertungs-Vertrauen.</span></button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 3) Report Modal
+  if (ui.screen === 'play' && g && g.pendingReportModal) {
+    const rep = g.pendingReportModal;
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:560px;text-align:center;">
+          <div style="font-size:2.3rem;">${rep.emoji}</div>
+          <h2 style="margin:6px 0 8px;">${esc(rep.title)}</h2>
+          <p style="color:var(--text-body);margin:0 0 12px;">${esc(rep.summary)}</p>
+          <div class="report-kpi-grid">${rep.kpis.map((k) => `<div class="report-kpi-box"><div style="font-size:0.73rem;color:var(--text-muted);">${esc(k.label)}</div><strong style="color:var(--brand-indigo);">${esc(k.value)}</strong></div>`).join('')}</div>
+          ${rep.quote ? `<blockquote style="background:var(--surface-soft);padding:11px;border-radius:12px;font-style:italic;margin:10px 0;">${esc(rep.quote)}</blockquote>` : ''}
+          <button type="button" class="btn-cta" data-action="close-report">Weiter 👍</button>
+        </div>
+      </div>
+    `;
+  }
+
+  // 4) Term Sheet Modal
+  if (ui.screen === 'play' && g && g.pendingInvestorModal) {
+    const inv = g.pendingInvestorModal;
+    if (ui.inspectContractDeal) {
+      const deal = ui.inspectContractDeal === 'turbo' ? inv.turboDeal : inv.cleanDeal;
+      const isClean = ui.inspectContractDeal === 'clean';
+      const newFounderPct = +(g.capTable.founderPct * ((100 - deal.equityPct) / 100)).toFixed(1);
+      return `
+        <div class="overlay-backdrop" role="dialog" aria-modal="true">
+          <div class="modal-box" style="max-width:620px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--text-dark);padding-bottom:10px;margin-bottom:14px;">
+              <div><strong style="font-size:1.2rem;">BETEILIGUNGSVERTRAG (TERM SHEET)</strong><div style="font-size:0.76rem;color:var(--text-muted);">${esc(inv.investorRole)} · ${esc(g.companyName)}</div></div>
+              <span class="contract-stamp">ENTWURF</span>
+            </div>
+            <div style="padding:11px 13px;border-radius:12px;margin-bottom:12px;background:${isClean ? '#ecfdf5' : '#fffbeb'};border:1.5px solid ${isClean ? '#10b981' : '#f59e0b'};font-size:0.83rem;">
+              <strong>${isClean ? '✅ Gründerfreundlich' : '⚠️ Vorzugsklausel beachten!'}</strong><br/>${esc(deal.note)}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;font-size:0.85rem;">
+              <div><strong style="color:var(--brand-indigo);">§1 Investment &amp; Bewertung:</strong> ${formatEUR(deal.investment)} bei Pre-Money ${formatEUR(deal.preMoney)} → Post-Money ${formatEUR(deal.postMoney)}.</div>
+              <div><strong style="color:var(--brand-indigo);">§2 Anteile &amp; Vergütung:</strong> ${inv.isSilent ? `0 % Anteilsabgabe (Stille Beteiligung · laufend -${formatEUR(deal.monthlySilentFee)}/Monat)` : `${esc(inv.investorName)} erhält ${deal.equityPct} % (Dein Anteil: ${g.capTable.founderPct.toFixed(1)} % → ${newFounderPct} %)`}.</div>
+              <div><strong style="color:var(--brand-indigo);">§3 Erlösvorzug:</strong> ${deal.liqPrefMultiple > 0 ? `${deal.liqPrefMultiple}x Vorab (${formatEUR(deal.investment * deal.liqPrefMultiple)})` : 'Keiner (0x)'}.</div>
+            </div>
+            <div style="margin-top:16px;display:flex;flex-direction:column;gap:8px;align-items:center;">
+              <button type="button" class="btn-cta" style="max-width:280px;margin:0;" data-action="pick-investor" data-deal="${ui.inspectContractDeal}">✍️ Vertrag annehmen</button>
+              <button type="button" class="btn-soft" data-action="close-contract-detail">← Zurück</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:740px;">
+          <span class="rank-badge">${inv.emoji} ${esc(inv.investorRole)} ${inv.inbound ? '· 📬 Jahres-Anfrage (max. 1×/Jahr)' : '· 🔍 Aktive Suche'}</span>
+          <h2 style="margin:8px 0 12px;">${esc(inv.investorName)} legt zwei Konditionen vor</h2>
+          <div class="mode-duo">
+            <div class="white-panel" style="background:#f0fdf4;border:2px solid #10b981;">
+              <strong>🌱 ${esc(inv.cleanDeal.title)}</strong>
+              <div class="stat-line"><span>Investment</span><strong style="color:#059669;">+${formatEUR(inv.cleanDeal.investment)}</strong></div>
+              <div class="stat-line"><span>${inv.isSilent ? 'Stimmrechts-/Anteilsabgabe' : 'Anteilsabgabe'}</span><strong>${inv.isSilent ? `0 % (-${formatEUR(inv.cleanDeal.monthlySilentFee)}/M.)` : `${inv.cleanDeal.equityPct} % (0x Vorzug)`}</strong></div>
+              <button type="button" class="btn-soft" style="width:100%;margin-top:8px;" data-action="inspect-contract" data-deal="clean">📜 Vertrag (§1–§5) lesen</button>
+              <button type="button" class="btn-cta" style="background:#059669;margin-top:7px;" data-action="pick-investor" data-deal="clean">✅ Annehmen</button>
+            </div>
+            <div class="white-panel" style="background:#fffbeb;border:2px solid #f59e0b;">
+              <strong>🚀 ${esc(inv.turboDeal.title)}</strong>
+              <div class="stat-line"><span>Investment</span><strong style="color:#d97706;">+${formatEUR(inv.turboDeal.investment)}</strong></div>
+              <div class="stat-line"><span>${inv.isSilent ? 'Stimmrechts-/Anteilsabgabe' : 'Anteilsabgabe'}</span><strong>${inv.isSilent ? `0 % (-${formatEUR(inv.turboDeal.monthlySilentFee)}/M.)` : `${inv.turboDeal.equityPct} % (${inv.turboDeal.liqPrefMultiple}x Vorzug!)`}</strong></div>
+              <button type="button" class="btn-soft" style="width:100%;margin-top:8px;" data-action="inspect-contract" data-deal="turbo">📜 Vertrag (§1–§5) lesen</button>
+              <button type="button" class="btn-cta" style="background:#f59e0b;color:#1e1b4b;margin-top:7px;" data-action="pick-investor" data-deal="turbo">🔥 Große Tranche wählen</button>
+            </div>
+          </div>
+          <div style="margin-top:10px;text-align:right;"><button type="button" class="btn-soft" data-action="pick-investor" data-deal="decline">🙅 Ablehnen</button></div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 5) Events
+  if (ui.screen === 'play' && g && g.pendingEventModal) {
+    const ev = g.pendingEventModal;
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:600px;">
+          <span style="font-size:0.76rem;font-weight:800;color:var(--brand-indigo);text-transform:uppercase;">${esc(ev.category)} · Monat ${g.month}</span>
+          <h2 style="margin:8px 0;">${ev.emoji} ${esc(ev.title)}</h2>
+          <p style="color:var(--text-body);">${esc(ev.description)}</p>
+          <div class="bp-options-stack" style="margin-top:14px;">
+            ${ev.choices.map((c, i) => `<button type="button" class="bp-option-btn" data-action="resolve-event" data-idx="${i}"><strong>${esc(c.label)}</strong></button>`).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 6) Lexikon / News / Races / Milestones / Leaderboard
+  if (ui.modal === 'glossary') {
+    const item = GLOSSARY[ui.glossaryKey] || GLOSSARY.startup;
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:650px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">📖 GründerWerk-Wissenskompass</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="background:#f3f0ff;border:2px solid var(--brand-indigo);border-radius:16px;padding:15px;margin:14px 0;"><strong style="color:var(--brand-indigo);">💡 ${esc(item.term)}</strong><p style="margin:6px 0 0;">${esc(item.text)}</p></div><div style="display:flex;flex-wrap:wrap;gap:6px;">${Object.entries(GLOSSARY).map(([k, v]) => `<button type="button" class="btn-soft" style="${k === ui.glossaryKey ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="open-lex" data-key="${k}">${esc(v.term.split(' ')[0])}</button>`).join('')}</div></div></div>`;
+  }
+  if (ui.modal === 'news' && g) {
+    g.unreadNews = 0;
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;background:var(--navy-dark);color:#fff;padding:11px 15px;border-radius:14px;margin-bottom:12px;"><strong>📱 #betriebs-ticker</strong><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto;">${g.newsFeed.map((n) => `<div style="padding:9px 12px;background:var(--surface-soft);border-radius:12px;"><div style="font-size:0.74rem;color:var(--text-muted);"><strong>${esc(n.sender)}</strong> · Monat ${n.month}</div><div style="font-size:0.86rem;">${esc(n.text)}</div></div>`).join('')}</div></div></div>`;
+  }
+  if (ui.modal === 'races' && g) {
+    const m = computeMetrics(g);
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏁 Marktrennen gegen ${esc(g.rival.name)}</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${RIVAL_RACES.map((r) => { const st = g.raceResults[r.id]; const myV = r.metric === 'valuation' ? m.valuation : g[r.metric]; const rv = g.rival.active ? g.rival[r.metric] : 0; return `<div style="padding:10px 13px;background:var(--surface-soft);border-radius:12px;display:flex;justify-content:space-between;"><div><strong>${esc(r.label)}</strong> (+${formatEUR(r.rewardCash)})<div style="font-size:0.75rem;color:var(--text-muted);">Du: ${formatNumber(myV)} · Rivale: ${formatNumber(rv)} / ${formatNumber(r.goal)}</div></div><strong>${st === 'won' ? '🏆 Sieg' : st === 'lost' ? '😤 Zweiter' : '⏳ Offen'}</strong></div>`; }).join('')}</div></div></div>`;
+  }
+  if (ui.modal === 'milestones' && g) {
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🎯 Deine Aufbau-Etappen</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${MILESTONES.map((ms) => { const done = g.completedMilestones.includes(ms.id); return `<div style="padding:9px 13px;border-radius:12px;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};"><strong>${done ? '✅' : '🎯'} ${esc(ms.title)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">Prämie: ${esc(ms.rewardText)}</div></div>`; }).join('')}</div></div></div>`;
+  }
+  if (ui.modal === 'leaderboard') {
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:680px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏆 GründerWerk-Bestenliste</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div>${ui.leaderboardEntries.length === 0 ? `<p style="color:var(--text-muted);margin-top:14px;">Noch keine Einträge vorhanden!</p>` : `<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">${ui.leaderboardEntries.slice(0, 12).map((e, idx) => `<div style="display:flex;justify-content:space-between;padding:10px 14px;background:var(--surface-soft);border-radius:12px;"><div><strong>#${idx + 1} ${esc(e.companyName)}</strong> (${esc(e.founderName)})</div><strong style="color:var(--brand-indigo);">${formatNumber(e.finalScore)} Pkt.</strong></div>`).join('')}</div>`}</div></div>`;
+  }
+
+  return '';
+}
+
+function render() {
+  const root = document.getElementById('app');
+  if (!root) return;
+
+  let html = '';
+  if (ui.screen === 'start') html = renderStartScreen();
+  else if (ui.screen === 'ideas') html = renderIdeasScreen();
+  else if (ui.screen === 'workshop') html = renderWorkshopScreen();
+  else if (ui.screen === 'bank-result') html = renderBankResultScreen();
+  else if (ui.screen === 'play' && ui.game) {
+    const m = computeMetrics(ui.game);
+    if (ui.game.view === 'tower') html = renderTowerOverview(ui.game, m);
+    else if (ui.game.view === 'costs') html = renderCostsView(ui.game, m);
+    else if (ui.game.view === 'immo-hub') html = renderImmoCompanyView(ui.game, m);
+    else if (ui.game.view === 'penthouse') html = renderPenthouseView(ui.game, m);
+    else if (ui.game.view === 'privatelife') html = renderPrivateLifeView(ui.game, m);
+    else if (ui.game.view === 'job') html = renderJobView(ui.game, m);
+    else html = renderRoomDetailView(ui.game, m);
+  } else if (ui.screen === 'gameover' && ui.game) {
+    html = renderGameOverScreen();
+  }
+
+  // Schwebendes Assistentin-Nova-Dock im laufenden Spiel!
+  const novaFabHtml =
+    ui.screen === 'play' && ui.game
+      ? `
+      <button type="button" class="nova-fab" data-action="open-nova" title="Assistentin Nova öffnen (Empfehlungen & Aufgaben-Delegation)">
+        ${ui.game.assistant.directTaskUsedMonth !== ui.game.month ? '<span class="nova-pulse"></span>' : ''}
+        <span>🤖 Nova · Stufe ${ui.game.assistant.level}</span>
+      </button>`
+      : '';
+
+  const toastHtml = ui.toast ? `<div class="floating-toast" role="status">${esc(ui.toast)}</div>` : '';
+  root.innerHTML = `${html}${novaFabHtml}${renderOverlays()}${toastHtml}`;
+
+  bindDynamicInputs();
+}
+
+function bindDynamicInputs() {
+  const bossInp = document.getElementById('inp-boss-name');
+  if (bossInp) bossInp.addEventListener('input', (e) => (ui.setup.founderName = e.target.value));
+
+  const groupInp = document.getElementById('inp-group-code');
+  if (groupInp) groupInp.addEventListener('input', (e) => (ui.setup.groupCode = e.target.value.toUpperCase()));
+
+  const compInp = document.getElementById('inp-company-name');
+  if (compInp) compInp.addEventListener('input', (e) => (ui.setup.companyName = e.target.value));
+
+  const ceoRng = document.getElementById('rng-ceo-salary');
+  if (ceoRng) {
+    ceoRng.addEventListener('input', (e) => {
+      const lbl = document.getElementById('lbl-ceo-sal');
+      if (lbl) lbl.textContent = formatEUR(Number(e.target.value));
+    });
+  }
+
+  const mktBudgetRng = document.getElementById('rng-mkt-budget');
+  if (mktBudgetRng) {
+    mktBudgetRng.addEventListener('input', (e) => {
+      const lbl = document.getElementById('lbl-mkt-budget');
+      if (lbl) lbl.textContent = formatEUR(Number(e.target.value));
+    });
+  }
+
+  document.querySelectorAll('.rng-mkt-weight').forEach((rng) => {
+    rng.addEventListener('input', (e) => {
+      const ch = e.target.dataset.ch;
+      const lbl = document.getElementById(`lbl-w-${ch}`);
+      if (lbl) lbl.textContent = e.target.value;
+    });
+  });
+
+  const editFounderInp = document.getElementById('inp-edit-founder');
+  if (editFounderInp && ui.game) {
+    editFounderInp.addEventListener('input', (e) => {
+      ui.game.founderName = e.target.value;
+      saveGame();
+    });
+  }
+  const editMottoInp = document.getElementById('inp-edit-motto');
+  if (editMottoInp && ui.game) {
+    editMottoInp.addEventListener('input', (e) => {
+      ui.game.founderMotto = e.target.value;
+      saveGame();
+    });
+  }
+}
+
+function startGameFromSetup(incorporateImmediate = false, turnaroundMode = false, carryWealth = 15000) {
+  const arch = FOUNDER_ARCHETYPES[ui.archIndex];
+  ui.game = createNewGame({
+    mode: ui.setup.mode,
+    founderName: ui.setup.founderName,
+    companyName: turnaroundMode ? `${ui.setup.companyName} Sanierung` : ui.setup.companyName,
+    archetypeId: arch.id,
+    ideaId: ui.setup.ideaId,
+    sideHustle: ui.setup.sideHustle,
+    groupCode: ui.setup.groupCode,
+    chosenPrice: ui.setup.bpEffects.chosenPrice,
+    bpDemandBonus: ui.setup.bpEffects.bpDemandBonus,
+    bpKnowledge: ui.setup.bpEffects.bpKnowledge,
+    bpHype: ui.setup.bpEffects.bpHype,
+    bpDevPenalty: ui.setup.bpEffects.bpDevPenalty,
+    bpChurnBonus: ui.setup.bpEffects.bpChurnBonus,
+    sixMonthGoal: ui.setup.bpEffects.sixMonthGoal,
+    planGrade: ui.setup.planGrade,
+    bankGrant: ui.setup.bankGrant,
+    incorporateImmediate,
+    turnaroundMode,
+    carryWealth,
+    serialBonus: ui.serialBonusNext
+  });
+  ui.serialBonusNext = 0;
+  ui.elevatorFloor = 1;
+  ui.scoreSubmitted = false;
+  ui.screen = 'play';
+  saveGame();
+  spawnConfetti();
+}
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const act = el.dataset.action;
+
+  switch (act) {
+    case 'prev-arch':
+      playTone('click');
+      ui.archIndex = (ui.archIndex - 1 + FOUNDER_ARCHETYPES.length) % FOUNDER_ARCHETYPES.length;
+      render();
+      break;
+    case 'next-arch':
+      playTone('click');
+      ui.archIndex = (ui.archIndex + 1) % FOUNDER_ARCHETYPES.length;
+      render();
+      break;
+    case 'pick-mode':
+      playTone('click');
+      ui.setup.mode = el.dataset.mode;
+      render();
+      break;
+    case 'toggle-sidehustle':
+      playTone('click');
+      ui.setup.sideHustle = !ui.setup.sideHustle;
+      render();
+      break;
+    case 'toggle-group-box':
+      playTone('click');
+      ui.showGroupBox = !ui.showGroupBox;
+      render();
+      break;
+    case 'random-group':
+      playTone('click');
+      ui.setup.groupCode = `GW-${Math.floor(100 + Math.random() * 900)}`;
+      render();
+      break;
+    case 'start-weekly-challenge':
+      playTone('win');
+      ui.setup.groupCode = WEEKLY_CHALLENGE.code;
+      ui.setup.ideaId = WEEKLY_CHALLENGE.ideaId;
+      ui.setup.companyName = WEEKLY_CHALLENGE.companyName;
+      ui.archIndex = Math.max(0, FOUNDER_ARCHETYPES.findIndex((a) => a.id === WEEKLY_CHALLENGE.archetypeId));
+      startGameFromSetup(true);
+      showToast(`🏆 ${WEEKLY_CHALLENGE.title} gestartet!`);
+      render();
+      break;
+    case 'resume-saved': {
+      const saved = loadGame();
+      if (saved) {
+        playTone('action');
+        ui.game = saved;
+        ui.screen = saved.gameOver ? 'gameover' : 'play';
+        render();
+      }
+      break;
+    }
+    case 'go-ideas':
+      playTone('action');
+      ui.screen = 'ideas';
+      render();
+      break;
+    case 'back-start':
+      playTone('click');
+      ui.screen = 'start';
+      render();
+      break;
+    case 'filter-idea-sector':
+      playTone('click');
+      ui.ideaSectorFilter = el.dataset.sec || 'all';
+      render();
+      break;
+    case 'select-idea': {
+      playTone('click');
+      const idea = STARTUP_IDEAS.find((i) => i.id === el.dataset.id);
+      if (idea) {
+        ui.setup.ideaId = idea.id;
+        ui.setup.companyName = idea.defaultCompany;
+      }
+      render();
+      break;
+    }
+    case 'confirm-idea':
+      playTone('month');
+      if (ui.setup.mode === 'ceo') {
+        ui.setup.bpStepIdx = 0;
+        ui.setup.bpScore = 0;
+        ui.setup.bpFeedback = null;
+        ui.setup.bpEffects = { chosenPrice: null, bpDemandBonus: 0, bpKnowledge: 0, bpHype: 0, bpDevPenalty: 0, bpChurnBonus: 0, sixMonthGoal: 45 };
+        ui.screen = 'workshop';
+      } else {
+        ui.setup.bankGrant = 12000;
+        startGameFromSetup(true);
+      }
+      render();
+      break;
+    case 'answer-bp': {
+      playTone('action');
+      const idea = STARTUP_IDEAS.find((i) => i.id === ui.setup.ideaId) || STARTUP_IDEAS[0];
+      const opt = getSectorBusinessPlanSteps(idea)[ui.setup.bpStepIdx].options[Number(el.dataset.idx)];
+      if (!opt) break;
+      ui.setup.bpScore += opt.score;
+      ui.setup.bpFeedback = opt.feedback;
+      const fx = opt.effects || {};
+      if (fx.chosenPrice) ui.setup.bpEffects.chosenPrice = fx.chosenPrice;
+      if (fx.demandBonus) ui.setup.bpEffects.bpDemandBonus += fx.demandBonus;
+      if (fx.knowledge) ui.setup.bpEffects.bpKnowledge += fx.knowledge;
+      if (fx.hype) ui.setup.bpEffects.bpHype += fx.hype;
+      if (fx.devCostPenalty) ui.setup.bpEffects.bpDevPenalty += fx.devCostPenalty;
+      if (fx.churnBonus) ui.setup.bpEffects.bpChurnBonus += fx.churnBonus;
+      if (fx.sixMonthGoal) ui.setup.bpEffects.sixMonthGoal = fx.sixMonthGoal;
+      render();
+      break;
+    }
+    case 'next-bp-step':
+      playTone('click');
+      ui.setup.bpFeedback = null;
+      if (ui.setup.bpStepIdx < 5) ui.setup.bpStepIdx += 1;
+      else {
+        ui.setup.planGrade = ui.setup.bpScore >= 9 ? 'A' : ui.setup.bpScore >= 6 ? 'B' : 'C';
+        ui.setup.bankGrant = ui.setup.bpScore >= 9 ? 12000 : ui.setup.bpScore >= 6 ? 8000 : 4000;
+        playTone('win');
+        spawnConfetti();
+        ui.screen = 'bank-result';
+      }
+      render();
+      break;
+    case 'launch-from-workshop':
+      playTone('month');
+      startGameFromSetup(false);
+      render();
+      break;
+    case 'incorporate':
+      if (ui.game) {
+        playTone('win');
+        incorporateCompany(ui.game, el.dataset.form);
+        saveGame();
+        spawnConfetti();
+        render();
+      }
+      break;
+
+    // NAVIGATION
+    case 'enter-room': {
+      if (!ui.game || ui.elevatorMoving) break;
+      const targetFloor = Number(el.dataset.floor) || 1;
+      const roomId = el.dataset.room;
+      playTone('click');
+      ui.roomBubbleOverride = null;
+      ui.hideBubble = false;
+      if (ui.elevatorFloor !== targetFloor) {
+        ui.elevatorFloor = targetFloor;
+        ui.elevatorMoving = true;
+        render();
+        setTimeout(() => {
+          ui.elevatorMoving = false;
+          if (ui.game) ui.game.view = roomId;
+          render();
+        }, 340);
+      } else {
+        ui.game.view = roomId;
+        render();
+      }
+      break;
+    }
+    case 'search-investor':
+      if (ui.game) {
+        const res = searchForInvestors(ui.game, el.dataset.profile);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'dev-ap-tier':
+      if (ui.game) {
+        const res = developApUpgrade(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'dev-ap-sprint':
+      if (ui.game) {
+        const res = runAutomationApSprint(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'dev-cost-rd':
+      if (ui.game) {
+        const res = developCostUpgrade(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'team-idea-workshop':
+      if (ui.game) {
+        const res = triggerTeamIdeaWorkshop(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'resolve-emp-idea':
+      if (ui.game) {
+        const res = resolveEmployeeIdea(ui.game, el.dataset.id, el.dataset.dec);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'sell-spinoff':
+      if (ui.game) {
+        const res = sellSpinoffStake(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'cost-emp-hours':
+      if (ui.game) {
+        updateEmployeeProfile(ui.game, el.dataset.emp, { hoursPct: Number(el.dataset.hours || 100) });
+        playTone('action');
+        saveGame();
+        showToast(`⏱️ Stundenumfang auf ${el.dataset.hours}% angepasst!`);
+        render();
+      }
+      break;
+    case 'cost-cut-mkt':
+      if (ui.game) {
+        updateMarketingConfig(ui.game, { monthlyBudget: Number(el.dataset.val || 0) });
+        playTone('action');
+        saveGame();
+        showToast(`📡 Monats-Marketingbudget angepasst!`);
+        render();
+      }
+      break;
+    case 'cost-cut-ceo':
+      if (ui.game) {
+        const res = setCeoSalary(ui.game, Number(el.dataset.val || 0));
+        playTone('action');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'open-immo-hub':
+      if (ui.game) {
+        playTone('click');
+        ui.game.view = 'immo-hub';
+        if (ui.game.realEstate.portfolioBuildings.length === 0 && ui.game.realEstate.devProjects.length === 0 && ui.game.ideaId !== 'immo-dev') {
+          ui.game.immoHubSubTab = 'market';
+        }
+        render();
+      }
+      break;
+    case 'set-immo-subtab':
+      if (ui.game) {
+        playTone('click');
+        ui.game.immoHubSubTab = el.dataset.sub || 'market';
+        render();
+      }
+      break;
+    case 'pick-fin-mode':
+      playTone('click');
+      ui.selectedFinancingMode = el.dataset.mode || 'balanced';
+      render();
+      break;
+    case 'immo-refresh-market':
+      if (ui.game) {
+        playTone('click');
+        refreshPropertyMarket(ui.game);
+        saveGame();
+        showToast('🔄 Neue Immobilien-Exposés eingetroffen!');
+        render();
+      }
+      break;
+    case 'immo-inspect':
+      if (ui.game) {
+        const res = inspectPropertyDeal(ui.game, el.dataset.id);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'immo-negotiate':
+      if (ui.game) {
+        const res = negotiatePropertyDeal(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'immo-buy':
+      if (ui.game) {
+        const res = acquirePortfolioBuilding(ui.game, el.dataset.id, ui.selectedFinancingMode);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        if (res.ok) ui.game.immoHubSubTab = 'portfolio';
+        saveGame();
+        render();
+      }
+      break;
+    case 'immo-manage':
+      if (ui.game) {
+        const res = managePortfolioBuilding(ui.game, el.dataset.id, el.dataset.act, Number(el.dataset.val || 0));
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'start-bautraeger':
+      if (ui.game) {
+        const res = startBautraegerProject(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'step-bautraeger':
+      if (ui.game) {
+        const res = stepBautraegerProject(ui.game, el.dataset.uid, el.dataset.choice);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'upgrade-legal':
+      if (ui.game) {
+        const res = upgradeToHoldingOrVvGmbh(ui.game, el.dataset.form);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'open-view':
+      if (ui.game) {
+        playTone('click');
+        ui.game.view = el.dataset.view;
+        render();
+      }
+      break;
+    case 'quick-nav':
+      if (ui.game) {
+        playTone('click');
+        ui.game.view = el.dataset.room;
+        render();
+      }
+      break;
+    case 'quick-bank-tab':
+      if (ui.game) {
+        playTone('click');
+        ui.game.view = 'bank';
+        ui.game.bankSubTab = el.dataset.tab;
+        render();
+      }
+      break;
+    case 'set-bank-tab':
+      if (ui.game) {
+        playTone('click');
+        ui.game.bankSubTab = el.dataset.tab;
+        render();
+      }
+      break;
+    case 'back-to-tower':
+      if (ui.game) {
+        playTone('click');
+        ui.game.view = 'tower';
+        render();
+      }
+      break;
+
+    // NOVA ASSISTENTIN
+    case 'open-nova':
+      playTone('click');
+      ui.showNovaModal = true;
+      render();
+      break;
+    case 'close-nova':
+      playTone('click');
+      ui.showNovaModal = false;
+      render();
+      break;
+    case 'nova-jump':
+      if (ui.game) {
+        playTone('click');
+        ui.showNovaModal = false;
+        const t = el.dataset.target;
+        if (t === 'taxes' || t === 'realestate') {
+          ui.game.view = 'bank';
+          ui.game.bankSubTab = t;
+        } else if (t === 'immo-hub') {
+          ui.game.view = 'immo-hub';
+          if (ui.game.realEstate.portfolioBuildings.length === 0) ui.game.immoHubSubTab = 'market';
+        } else {
+          ui.game.view = t;
+        }
+        render();
+      }
+      break;
+    case 'nova-task':
+      if (ui.game) {
+        const res = runAssistantDirectTask(ui.game, el.dataset.task);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'toggle-nova-auto':
+      if (ui.game) {
+        playTone('click');
+        toggleAssistantAutopilot(ui.game, el.dataset.id);
+        saveGame();
+        render();
+      }
+      break;
+    case 'upgrade-nova':
+      if (ui.game) {
+        const res = upgradeAssistant(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+
+    // HAUPTBERUF & PRIVATLEBEN
+    case 'boss-notify':
+      if (ui.game) {
+        const res = notifyEmployer(ui.game, el.dataset.honest === 'true');
+        playTone('action');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'do-job-duty':
+      if (ui.game) {
+        const res = performEmployerDuty(ui.game);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'set-job-hours':
+      if (ui.game) {
+        const res = setJobHours(ui.game, Number(el.dataset.pct));
+        playTone('action');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'open-quit-modal':
+      playTone('click');
+      ui.showQuitConfirmModal = true;
+      render();
+      break;
+    case 'close-quit-modal':
+      playTone('click');
+      ui.showQuitConfirmModal = false;
+      render();
+      break;
+    case 'confirm-quit-job':
+      if (ui.game) {
+        ui.showQuitConfirmModal = false;
+        const res = quitDayJob(ui.game, true);
+        playTone('win');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        ui.game.view = 'tower';
+        saveGame();
+        render();
+      }
+      break;
+    case 'negotiate-severance':
+      if (ui.game) {
+        const res = negotiateSeveranceExit(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        if (res.ok) ui.game.view = 'tower';
+        saveGame();
+        render();
+      }
+      break;
+    case 'apply-ceo-salary':
+      if (ui.game) {
+        const val = document.getElementById('rng-ceo-salary')?.value || 0;
+        const res = setCeoSalary(ui.game, Number(val));
+        playTone('action');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'pay-dividend':
+      if (ui.game) {
+        const res = payDividendToPrivate(ui.game, Number(el.dataset.amt));
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'priv-home':
+      if (ui.game) {
+        const res = changePrivateHome(ui.game, el.dataset.id, el.dataset.buy === 'true');
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'priv-car':
+      if (ui.game) {
+        const res = selectPrivateCar(ui.game, el.dataset.id);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'rel-act':
+      if (ui.game) {
+        const res = advanceRelationshipAction(ui.game, el.dataset.type);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+
+    // MARKETING-STEUERPULT
+    case 'save-mkt-config':
+      if (ui.game) {
+        const b = Number(document.getElementById('rng-mkt-budget')?.value || 0);
+        const weights = {};
+        document.querySelectorAll('.rng-mkt-weight').forEach((inp) => {
+          weights[inp.dataset.ch] = Number(inp.value);
+        });
+        updateMarketingConfig(ui.game, { monthlyBudget: b, weights });
+        playTone('action');
+        saveGame();
+        showToast(`📡 Dauer-Marketing aktiviert: ${formatEUR(b)}/Monat!`);
+        render();
+      }
+      break;
+    case 'set-mkt-pos':
+      if (ui.game) {
+        updateMarketingConfig(ui.game, { positioningFocus: el.dataset.pos });
+        playTone('click');
+        saveGame();
+        render();
+      }
+      break;
+    case 'toggle-ab-test':
+      if (ui.game) {
+        updateMarketingConfig(ui.game, { abTestingActive: !ui.game.marketing.abTestingActive });
+        playTone('click');
+        saveGame();
+        render();
+      }
+      break;
+
+    // STEUERN & NACHBELEIHUNG
+    case 'form-iab':
+      if (ui.game) {
+        const res = formIabTaxReserve(ui.game, 15000);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'refinance-re':
+      if (ui.game) {
+        const res = refinanceRealEstate(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+
+    // PERSONAL
+    case 'filter-role':
+      playTone('click');
+      ui.peopleRoleFilter = el.dataset.role;
+      render();
+      break;
+    case 'refresh-applicants':
+      if (ui.game) {
+        playTone('click');
+        refreshApplicantPool(ui.game);
+        saveGame();
+        showToast('🔄 Neue Bewerberprofile eingetroffen!');
+        render();
+      }
+      break;
+    case 'hire-applicant':
+      if (ui.game) {
+        const res = hireApplicant(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        else if (res.employee) showToast(`🤝 ${res.employee.name} eingestellt!`);
+        saveGame();
+        render();
+      }
+      break;
+    case 'open-emp-dossier':
+      playTone('click');
+      ui.selectedEmpId = el.dataset.emp;
+      render();
+      break;
+    case 'close-emp-dossier':
+      playTone('click');
+      ui.selectedEmpId = null;
+      render();
+      break;
+    case 'save-emp-profile':
+      if (ui.game) {
+        const res = updateEmployeeProfile(ui.game, el.dataset.emp, {
+          name: document.getElementById('emp-inp-name')?.value,
+          customTitle: document.getElementById('emp-inp-title')?.value,
+          role: document.getElementById('emp-sel-role')?.value,
+          workModel: document.getElementById('emp-sel-wm')?.value,
+          hoursPct: Number(document.getElementById('emp-sel-hours')?.value || 100),
+          goalFocus: document.getElementById('emp-sel-goal')?.value
+        });
+        playTone('action');
+        saveGame();
+        showToast(res.wishTriggered ? '💚 Gespeichert & persönlicher Mitarbeiterwunsch erfüllt!' : '💾 Personalakte aktualisiert!');
+        render();
+      }
+      break;
+    case 'emp-care':
+      if (ui.game) {
+        const res = careForEmployee(ui.game, el.dataset.emp, el.dataset.care);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'emp-train':
+      if (ui.game) {
+        const res = trainEmployee(ui.game, el.dataset.emp, el.dataset.course);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'emp-promote':
+      if (ui.game) {
+        const res = promoteEmployee(ui.game, el.dataset.emp);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'emp-dismiss':
+      if (ui.game) {
+        const res = dismissEmployee(ui.game, el.dataset.emp);
+        if (res.ok) {
+          ui.selectedEmpId = null;
+          saveGame();
+          showToast('Arbeitsverhältnis beendet.');
+        } else if (res.message) showToast(res.message);
+        render();
+      }
+      break;
+
+    // STEUERN, IMMOBILIEN & PENTHOUSE
+    case 'toggle-tax-reserve':
+      if (ui.game) {
+        toggleAutoTaxReserve(ui.game);
+        saveGame();
+        render();
+      }
+      break;
+    case 'set-tax-advisor':
+      if (ui.game) {
+        setTaxAdvisorTier(ui.game, el.dataset.tier);
+        saveGame();
+        render();
+      }
+      break;
+    case 'claim-rnd':
+      if (ui.game) {
+        const res = claimResearchTaxCredit(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'rent-hq':
+      if (ui.game) {
+        const res = rentHqProperty(ui.game, el.dataset.id);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'buy-hq':
+      if (ui.game) {
+        const res = buyHqProperty(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'buy-upgrade':
+      if (ui.game) {
+        const res = installBuildingUpgrade(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'toggle-sublease':
+      if (ui.game) {
+        toggleSubleaseDesks(ui.game);
+        saveGame();
+        render();
+      }
+      break;
+    case 'repay-mortgage':
+      if (ui.game) {
+        const res = repayMortgageChunk(ui.game, 15000);
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'buy-inv-prop':
+      if (ui.game) {
+        const res = buyInvestmentProperty(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'execute-ipo':
+      if (ui.game) {
+        const res = executeIpo(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'angel-invest':
+      if (ui.game) {
+        const res = investAsBusinessAngel(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'launch-vc-fund':
+      if (ui.game) {
+        const res = launchVcFund(ui.game);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'set-pledge':
+      if (ui.game) {
+        setLegacyPledgePct(ui.game, Number(el.dataset.pct));
+        playTone('action');
+        saveGame();
+        render();
+      }
+      break;
+    case 'fund-legacy':
+      if (ui.game) {
+        const res = fundLegacyProject(ui.game, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'abandon-serial':
+      playTone('action');
+      ui.serialBonusNext = 25000;
+      clearSavedGame();
+      ui.screen = 'ideas';
+      showToast('🧑‍🚀 Serien-Gründer-Bonus (+25.000 € Startkapital) für deinen nächsten Anlauf aktiviert!');
+      render();
+      break;
+    case 'start-turnaround':
+      if (ui.game) {
+        const carry = ui.game.privateLife.savings;
+        startGameFromSetup(true, true, carry);
+        showToast('🚨 Sanierungs-Mission gestartet!');
+        render();
+      }
+      break;
+    case 'toggle-edit-profile':
+      ui.editingProfile = !ui.editingProfile;
+      render();
+      break;
+
+    // BASIS-AKTIONEN
+    case 'hotspot-tip':
+      playTone('click');
+      ui.hideBubble = false;
+      ui.roomBubbleOverride = el.dataset.tip;
+      render();
+      break;
+    case 'hide-bubble':
+      ui.hideBubble = true;
+      render();
+      break;
+    case 'show-bubble':
+      ui.hideBubble = false;
+      ui.roomBubbleOverride = null;
+      render();
+      break;
+    case 'price-pct':
+      if (ui.game) {
+        const res = adjustPriceByPct(ui.game, Number(el.dataset.pct));
+        playTone('action');
+        saveGame();
+        showToast(`🏷️ Abo-Preis: ${res.price} €/Monat`);
+        render();
+      }
+      break;
+    case 'toggle-esg':
+      if (ui.game) {
+        toggleEsgMeasure(ui.game, el.dataset.id);
+        playTone('action');
+        saveGame();
+        render();
+      }
+      break;
+    case 'take-loan':
+      if (ui.game) {
+        takeCreditLine(ui.game, Number(el.dataset.amt));
+        playTone('action');
+        saveGame();
+        render();
+      }
+      break;
+    case 'repay-loan':
+      if (ui.game) {
+        repayCreditLine(ui.game);
+        playTone('click');
+        saveGame();
+        render();
+      }
+      break;
+    case 'room-act':
+      if (ui.game) {
+        const res = executeRoomAction(ui.game, el.dataset.room, el.dataset.id);
+        playTone(res.ok ? 'action' : 'warn');
+        if (res.confetti) spawnConfetti();
+        if (!res.ok && res.message) showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'close-report':
+      if (ui.game) {
+        ui.game.pendingReportModal = null;
+        saveGame();
+        render();
+      }
+      break;
+    case 'inspect-contract':
+      ui.inspectContractDeal = el.dataset.deal;
+      render();
+      break;
+    case 'close-contract-detail':
+      ui.inspectContractDeal = null;
+      render();
+      break;
+    case 'pick-investor':
+      if (ui.game) {
+        const res = resolveInvestorOffer(ui.game, el.dataset.deal);
+        playTone('win');
+        if (res.confetti) spawnConfetti();
+        ui.inspectContractDeal = null;
+        saveGame();
+        render();
+      }
+      break;
+    case 'end-month':
+      if (ui.game) {
+        ui.game.view = 'tower';
+        const res = advanceMonth(ui.game);
+        saveGame();
+        if (res.gameOver) {
+          playTone('warn');
+          clearSavedGame();
+          ui.screen = 'gameover';
+          await submitScoreOnce();
+        } else {
+          playTone('month');
+          showToast(`🗓️ Monat ${ui.game.month} gestartet!`);
+        }
+        render();
+      }
+      break;
+    case 'resolve-event':
+      if (ui.game) {
+        const res = resolveWorldEvent(ui.game, Number(el.dataset.idx));
+        saveGame();
+        if (res.gameOver) {
+          playTone('warn');
+          clearSavedGame();
+          ui.screen = 'gameover';
+          await submitScoreOnce();
+        } else {
+          playTone('action');
+          showToast(res.text);
+        }
+        render();
+      }
+      break;
+    case 'trigger-exit':
+      if (ui.game) {
+        const res = triggerCompanyExit(ui.game);
+        if (!res.ok) showToast(res.message);
+        else {
+          playTone('win');
+          spawnConfetti();
+          clearSavedGame();
+          ui.screen = 'gameover';
+          await submitScoreOnce();
+        }
+        render();
+      }
+      break;
+    case 'open-lex':
+      ui.glossaryKey = el.dataset.key || 'startup';
+      ui.modal = 'glossary';
+      render();
+      break;
+    case 'open-modal':
+      ui.modal = el.dataset.modal;
+      render();
+      break;
+    case 'open-leaderboard':
+      await fetchLeaderboard(ui.game?.groupCode || ui.setup.groupCode);
+      ui.modal = 'leaderboard';
+      render();
+      break;
+    case 'close-modal':
+      ui.modal = null;
+      render();
+      break;
+    case 'toggle-sound':
+      toggleSound();
+      render();
+      break;
+    case 'go-home':
+      saveGame();
+      ui.screen = 'start';
+      render();
+      break;
+    case 'restart-fresh':
+      ui.screen = 'start';
+      render();
+      break;
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    ui.showNovaModal = false;
+    ui.showQuitConfirmModal = false;
+    ui.selectedEmpId = null;
+    ui.inspectContractDeal = null;
+    ui.modal = null;
+    render();
+    return;
+  }
+  if (e.key === 'Enter' || e.key === ' ') {
+    const active = document.activeElement;
+    if (active && active.matches('[role="button"][data-action]')) {
+      e.preventDefault();
+      active.click();
+    }
+  }
+});
+
+render();
