@@ -6,6 +6,46 @@
 
 ---
 
+## 💻 Direkt vom Terminal auf dem PC installieren & als Desktop-App starten
+
+Voraussetzung: **Node.js 18+** (keine externen Pakete nötig).  
+🌐 **Direkt im Browser spielen (GitHub Pages):** https://nicolasb-wq.github.io/Gr-nderwerk/
+
+### ⚡ 1-Zeilen-Installation (Windows, macOS & Linux)
+```bash
+npm install -g github:nicolasb-wq/Gr-nderwerk
+gruenderwerk
+```
+→ Startet **GründerWerk** sofort als eigenständige **Desktop-App** (eigenes Fenster ohne Browser-Adresszeile).  
+*(Deinstallieren jederzeit mit: `npm uninstall -g gruenderwerk-simulation`)*
+
+### 🪟 Windows (PowerShell — inkl. Desktop-Verknüpfung „GründerWerk“)
+```powershell
+git clone https://github.com/nicolasb-wq/Gr-nderwerk.git gruenderwerk
+cd gruenderwerk
+.\install-windows.ps1
+gruenderwerk
+```
+*(Alternativ nach dem Klonen einfach Doppelklick auf `start-app.bat` oder `npm run app`.)*
+
+### 🍎 macOS & 🐧 Linux (Terminal)
+```bash
+git clone https://github.com/nicolasb-wq/Gr-nderwerk.git gruenderwerk
+cd gruenderwerk
+chmod +x install-unix.sh && ./install-unix.sh
+gruenderwerk
+```
+
+### 🚀 Einmalig ohne Installation direkt von GitHub starten (`npx`)
+```bash
+npx github:nicolasb-wq/Gr-nderwerk
+```
+
+### 📲 Im Browser als Offline-App installieren (PWA)
+Öffne das Spiel (lokal oder über GitHub Pages) in **Chrome** oder **Edge** und klicke auf **„📲 GründerWerk als Desktop-App installieren“** auf dem Startbildschirm. Das Spiel erscheint danach im Startmenü/Dock und läuft dank Service Worker (`sw.js`) auch offline.
+
+---
+
 ## ✨ Hauptfunktionen
 
 ### 🧭 12 Geschäftsmodelle mit branchenspezifischen Abläufen
@@ -39,19 +79,7 @@ Gründungsschritte (6-stufige Werkstatt mit Kanzlei- & Bankenprüfung), Rechtsfo
 
 ---
 
-## 🚀 Schnellstart (Lokal mit Node.js)
-
-Voraussetzung: **Node.js 18+** (keine `npm install`-Abhängigkeiten erforderlich!).
-
-```bash
-# 1. Server starten
-npm start
-
-# 2. Im Browser öffnen
-# http://localhost:4173
-```
-
-### Automatisierte Tests ausführen
+## 🧪 Automatisierte Tests ausführen
 ```bash
 npm test
 ```
@@ -65,7 +93,7 @@ Alle Asset-Pfade im Ordner `public/` sind vollständig relativ (`./styles/main.c
 1. Entpacke `gruenderwerk-github.zip` und lade alle Dateien/Ordner in dein GitHub-Repository hoch (wichtig: den **Inhalt** des ZIPs ins Root deines Repos, nicht die `.zip`-Datei selbst!).
 2. Gehe im Repository auf **Settings → Pages**.
 3. Wähle unter **Build and deployment → Source**: **Deploy from a branch**, dann Branch **`main`** (bzw. `master`) und Ordner **`/ (root)`** → **Save**.
-4. Nach ca. 1–2 Minuten ist das Spiel direkt unter `https://<dein-name>.github.io/<dein-repo>/` (oder direkt unter `.../public/`) spielbar!
+4. Nach ca. 1–2 Minuten ist das Spiel direkt unter https://nicolasb-wq.github.io/Gr-nderwerk/ (oder direkt unter https://nicolasb-wq.github.io/Gr-nderwerk/public/) spielbar!
 
 *(Alternativ kannst du unter **Settings → Pages → Source** auch **GitHub Actions** auswählen — der enthaltene Workflow `.github/workflows/pages.yml` veröffentlicht `public/` automatisch.)*
 
@@ -74,10 +102,14 @@ Alle Asset-Pfade im Ordner `public/` sind vollständig relativ (`./styles/main.c
 ## 📁 Projektstruktur
 
 ```text
+├── bin/
+│   └── gruenderwerk.mjs            # Desktop-App-Launcher & globaler CLI-Befehl
 ├── public/
 │   ├── index.html                  # Einstiegspunkt
+│   ├── manifest.webmanifest        # PWA-App-Manifest (Installierbarkeit)
+│   ├── sw.js                       # Offline-Service-Worker
 │   ├── styles/main.css             # Responsive UI & 3D-Diorama-Styling
-│   ├── assets/                     # 3D-Raum- & Charakter-Illustrationen
+│   ├── assets/                     # 3D-Raum-, Charakter- & App-Icons
 │   └── js/
 │       ├── app.js                  # UI-Renderer, Views & Interaktion
 │       ├── engine.js               # Zentrale Simulations- & Monats-Engine
@@ -93,9 +125,15 @@ Alle Asset-Pfade im Ordner `public/` sind vollständig relativ (`./styles/main.c
 │       └── prng.js                 # Deterministischer Zufallsgenerator & Formatierung
 ├── tests/
 │   └── engine.test.mjs             # Automatisierte Unit- & Regressions-Tests
+├── .github/workflows/pages.yml     # Automatisches GitHub-Pages-Deployment
+├── index.html                      # Root-Weiterleitung für GitHub Pages
+├── install-windows.ps1             # Windows-Installer inkl. Desktop-Verknüpfung
+├── install-unix.sh                 # macOS- & Linux-Installer
+├── start-app.bat                   # Windows 1-Klick-App-Starter
 ├── server.mjs                      # Minimaler Node.js HTTP- & Bestenlisten-Server
 ├── package.json
 ├── .gitignore
+├── .nojekyll
 └── LICENSE
 ```
 
