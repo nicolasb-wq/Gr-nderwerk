@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkUpdateStatus, applyUpdateNow } from './bin/updater.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = join(__dirname, 'public');
@@ -95,6 +96,20 @@ const server = createServer(async (req, res) => {
       await saveLeaderboard(all);
       res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true, entry }));
+      return;
+    }
+
+    if (url.pathname === '/api/update/status' && req.method === 'GET') {
+      const status = await checkUpdateStatus();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(status));
+      return;
+    }
+
+    if (url.pathname === '/api/update/apply' && req.method === 'POST') {
+      const result = await applyUpdateNow();
+      res.writeHead(result.ok ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(result));
       return;
     }
 

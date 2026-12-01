@@ -7,9 +7,12 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { startGruenderWerkServer } from '../server.mjs';
+import { checkUpdateStatus, applyUpdateNow } from './updater.mjs';
 
-const args = new Set(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+const args = new Set(rawArgs);
 const noOpen = args.has('--no-open');
+const runUpdateOnly = args.has('--update') || args.has('update');
 const preferredPort = Number(process.env.PORT || 4173);
 
 function findDesktopBrowser() {
@@ -69,9 +72,29 @@ function launchDesktopWindow(url) {
 }
 
 async function main() {
+  if (runUpdateOnly) {
+    console.log('\n🔄 GründerWerk — Suche nach Updates...');
+    const status = await checkUpdateStatus();
+    console.log(`   Installiert: v${status.currentVersion}${status.localSha ? ` (${status.localSha})` : ''} · Modus: ${status.installMode}`);
+    if (status.online) {
+      console.log(`   Neueste GitHub-Version: v${status.latestVersion}${status.latestSha ? ` (${status.latestSha})` : ''}`);
+    }
+    console.log('⬇️  Installiere aktuellste Version von GitHub...');
+    const res = await applyUpdateNow();
+    if (!res.ok) {
+      console.error(`❌ ${res.message}`);
+      if (res.output) console.error(res.output);
+      process.exit(1);
+    }
+    console.log(res.message);
+    console.log('🚀 Starte GründerWerk jetzt neu mit: gruenderwerk\n');
+    process.exit(0);
+  }
+
   const { server, port, url } = await startGruenderWerkServer(preferredPort);
   console.log(`\n🏛️  GründerWerk Desktop-App aktiv!`);
   console.log(`   Adresse: http://localhost:${port}`);
+  console.log(`   Update:  gruenderwerk update`);
   console.log(`   Beenden: Strg + C\n`);
 
   if (!noOpen) {

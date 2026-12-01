@@ -21,6 +21,7 @@ npm install -g github:nicolasb-wq/Gr-nderwerk
 - 🐧 **Linux:** Erstellt das **Desktop-App-Icon `GründerWerk`** (unterstützt `~/Desktop` & `~/Schreibtisch`) sowie einen Eintrag im Anwendungsmenü.
 
 Danach einfach **Doppelklick auf das Desktop-App-Icon** oder im Terminal **`gruenderwerk`** eingeben!  
+🔄 **Updates installieren:** Direkt über den **„🔄 Updates prüfen“**-Button im Spiel oder jederzeit im Terminal mit **`gruenderwerk update`** (bzw. `npm install -g github:nicolasb-wq/Gr-nderwerk`).  
 *(Deinstallieren jederzeit mit: `npm uninstall -g gruenderwerk-simulation`)*
 
 ### 🖱️ Alternativ: 1-Zeilen-Web-Installer pro Betriebssystem

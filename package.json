@@ -1,6 +1,6 @@
 {
   "name": "gruenderwerk-simulation",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "description": "GründerWerk — Interaktive Unternehmens-, Immobilien-, Steuer-, Team- & Lebens-Simulation",
   "type": "module",
   "license": "MIT",
@@ -13,6 +13,7 @@
   "scripts": {
     "start": "node server.mjs",
     "app": "node ./bin/gruenderwerk.mjs",
+    "update": "node ./bin/gruenderwerk.mjs --update",
     "shortcut": "node ./bin/create-shortcut.mjs",
     "postinstall": "node ./bin/create-shortcut.mjs",
     "dev": "node server.mjs",

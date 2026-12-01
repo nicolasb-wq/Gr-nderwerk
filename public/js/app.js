@@ -210,15 +210,157 @@ const ui = {
   leaderboardEntries: [],
   scoreSubmitted: false,
   deferredInstallPrompt: null,
+  update: {
+    checking: false,
+    applying: false,
+    checkedOnce: false,
+    serverSupported: false,
+    online: false,
+    installMode: 'pwa',
+    currentVersion: '7.0.0',
+    latestVersion: '7.0.0',
+    localSha: null,
+    latestSha: null,
+    latestCommitMsg: null,
+    updateAvailable: false,
+    updateCommand: 'npm install -g github:nicolasb-wq/Gr-nderwerk',
+    statusMessage: null
+  },
   toast: null,
   toastTimer: null
 };
+
+async function clearAppCachesAndReload() {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+  } catch {
+    // ignore
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set('updated', String(Date.now()));
+  window.location.replace(url.toString());
+}
+
+async function checkForAppUpdates(silent = false) {
+  if (ui.update.checking) return;
+  ui.update.checking = true;
+  if (!silent) {
+    ui.update.statusMessage = '🔍 Prüfe auf neue Version auf GitHub...';
+    render();
+  }
+  try {
+    const res = await fetch('./api/update/status', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      Object.assign(ui.update, {
+        checkedOnce: true,
+        serverSupported: true,
+        online: Boolean(data.online),
+        installMode: data.installMode || 'npm',
+        currentVersion: data.currentVersion || '7.0.0',
+        latestVersion: data.latestVersion || data.currentVersion || '7.0.0',
+        localSha: data.localSha || null,
+        latestSha: data.latestSha || null,
+        latestCommitMsg: data.latestCommitMsg || null,
+        updateAvailable: Boolean(data.updateAvailable),
+        updateCommand: data.updateCommand || 'npm install -g github:nicolasb-wq/Gr-nderwerk',
+        statusMessage: !data.online
+          ? '⚠️ Keine Internetverbindung zur Update-Prüfung.'
+          : data.updateAvailable
+            ? `✨ Neue Version verfügbar: v${data.latestVersion}${data.latestSha ? ` (${data.latestSha})` : ''}!`
+            : `✅ Du nutzt bereits die aktuellste Version (v${data.currentVersion})!`
+      });
+      ui.update.checking = false;
+      render();
+      return;
+    }
+  } catch {
+    // Fallback für statisches Hosting (GitHub Pages / PWA)
+  }
+
+  try {
+    const remoteRes = await fetch(
+      `https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/package.json?t=${Date.now()}`,
+      { cache: 'no-store' }
+    );
+    if (remoteRes.ok) {
+      const pkg = await remoteRes.json();
+      const latest = String(pkg.version || ui.update.currentVersion);
+      const avail = latest !== ui.update.currentVersion;
+      Object.assign(ui.update, {
+        checkedOnce: true,
+        serverSupported: false,
+        online: true,
+        installMode: 'pwa',
+        latestVersion: latest,
+        updateAvailable: avail,
+        statusMessage: avail
+          ? `✨ Neue Web-/App-Version v${latest} verfügbar! Klicke auf „Jetzt aktualisieren“.`
+          : `✅ Du spielst bereits auf dem aktuellen Stand (v${ui.update.currentVersion})!`
+      });
+    } else {
+      ui.update.checkedOnce = true;
+      ui.update.statusMessage = '⚠️ Konnte GitHub gerade nicht erreichen.';
+    }
+  } catch {
+    ui.update.checkedOnce = true;
+    ui.update.statusMessage = '⚠️ Offline — Update-Prüfung aktuell nicht möglich.';
+  }
+  ui.update.checking = false;
+  render();
+}
+
+async function applyAppUpdate() {
+  if (ui.update.applying) return;
+  saveGame();
+  ui.update.applying = true;
+  ui.update.statusMessage = '⬇️ Lade & installiere Update von GitHub... (kann einige Sekunden dauern)';
+  render();
+
+  if (ui.update.serverSupported) {
+    try {
+      const res = await fetch('./api/update/apply', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        ui.update.statusMessage = data.message || '✅ Update installiert — lade Spiel neu...';
+        showToast('✅ Update erfolgreich! App wird neu geladen...');
+        render();
+        setTimeout(() => clearAppCachesAndReload(), 1100);
+        return;
+      }
+      ui.update.applying = false;
+      ui.update.statusMessage = data.message || '❌ Update fehlgeschlagen — nutze bitte den Terminal-Befehl unten.';
+      render();
+      return;
+    } catch {
+      ui.update.applying = false;
+      ui.update.statusMessage = '❌ Verbindung zum lokalen Server unterbrochen. Führe im Terminal aus: ' + ui.update.updateCommand;
+      render();
+      return;
+    }
+  }
+
+  // PWA / GitHub Pages: Cache leeren & neueste Version neu laden
+  showToast('🔄 Leere Cache & lade neueste Version...');
+  setTimeout(() => clearAppCachesAndReload(), 500);
+}
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
+
+window.addEventListener('load', () => {
+  checkForAppUpdates(true);
+});
 
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -386,15 +528,27 @@ function renderStartScreen() {
             <div class="glass-info-pill">🏡 <strong>Privat, Job &amp; Nova:</strong> Hauptberuf, Eigenheim, Ehegattensplitting &amp; KI-Stabschefin</div>
           </div>
 
-          ${
-            ui.deferredInstallPrompt
-              ? `<div style="margin-top:12px;">
-                  <button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);background:#ffffff;box-shadow:var(--shadow-soft);" data-action="install-pwa">
-                    📲 GründerWerk als Desktop-App installieren (auch offline spielbar)
-                  </button>
-                </div>`
-              : ''
-          }
+          <div style="margin-top:12px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
+            <button
+              type="button"
+              class="btn-soft"
+              style="${ui.update.updateAvailable ? 'border-color:#059669;background:#ecfdf5;color:#047857;box-shadow:var(--shadow-soft);' : 'background:#ffffff;box-shadow:var(--shadow-soft);'}"
+              data-action="open-update-modal"
+            >
+              ${
+                ui.update.updateAvailable
+                  ? `⬆️ Update verfügbar (v${esc(ui.update.latestVersion)}) — Jetzt aktualisieren!`
+                  : `🔄 Updates prüfen (v${esc(ui.update.currentVersion)})`
+              }
+            </button>
+            ${
+              ui.deferredInstallPrompt
+                ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);background:#ffffff;box-shadow:var(--shadow-soft);" data-action="install-pwa">
+                    📲 Als Desktop-App installieren
+                  </button>`
+                : ''
+            }
+          </div>
 
           ${
             saved && !saved.gameOver
@@ -782,6 +936,7 @@ function renderTopGameBar(g, m) {
               </button>`
             : ''
         }
+        <button type="button" class="icon-pill-btn ${ui.update.updateAvailable ? 'highlight' : ''}" style="${ui.update.updateAvailable ? 'border-color:#059669;color:#047857;' : ''}" data-action="open-update-modal" title="${ui.update.updateAvailable ? `Update verfügbar (v${ui.update.latestVersion})` : `Updates prüfen (v${ui.update.currentVersion})`}">${ui.update.updateAvailable ? '⬆️ Update' : '🔄'}</button>
         <button type="button" class="icon-pill-btn" data-action="toggle-sound">${isSoundEnabled() ? '🔊' : '🔇'}</button>
         <button type="button" class="icon-pill-btn" data-action="open-lex" data-key="${g.isRealEstateStartup ? 'vvgmbh' : 'startup'}">📖</button>
         <button type="button" class="icon-pill-btn" data-action="go-home">🏠</button>
@@ -3031,6 +3186,60 @@ function renderOverlays() {
   if (ui.modal === 'leaderboard') {
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:680px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏆 GründerWerk-Bestenliste</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div>${ui.leaderboardEntries.length === 0 ? `<p style="color:var(--text-muted);margin-top:14px;">Noch keine Einträge vorhanden!</p>` : `<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">${ui.leaderboardEntries.slice(0, 12).map((e, idx) => `<div style="display:flex;justify-content:space-between;padding:10px 14px;background:var(--surface-soft);border-radius:12px;"><div><strong>#${idx + 1} ${esc(e.companyName)}</strong> (${esc(e.founderName)})</div><strong style="color:var(--brand-indigo);">${formatNumber(e.finalScore)} Pkt.</strong></div>`).join('')}</div>`}</div></div>`;
   }
+  if (ui.modal === 'update') {
+    const u = ui.update;
+    const modeLabel =
+      u.installMode === 'git'
+        ? 'Lokales Git-Repository'
+        : u.installMode === 'npm'
+          ? 'Installierte Desktop-App (npm)'
+          : 'Browser / PWA-Modus';
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:600px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <span class="rank-badge">🔄 GründerWerk Update-Center</span>
+              <h2 style="margin:4px 0 0;">Spiel aktuell halten</h2>
+            </div>
+            <button type="button" class="btn-soft" data-action="close-modal" ${u.applying ? 'disabled' : ''}>✕</button>
+          </div>
+
+          <div style="margin-top:14px;padding:13px 15px;border-radius:15px;background:var(--surface-soft);border:1.5px solid var(--border-light);">
+            <div class="stat-line"><span>Installationsart</span><strong>${esc(modeLabel)}</strong></div>
+            <div class="stat-line"><span>Installierte Version</span><strong>v${esc(u.currentVersion)}${u.localSha ? ` (${esc(u.localSha)})` : ''}</strong></div>
+            <div class="stat-line"><span>Neueste Version auf GitHub</span><strong style="color:${u.updateAvailable ? '#059669' : 'var(--brand-indigo)'};">v${esc(u.latestVersion)}${u.latestSha ? ` (${esc(u.latestSha)})` : ''}</strong></div>
+            ${u.latestCommitMsg ? `<div style="font-size:0.77rem;color:var(--text-muted);margin-top:6px;">📝 Letzte Änderung: <strong>${esc(u.latestCommitMsg)}</strong></div>` : ''}
+          </div>
+
+          ${
+            u.statusMessage
+              ? `<div style="margin-top:12px;padding:10px 13px;border-radius:13px;background:${u.updateAvailable ? '#ecfdf5' : '#f5f3ff'};border:1.5px solid ${u.updateAvailable ? '#10b981' : '#c4b5fd'};font-size:0.83rem;font-weight:700;color:#1e293b;">
+                  ${esc(u.statusMessage)}
+                </div>`
+              : ''
+          }
+
+          <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px;">
+            <button type="button" class="btn-soft" data-action="check-update" ${u.checking || u.applying ? 'disabled' : ''}>
+              ${u.checking ? '⏳ Prüfe...' : '🔍 Jetzt nach Updates suchen'}
+            </button>
+            <button type="button" class="btn-cta" style="margin:0;width:auto;padding:10px 18px;background:linear-gradient(135deg,#059669,#10b981);" data-action="apply-update" ${u.applying ? 'disabled' : ''}>
+              ${u.applying ? '⏳ Installiere Update...' : u.serverSupported ? '⬆️ Update jetzt installieren & neu laden' : '⬆️ Cache leeren & neueste Version laden'}
+            </button>
+          </div>
+
+          <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-light);">
+            <div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:6px;">💻 Alternativ jederzeit im Terminal / PowerShell updaten (dein Spielstand bleibt erhalten!):</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <code style="flex:1;padding:8px 11px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-size:0.78rem;overflow-x:auto;">${esc(u.updateCommand)}</code>
+              <button type="button" class="btn-soft" style="padding:7px 11px;font-size:0.78rem;" data-action="copy-update-cmd">📋 Kopieren</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   return '';
 }
@@ -4467,6 +4676,30 @@ document.addEventListener('click', async (e) => {
     case 'open-leaderboard':
       await fetchLeaderboard(ui.game?.groupCode || ui.setup.groupCode);
       ui.modal = 'leaderboard';
+      render();
+      break;
+    case 'open-update-modal':
+      playTone('click');
+      ui.modal = 'update';
+      render();
+      checkForAppUpdates(false);
+      break;
+    case 'check-update':
+      playTone('click');
+      await checkForAppUpdates(false);
+      break;
+    case 'apply-update':
+      playTone('action');
+      await applyAppUpdate();
+      break;
+    case 'copy-update-cmd':
+      try {
+        await navigator.clipboard.writeText(ui.update.updateCommand);
+        playTone('action');
+        showToast('📋 Update-Befehl in die Zwischenablage kopiert!');
+      } catch {
+        showToast(`Befehl: ${ui.update.updateCommand}`);
+      }
       render();
       break;
     case 'close-modal':

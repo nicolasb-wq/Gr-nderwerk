@@ -491,3 +491,14 @@ test('Komplettes Leben (14 -> 85+): Vorspulen stoppt bei Events, Kinder wachsen 
   const dip = buildFounderDiploma(g);
   assert.ok(dip.summary.includes('Lebens-Chronik'));
 });
+
+test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionieren zuverlässig', async () => {
+  const { compareSemver, getLocalVersionInfo } = await import('../bin/updater.mjs');
+  assert.equal(compareSemver('7.0.0', '6.0.0'), 1);
+  assert.equal(compareSemver('6.0.0', '7.0.0'), -1);
+  assert.equal(compareSemver('7.0.0', '7.0.0'), 0);
+  const info = await getLocalVersionInfo();
+  assert.equal(info.currentVersion, '7.0.0');
+  assert.ok(info.installMode === 'git' || info.installMode === 'npm');
+  assert.ok(info.updateCommand.length > 5);
+});
