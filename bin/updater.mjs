@@ -49,7 +49,7 @@ export function compareSemver(a = '0.0.0', b = '0.0.0') {
 }
 
 export async function getLocalVersionInfo() {
-  let currentVersion = '13.1.1';
+  let currentVersion = '13.1.2';
   try {
     const raw = await readFile(join(ROOT_DIR, 'package.json'), 'utf8');
     const pkg = JSON.parse(raw);
