@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=15.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=15.1.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -266,7 +266,8 @@ import {
   performPrivateDeepAction
 } from './privatelife_deep.js';
 import {
-  WORLD_REGIONS,
+  WORLD_COUNTRIES,
+  resolveCountryAndCity,
   WORLD_PROP_TYPES,
   TARGET_COMPANIES,
   MEGA_PROJECTS,
@@ -344,7 +345,8 @@ const ui = {
   lastCrash: null,
   privTab: 'home',
   worldTab: 'map',
-  worldRegion: 'eu',
+  worldRegion: 'de',
+  worldCity: 'berlin',
   mp: {
     token: (() => { try { return localStorage.getItem('gruenderwerk_mp_token_v1') || ''; } catch { return ''; } })(),
     user: null,
@@ -365,8 +367,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '15.0.0',
-    latestVersion: '15.0.0',
+    currentVersion: '15.1.0',
+    latestVersion: '15.1.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -3870,8 +3872,8 @@ function renderOverlays() {
   if (ui.modal === 'world-empire' && g) {
     const ge = ensureGlobalEmpire(g);
     const wTab = ui.worldTab || 'map';
-    const selReg = WORLD_REGIONS.find((r) => r.id === ui.worldRegion) || WORLD_REGIONS[0];
-    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:860px;max-height:90vh;overflow-y:auto;">
+    const { country: selCountry, city: selCity } = resolveCountryAndCity(ui.worldRegion, ui.worldCity);
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:920px;max-height:92vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div>
           <h2 style="margin:0;">🌍 Welt-Imperium: Immobilien-Weltkarte, M&amp;A &amp; Mega-Projekte</h2>
@@ -3888,46 +3890,74 @@ function renderOverlays() {
 
       ${wTab === 'map' ? `
         <div class="world-map-box">
-          <svg viewBox="0 0 100 54" class="world-map-svg" aria-label="Weltkarte">
-            <rect width="100" height="54" rx="4" fill="#0f172a"/>
-            <path d="M8,12 L28,10 L32,26 L22,30 L12,24 Z M26,34 L38,34 L40,50 L28,48 Z M46,10 L62,10 L64,24 L46,24 Z M48,26 L64,26 L62,46 L50,44 Z M66,12 L90,14 L92,32 L72,34 L66,24 Z M78,38 L92,38 L92,48 L78,48 Z" fill="#1e293b" stroke="#334155" stroke-width="0.5"/>
-          </svg>
-          ${WORLD_REGIONS.map((r) => {
-            const cnt = ge.worldProps.filter((p) => p.regionId === r.id).length;
-            return `<button type="button" class="map-pin ${r.id === selReg.id ? 'active' : ''}" style="left:${r.x}%;top:${Math.min(86, r.y)}%;" data-action="world-region" data-region="${r.id}">${r.emoji}${cnt ? ` <b>${cnt}</b>` : ''}</button>`;
+          <img src="./assets/world-map.svg" alt="Realistische Weltkarte" class="world-map-svg" />
+          ${WORLD_COUNTRIES.map((c) => {
+            const cnt = ge.worldProps.filter((p) => (p.countryId || p.regionId) === c.id).length;
+            return `<button type="button" class="map-pin ${c.id === selCountry.id ? 'active' : ''}" style="left:${c.x}%;top:${c.y}%;" data-action="world-region" data-region="${c.id}" title="${esc(c.name)} (${c.cities.length} Städte)">${c.emoji}${cnt ? ` <b>${cnt}</b>` : ''}</button>`;
           }).join('')}
         </div>
-        <div style="margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
-          <div style="font-weight:800;margin-bottom:6px;">${selReg.emoji} ${esc(selReg.name)} · Preis-Faktor ${selReg.priceMult}x · Miet-Faktor ${selReg.rentMult}x</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;">
+
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin:10px 0 6px;">
+          ${WORLD_COUNTRIES.map((c) => `<button type="button" class="btn-soft" style="padding:4px 9px;font-size:0.76rem;${c.id === selCountry.id ? 'background:#4f46e5;color:#fff;border-color:#4f46e5;' : ''}" data-action="world-region" data-region="${c.id}">${c.emoji} ${esc(c.name)}</button>`).join('')}
+        </div>
+
+        <div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            <div>
+              <strong style="font-size:0.95rem;">${selCountry.emoji} ${esc(selCountry.name)}</strong>
+              <span style="font-size:0.78rem;color:var(--text-muted);margin-left:6px;">${esc(selCountry.taxHint)}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            ${selCountry.cities.map((ct) => `<button type="button" class="btn-soft" style="padding:5px 11px;font-size:0.8rem;${ct.id === selCity.id ? 'background:#059669;color:#fff;border-color:#059669;' : ''}" data-action="world-city" data-city="${ct.id}">📍 ${esc(ct.name)}</button>`).join('')}
+          </div>
+          <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:8px;">
+            <strong>📍 ${esc(selCity.name)}:</strong> ${esc(selCity.hint)} · Preis-Niveau <strong>${selCity.priceMult}x</strong> · Miet-Niveau <strong>${selCity.rentMult}x</strong>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:8px;">
             ${WORLD_PROP_TYPES.map((t) => {
-              const pr = Math.round(t.basePrice * selReg.priceMult);
-              const rt = Math.round(t.baseRent * selReg.rentMult);
-              return `<div style="padding:8px;border-radius:10px;background:#fff;border:1px solid var(--border-light);font-size:0.78rem;color:#0f172a;">
-                <strong>${t.emoji} ${esc(t.name)}</strong>
-                <div style="color:#475569;margin:2px 0 6px;">Preis: <strong>${formatCompactEUR(pr)}</strong>${rt ? ` · Miete +${formatCompactEUR(rt)}/M.` : ' · Frei bebaubar'}</div>
-                <div style="display:flex;gap:4px;">
-                  <button type="button" class="btn-soft" style="flex:1;padding:4px 6px;font-size:0.72rem;" data-action="world-buy" data-region="${selReg.id}" data-type="${t.id}" data-owner="company">🏢 Firma</button>
-                  <button type="button" class="btn-soft" style="flex:1;padding:4px 6px;font-size:0.72rem;" data-action="world-buy" data-region="${selReg.id}" data-type="${t.id}" data-owner="private">🏡 Privat</button>
+              const pr = Math.round(t.basePrice * selCity.priceMult);
+              const rt = Math.round(t.baseRent * selCity.rentMult);
+              const yieldPct = pr > 0 && rt > 0 ? ((rt * 12 / pr) * 100).toFixed(1) : '0.0';
+              const statusColor = t.initialStatus === 'rented' ? '#047857' : t.initialStatus === 'vacant' ? '#b45309' : '#0369a1';
+              const statusBg = t.initialStatus === 'rented' ? '#ecfdf5' : t.initialStatus === 'vacant' ? '#fffbeb' : '#eff6ff';
+              return `<div class="world-prop-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <strong>${t.emoji} ${esc(t.name)}</strong>
+                  <strong style="color:#4f46e5;">${formatCompactEUR(pr)}</strong>
+                </div>
+                <div style="margin:5px 0;padding:3px 8px;border-radius:8px;font-size:0.72rem;font-weight:700;background:${statusBg};color:${statusColor};">${esc(t.statusLabel)}</div>
+                <div style="font-size:0.75rem;margin-bottom:4px;">
+                  ${rt > 0 ? `💶 Miete: <strong>+${formatCompactEUR(rt)}/M.</strong> · 📊 Rendite: <strong>${yieldPct} % p.a.</strong>` : '🏗️ Nach Neubau: bis +15 % höhere Miete als Bestand!'}
+                </div>
+                <div style="font-size:0.72rem;color:#475569;margin-bottom:6px;"><strong>Mehrwert:</strong> ${esc(t.benefit)}</div>
+                <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:8px;">
+                  ${(t.options || []).map((opt) => `<span style="font-size:0.67rem;padding:2px 6px;border-radius:999px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;">${esc(opt)}</span>`).join('')}
+                </div>
+                <div style="display:flex;gap:5px;margin-top:auto;">
+                  <button type="button" class="btn-soft" style="flex:1;padding:5px 6px;font-size:0.74rem;" data-action="world-buy" data-region="${selCountry.id}" data-city="${selCity.id}" data-type="${t.id}" data-owner="company">🏢 Firma kaufen</button>
+                  <button type="button" class="btn-soft" style="flex:1;padding:5px 6px;font-size:0.74rem;" data-action="world-buy" data-region="${selCountry.id}" data-city="${selCity.id}" data-type="${t.id}" data-owner="private">🏡 Privat kaufen</button>
                 </div>
               </div>`;
             }).join('')}
           </div>
         </div>
+
         <h3 style="margin:12px 0 6px;font-size:0.95rem;">🏗️ Dein globales Immobilien-Portfolio (${ge.worldProps.length})</h3>
         ${ge.worldProps.length === 0
-          ? `<p style="font-size:0.82rem;color:var(--text-muted);">Wähle oben eine Welt-Region und kaufe dein erstes Grundstück oder Gebäude!</p>`
+          ? `<p style="font-size:0.82rem;color:var(--text-muted);">Wähle oben ein Land und eine Stadt, um dein erstes Grundstück oder Gebäude zu kaufen!</p>`
           : `<div style="display:flex;flex-direction:column;gap:8px;">${ge.worldProps.map((p) => `<div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-                <strong>${p.regionEmoji} ${p.emoji} ${esc(p.name)} <span class="focus-badge">${p.owner === 'private' ? '🏡 Privat' : '🏢 Firma'}</span> ${p.renovated ? '<span class="focus-badge">A+</span>' : ''}</strong>
-                <span style="font-size:0.8rem;">Wert: <strong>${formatCompactEUR(p.value)}</strong> · Miete: <strong>${p.rented ? `+${formatCompactEUR(p.monthlyRent)}/M.` : 'Leer'}</strong></span>
+                <strong>${p.regionEmoji} ${p.emoji} ${esc(p.name)} <span class="focus-badge">${p.owner === 'private' ? '🏡 Privat' : '🏢 Firma'}</span> <span class="focus-badge" style="background:${p.typeId === 'plot' ? '#eff6ff' : p.rented ? '#ecfdf5' : '#fffbeb'};color:${p.typeId === 'plot' ? '#0369a1' : p.rented ? '#047857' : '#b45309'};">${p.typeId === 'plot' ? '🌿 Unbebaut' : p.rented ? '🔑 Vermietet' : '🚪 Leerstand'}</span> ${p.renovated ? '<span class="focus-badge">A+</span>' : ''}</strong>
+                <span style="font-size:0.8rem;">Wert: <strong>${formatCompactEUR(p.value)}</strong> · Miete: <strong>${p.rented ? `+${formatCompactEUR(p.monthlyRent)}/M.` : '0 €/M.'}</strong></span>
               </div>
               <div style="display:flex;gap:5px;flex-wrap:wrap;">
                 ${p.typeId === 'plot'
                   ? `<button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="rebuild" data-build="mfh">🏗️ Neubau MFH</button>
                      <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="rebuild" data-build="office">🏙️ Neubau Wolkenkratzer</button>
                      <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="rebuild" data-build="datacenter">⚡ Neubau Rechenzentrum</button>`
-                  : `<button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="toggle-rent">${p.rented ? '🚪 Vermietung stoppen' : '🔑 Vermieten'}</button>
+                  : `<button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="toggle-rent">${p.rented ? '🚪 Leerstand setzen' : '🔑 Jetzt vermieten'}</button>
                      <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="renovate" ${p.renovated ? 'disabled' : ''}>🔧 Sanieren</button>
                      <button type="button" class="btn-soft" style="border-color:#dc2626;color:#b91c1c;" data-action="world-manage" data-uid="${p.uid}" data-op="demolish">💥 Abreißen</button>`}
                 <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="transfer">${p.owner === 'private' ? '🏢 In Firma übertragen' : '🏡 Ins Private übertragen'}</button>
@@ -5818,14 +5848,23 @@ document.addEventListener('click', async (e) => {
       playTone('click');
       render();
       break;
-    case 'world-region':
-      ui.worldRegion = el.dataset.region || 'eu';
+    case 'world-region': {
+      const cid = el.dataset.region || 'de';
+      ui.worldRegion = cid;
+      const c = WORLD_COUNTRIES.find((x) => x.id === cid) || WORLD_COUNTRIES[0];
+      ui.worldCity = c.cities[0]?.id || 'berlin';
+      playTone('click');
+      render();
+      break;
+    }
+    case 'world-city':
+      ui.worldCity = el.dataset.city || 'berlin';
       playTone('click');
       render();
       break;
     case 'world-buy':
       if (ui.game) {
-        const res = buyWorldProperty(ui.game, el.dataset.region, el.dataset.type, el.dataset.owner);
+        const res = buyWorldProperty(ui.game, el.dataset.region, el.dataset.type, el.dataset.owner, el.dataset.city);
         if (!res.ok) { playTone('warn'); showToast(res.message); }
         else { if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action'); saveGame(); showToast(res.message); render(); }
       }

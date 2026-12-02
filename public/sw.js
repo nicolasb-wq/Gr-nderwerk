@@ -1,10 +1,11 @@
-const CACHE_NAME = 'gruenderwerk-app-v15.0';
+const CACHE_NAME = 'gruenderwerk-app-v15.1';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles/main.css',
   './manifest.webmanifest',
   './assets/app-icon.svg',
+  './assets/world-map.svg',
   './js/app.js',
   './js/engine.js',
   './js/data.js',
