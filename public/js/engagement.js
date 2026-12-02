@@ -1,6 +1,7 @@
 // Engagement-System (Phase A): Live-Ticker, Monatsziele, Plus-Serie, Onboarding.
 // Reine Logik ohne DOM, damit sie testbar bleibt. Zustand liegt in state.engagement (JSON-sicher).
 import { computeMetrics } from './engine.js';
+import { processDramaAfterMonth, initDrama, wishProgress, getFearInfo, getMarketShare } from './drama.js';
 
 export const ONBOARDING_STEPS = [
   { id: 'month', icon: '🗓️', label: 'Schließe deinen ersten Monat ab', reward: 500 },
@@ -145,6 +146,7 @@ export function processEngagementAfterMonth(state, before) {
     if (goalProgress(state, goal) >= goal.target) {
       grantReward(state, goal.reward, goal.fame);
       e.completedGoals += 1;
+      e.lastAchievementMonth = state.month;
       report.completed.push(goal);
     } else if (state.month >= goal.deadline) {
       report.expired.push(goal);
@@ -154,6 +156,7 @@ export function processEngagementAfterMonth(state, before) {
   }
   e.goals = remaining;
   fillGoals(state);
+  processDramaAfterMonth(state, report);
 
   const step = markEngagementFlag(state, 'month');
   if (step) report.onboarding.push(step);
@@ -182,6 +185,7 @@ export function isOnboardingDone(state) {
 export function initEngagement(state) {
   ensureEngagement(state);
   fillGoals(state);
+  initDrama(state);
 }
 
 /** Bis zu 3 laufende "offene Fäden" für den Live-Ticker. */
@@ -207,4 +211,27 @@ export function getLiveTicker(state) {
     items.push({ icon: '🔥', tone: 'streak', text: `Plus-Serie: ${e.streak} Mon.${nextMs ? ` · Bonus bei ${nextMs}` : ''}` });
   }
   return items.slice(0, 3);
+}
+
+/** Persönlichkeit der Figur & Rivale für die zweite Ticker-Zeile. */
+export function getCharacterTicker(state) {
+  const e = ensureEngagement(state);
+  const items = [];
+  if (e.wish) {
+    const p = wishProgress(state);
+    items.push({ icon: '💭', tone: 'wish', text: `Wunsch: ${e.wish.label} · ${Math.round((p / e.wish.target) * 100)}%` });
+  }
+  const fear = getFearInfo(state);
+  if (fear) {
+    items.push(
+      fear.triggered
+        ? { icon: fear.icon, tone: 'urgent', text: `${fear.label}! ${fear.hint}` }
+        : { icon: '🛡️', tone: 'calm', text: `${fear.label} im Griff · ${fear.safeMonths}/12 Mon. bis überwunden` }
+    );
+  }
+  const share = getMarketShare(state);
+  if (share !== null && (!state.lifecycle?.enabled || state.lifecycle.hasBigCompany)) {
+    items.push({ icon: share >= 50 ? '👑' : '⚔️', tone: share >= 50 ? 'streak' : 'goal', text: `Marktanteil vs. ${state.rival.name}: ${share}%` });
+  }
+  return items;
 }

@@ -4024,7 +4024,21 @@ export function resolveWorldEvent(state, choiceIdx) {
   }
   if (c.specialRetire && state.lifecycle?.enabled) enterRetirement(state, 'none');
 
-  const fx = c.fx || {};
+  // Risiko-Optionen (Glücks- & Krisenmomente): Ausgang per Seed-Zufall
+  let resultText = c.text;
+  let gambleWin = null;
+  let fxSource = c.fx;
+  if (c.gamble) {
+    gambleWin = nextRandom(state) < (c.gamble.chance ?? 0.5);
+    const out = gambleWin ? c.gamble.win : c.gamble.lose;
+    fxSource = out?.fx;
+    resultText = `${gambleWin ? '🍀' : '💥'} ${out?.text || ''}`;
+  }
+  const fx = fxSource || {};
+  if (fx.fame && state.engagement) state.engagement.fame = (state.engagement.fame || 0) + fx.fame;
+  if (fx.rivalCustomersPct && state.rival?.active) {
+    state.rival.customers = Math.max(1, Math.round(state.rival.customers * (1 + fx.rivalCustomersPct)));
+  }
   if (fx.cash) state.cash += fx.cash;
   if (fx.savings) state.privateLife.savings += fx.savings;
   if (fx.hype) state.hype = clamp(state.hype + fx.hype, 0, 100);
@@ -4050,7 +4064,7 @@ export function resolveWorldEvent(state, choiceIdx) {
     state.gameOver = true;
     state.gameOverReason = 'bankrupt';
   }
-  return { ok: true, text: c.text, gameOver: state.gameOver };
+  return { ok: true, text: resultText, gameOver: state.gameOver, gambleWin };
 }
 
 export function buildFounderDiploma(state) {

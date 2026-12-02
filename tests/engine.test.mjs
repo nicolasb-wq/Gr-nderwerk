@@ -511,7 +511,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '8.5.0');
+  assert.equal(info.currentVersion, '8.6.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -638,4 +638,50 @@ test('Engagement: Ziele, Serie, Onboarding und Ticker', async () => {
   processEngagementAfterMonth(g, b2);
   assert.equal(g.engagement.streak, 0);
   assert.equal(g.engagement.bestStreak, 1);
+});
+
+test('Phase B: Glücks-/Krisenmomente, Risiko-Optionen, Wünsche, Ängste, Rückschau', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth, getCharacterTicker } = await import('../public/js/engagement.js');
+  const { describeFx, getMarketShare } = await import('../public/js/drama.js');
+
+  for (const life of [false, true]) {
+    const cfg = { mode: 'casual', founderName: 'T', companyName: 'T GmbH', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: life ? 'DRAMA-L' : 'DRAMA-C' };
+    if (life) cfg.ultimateLifePath = true;
+    const g = createNewGame(cfg);
+    initEngagement(g);
+    assert.ok(g.engagement.wish, 'Wunsch vorhanden');
+    assert.ok(g.engagement.fear, 'Angst vorhanden');
+    if (!life) assert.equal(typeof getMarketShare(g), 'number');
+    let dramaSeen = 0;
+    let gambleSeen = 0;
+    for (let i = 0; i < 40 && !g.gameOver; i++) {
+      if (!life) g.cash = Math.max(g.cash, 200000); // Firma am Leben halten
+      const before = snapshotForEngagement(g);
+      advanceMonth(g);
+      const rep = processEngagementAfterMonth(g, before);
+      assert.ok(g.engagement.lastReview, 'Rückschau erstellt');
+      assert.ok(Array.isArray(g.engagement.lastReview.notes));
+      if (rep.drama) dramaSeen++;
+      while (g.pendingEventModal) {
+        const ev = g.pendingEventModal;
+        const idx = ev.choices.findIndex((c) => c.gamble);
+        const res = resolveWorldEvent(g, Math.max(0, idx));
+        assert.equal(res.ok, true);
+        if (idx >= 0) {
+          gambleSeen++;
+          assert.equal(typeof res.gambleWin, 'boolean');
+        }
+        JSON.stringify(g); // muss serialisierbar bleiben
+      }
+      g.pendingInvestorModal = null;
+    }
+    assert.ok(dramaSeen >= 2, `Dramamomente ausgelöst (${life ? 'Leben' : 'CEO'}): ${dramaSeen}`);
+    assert.ok(getCharacterTicker(g).length >= 1);
+    if (!life) assert.ok(gambleSeen >= 1, 'Mindestens eine Risiko-Option gespielt');
+  }
+
+  const chips = describeFx({ cash: -1500, hype: 10, rivalCustomersPct: -0.1 });
+  assert.equal(chips.length, 3);
+  assert.equal(chips[0].good, false);
+  assert.equal(chips[2].good, true);
 });

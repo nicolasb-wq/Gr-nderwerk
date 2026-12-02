@@ -179,8 +179,10 @@ import {
   processEngagementAfterMonth,
   markEngagementFlag,
   isOnboardingDone,
-  getLiveTicker
+  getLiveTicker,
+  getCharacterTicker
 } from './engagement.js';
+import { describeFx } from './drama.js';
 import { WORLD_LOCATIONS, CUSTOM_MODEL_SLOTS, mountWorld3D } from './world3d.js';
 
 let activeWorld3D = null;
@@ -259,8 +261,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '8.5.0',
-    latestVersion: '8.5.0',
+    currentVersion: '8.6.0',
+    latestVersion: '8.6.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1040,8 +1042,18 @@ function renderEngagementStrip(g) {
   const chips = ticker
     .map((t) => `<span class="eng-chip eng-${t.tone}">${t.icon} ${esc(t.text)}</span>`)
     .join('');
-  if (!onboarding && !chips) return '';
-  return `<div class="eng-strip">${onboarding}<div class="eng-ticker">${chips}<span class="eng-fame" title="Ruhmpunkte aus Zielen und Serien">🏆 ${e.fame}</span></div></div>`;
+  const charChips = getCharacterTicker(g)
+    .map((t) => `<span class="eng-chip eng-${t.tone}">${t.icon} ${esc(t.text)}</span>`)
+    .join('');
+  const rv = e.lastReview;
+  const review = rv
+    ? `<details class="eng-review"><summary>📊 Warum? Monat ${rv.month}: <strong class="${rv.cashDelta >= 0 ? 'pos' : 'neg'}">${rv.cashDelta >= 0 ? '+' : ''}${formatNumber(rv.cashDelta)} €</strong></summary>
+        <div>Einnahmen ${formatEUR(rv.income)} · Ausgaben ${formatEUR(rv.outflow)}</div>
+        <ul>${rv.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+      </details>`
+    : '';
+  if (!onboarding && !chips && !charChips) return '';
+  return `<div class="eng-strip">${onboarding}<div class="eng-ticker">${chips}<span class="eng-fame" title="Ruhmpunkte aus Zielen, Wünschen und Serien">🏆 ${e.fame}</span></div><div class="eng-ticker">${charChips}${review}</div></div>`;
 }
 
 function spawnFloatText(text, kind = 'gain') {
@@ -1080,11 +1092,44 @@ function applyEngagementEffects(report) {
     spawnConfetti();
     parts.push(`🔥 Serie ${report.streak}`);
   }
+  if (report.wish) {
+    setTimeout(() => spawnFloatText(`💭 Wunsch erfüllt! +${formatNumber(report.wish.reward)} €`, 'goal'), 300);
+    playTone('win');
+    parts.push(`💭 ${report.wish.label}`);
+  }
+  if (report.fearConquered) {
+    spawnFloatText(`🛡️ ${report.fearConquered.label} überwunden!`, 'goal');
+    spawnConfetti();
+    parts.push('🛡️ Angst überwunden');
+  }
+  if (report.rivalOvertake) {
+    setTimeout(() => spawnFloatText('👑 Du hast den Rivalen überholt!', 'goal'), 900);
+    spawnConfetti();
+    parts.push('👑 Rivale überholt');
+  }
+  if (report.rivalOvertaken) {
+    shakeScreen();
+    parts.push('⚔️ Rivale zieht vorbei');
+  }
+  if (report.drama) setTimeout(() => playTone(report.drama === 'crisis' || report.drama === 'rival' ? 'warn' : 'action'), 400);
   report.onboarding.forEach((s) => {
     spawnFloatText(`${s.icon} Startziel geschafft! +${s.reward} €`, 'goal');
     parts.push(`${s.icon} ${s.label}`);
   });
   return parts.length ? ` · ${parts.join(' · ')}` : '';
+}
+
+// Vorschau: zeigt vor der Entscheidung, was eine Option bewirkt
+function renderFxPreview(c) {
+  const chip = (f) => `<span class="fx-chip ${f.good ? 'good' : 'bad'}">${f.icon} ${esc(f.text)}</span>`;
+  if (c.gamble) {
+    const pct = Math.round((c.gamble.chance ?? 0.5) * 100);
+    return `<div class="fx-preview"><span class="fx-chip risk">🎲 ${pct}% Chance</span>
+      <span class="fx-label">Erfolg:</span>${describeFx(c.gamble.win?.fx).map(chip).join('')}
+      <span class="fx-label">Fehlschlag:</span>${describeFx(c.gamble.lose?.fx).map(chip).join('')}</div>`;
+  }
+  const items = describeFx(c.fx);
+  return items.length ? `<div class="fx-preview">${items.map(chip).join('')}</div>` : '';
 }
 
 function renderRoomFooterHint(room, g, m, labels) {
@@ -3316,7 +3361,7 @@ function renderOverlays() {
           <h2 style="margin:8px 0;">${ev.emoji} ${esc(ev.title)}</h2>
           <p style="color:var(--text-body);">${esc(ev.description)}</p>
           <div class="bp-options-stack" style="margin-top:14px;">
-            ${ev.choices.map((c, i) => `<button type="button" class="bp-option-btn" data-action="resolve-event" data-idx="${i}"><strong>${esc(c.label)}</strong></button>`).join('')}
+            ${ev.choices.map((c, i) => `<button type="button" class="bp-option-btn" data-action="resolve-event" data-idx="${i}"><strong>${esc(c.label)}</strong>${renderFxPreview(c)}</button>`).join('')}
           </div>
         </div>
       </div>
@@ -5069,7 +5114,13 @@ document.addEventListener('click', async (e) => {
           ui.screen = 'gameover';
           await submitScoreOnce();
         } else {
-          playTone('action');
+          if (res.gambleWin === true) {
+            playTone('win');
+            spawnConfetti();
+          } else if (res.gambleWin === false) {
+            playTone('warn');
+            shakeScreen();
+          } else playTone('action');
           showToast(res.text);
         }
         render();

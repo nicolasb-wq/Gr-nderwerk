@@ -2503,3 +2503,18 @@ body.night-atmosphere {
 .screen-shake { animation: screenShake .45s linear; }
 @keyframes screenShake { 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { .float-text, .screen-shake, .eng-urgent { animation: none; } }
+
+/* ===== Phase B: Charakter-Ticker, Rückschau, Entscheidungs-Vorschau (v8.6) ===== */
+.eng-wish { background: #f5f3ff; border-color: #c4b5fd; color: #6d28d9; }
+.eng-calm { background: #f0fdf4; border-color: #86efac; color: #15803d; }
+.eng-review { font-size: 0.8rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 3px 10px; }
+.eng-review summary { cursor: pointer; font-weight: 600; }
+.eng-review .pos { color: #059669; }
+.eng-review .neg { color: #dc2626; }
+.eng-review ul { margin: 4px 0 2px 18px; padding: 0; }
+.fx-preview { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; align-items: center; }
+.fx-chip { font-size: 0.74rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+.fx-chip.good { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
+.fx-chip.bad { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+.fx-chip.risk { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+.fx-label { font-size: 0.72rem; color: #64748b; margin-left: 4px; }
