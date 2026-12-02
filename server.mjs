@@ -1,7 +1,9 @@
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { readFile, writeFile, mkdir, stat, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { extname, join, normalize } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, extname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkUpdateStatus, applyUpdateNow } from './bin/updater.mjs';
 
@@ -23,7 +25,12 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.obj': 'text/plain; charset=utf-8',
+  '.mtl': 'text/plain; charset=utf-8',
+  '.bin': 'application/octet-stream'
 };
 
 function safeNum(val, fallback = 0) {
@@ -45,6 +52,84 @@ async function readLeaderboard() {
 async function saveLeaderboard(entries) {
   await mkdir(DATA_DIR, { recursive: true });
   await writeFile(LEADERBOARD_FILE, JSON.stringify(entries.slice(0, 200), null, 2), 'utf8');
+}
+
+function findUserModelsDir() {
+  const candidates = [
+    process.env.GRUENDERWERK_MODELS_DIR,
+    join(homedir(), 'Gruenderwerk-3D'),
+    join(homedir(), 'GruenderWerk-3D')
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    if (existsSync(dir)) return resolve(dir);
+  }
+  return resolve(join(homedir(), 'Gruenderwerk-3D'));
+}
+
+function extractZipArchive(zipPath, destDir) {
+  return new Promise((resolveDone) => {
+    if (process.platform === 'win32') {
+      const cmd = `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`;
+      execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { timeout: 90_000, windowsHide: true }, (err) => {
+        resolveDone(!err);
+      });
+    } else {
+      execFile('unzip', ['-o', '-q', zipPath, '-d', destDir], { timeout: 90_000 }, (err) => {
+        resolveDone(!err);
+      });
+    }
+  });
+}
+
+async function scanUser3DModels(autoExtract = true) {
+  const modelsDir = findUserModelsDir();
+  if (!existsSync(modelsDir)) {
+    return { exists: false, dir: modelsDir, zipsExtracted: 0, models: [] };
+  }
+
+  let zipsExtracted = 0;
+  if (autoExtract) {
+    const topEntries = await readdir(modelsDir, { withFileTypes: true });
+    for (const ent of topEntries) {
+      if (ent.isFile() && ent.name.toLowerCase().endsWith('.zip')) {
+        const zipPath = join(modelsDir, ent.name);
+        const targetSub = join(modelsDir, '_extracted', basename(ent.name, extname(ent.name)));
+        if (!existsSync(targetSub)) {
+          await mkdir(targetSub, { recursive: true });
+          const ok = await extractZipArchive(zipPath, targetSub);
+          if (ok) zipsExtracted += 1;
+        }
+      }
+    }
+  }
+
+  const models = [];
+  async function walk(dir) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (ent.name.startsWith('.')) continue;
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) {
+        await walk(full);
+      } else if (ent.isFile()) {
+        const ext = extname(ent.name).toLowerCase();
+        if (['.glb', '.gltf', '.obj'].includes(ext)) {
+          const st = await stat(full);
+          const relPath = relative(modelsDir, full).replace(/\\/g, '/');
+          models.push({
+            name: ent.name,
+            relPath,
+            ext,
+            sizeKb: Math.max(1, Math.round(st.size / 1024)),
+            url: `/api/local-models/${relPath.split('/').map(encodeURIComponent).join('/')}`
+          });
+        }
+      }
+    }
+  }
+  await walk(modelsDir);
+  models.sort((a, b) => a.relPath.localeCompare(b.relPath));
+  return { exists: true, dir: modelsDir, zipsExtracted, models: models.slice(0, 300) };
 }
 
 const server = createServer(async (req, res) => {
@@ -96,6 +181,32 @@ const server = createServer(async (req, res) => {
       await saveLeaderboard(all);
       res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true, entry }));
+      return;
+    }
+
+    if (url.pathname === '/api/models/scan' && req.method === 'GET') {
+      const result = await scanUser3DModels(true);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, ...result }));
+      return;
+    }
+
+    if (url.pathname.startsWith('/api/local-models/') && req.method === 'GET') {
+      const modelsDir = findUserModelsDir();
+      const rel = decodeURIComponent(url.pathname.slice('/api/local-models/'.length));
+      const resolvedFile = resolve(join(modelsDir, rel));
+      if (!resolvedFile.startsWith(modelsDir) || !existsSync(resolvedFile)) {
+        res.writeHead(404);
+        res.end('Model not found');
+        return;
+      }
+      const data = await readFile(resolvedFile);
+      const ext = extname(resolvedFile).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': 'no-cache'
+      });
+      res.end(data);
       return;
     }
 

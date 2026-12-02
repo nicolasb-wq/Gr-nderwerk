@@ -1,8 +1,9 @@
-// GründerWerk 3D-Welt (Phase 1–4 + Realismus-Upgrade & KI-.glb-Modell-Loader)
-// Offener 3D-Kiez, begehbare Sims-Cutaway-Innenräume, prozedurale Texturen & interaktive 3D-Objekte
+// GründerWerk 3D-Welt (Phase 1–5 + PBR-Spiegelungen + Eigener 3D-Modell-Manager für ~/Gruenderwerk-3D)
 import * as THREE from '../vendor/three/three.module.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
+import { OBJLoader } from '../vendor/three/OBJLoader.js';
+import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
 
 export const WORLD_LOCATIONS = [
   {
@@ -20,6 +21,7 @@ export const WORLD_LOCATIONS = [
     roofColor: 0xc2410c,
     floorType: 'wood',
     hasInterior: true,
+    signText: 'ELTERNHAUS',
     view: 'life-hub',
     classicView: 'privatelife',
     desc: 'Zuhause starten, schlafen, mit Eltern sprechen & dein Zimmer ausbauen'
@@ -39,6 +41,7 @@ export const WORLD_LOCATIONS = [
     roofColor: 0x3730a3,
     floorType: 'tile',
     hasInterior: true,
+    signText: 'SCHULE & CAMPUS',
     view: 'school',
     classicView: 'education',
     desc: 'Unterricht, Noten verbessern, AGs, Studium & Ausbildung'
@@ -58,6 +61,7 @@ export const WORLD_LOCATIONS = [
     roofColor: 0x7c2d12,
     floorType: 'wood',
     hasInterior: true,
+    signText: 'KIEZ-CAFÉ',
     view: 'room:cafe',
     classicView: 'room:cafe',
     desc: 'Freunde treffen, Kundendialoge führen & Kontakte knüpfen'
@@ -72,10 +76,12 @@ export const WORLD_LOCATIONS = [
     padZ: 17,
     w: 16,
     d: 14,
-    h: 10.5,
+    h: 8.5,
     wallColor: 0xf1f5f9,
     roofColor: 0x0f766e,
-    hasInterior: false,
+    floorType: 'wood',
+    hasInterior: true,
+    signText: 'MIET-LOFT',
     view: 'privatelife',
     classicView: 'privatelife',
     forRentSign: true,
@@ -91,10 +97,12 @@ export const WORLD_LOCATIONS = [
     padZ: -14,
     w: 18,
     d: 16,
-    h: 19,
+    h: 17,
     wallColor: 0xcbd5e1,
     roofColor: 0x1e1b4b,
-    hasInterior: false,
+    floorType: 'tile',
+    hasInterior: true,
+    signText: 'GRÜNDERWERK HQ',
     view: 'tower',
     classicView: 'tower',
     forRentSign: true,
@@ -114,10 +122,23 @@ export const WORLD_LOCATIONS = [
     wallColor: 0xdcfce7,
     roofColor: 0x047857,
     hasInterior: false,
+    isConstructionSite: true,
+    signText: 'BAUPROJEKT',
     view: 'immo-hub',
     classicView: 'immo-hub',
     desc: 'Mietshäuser ankaufen, sanieren & 5-Phasen-Neubauten steuern'
   }
+];
+
+export const CUSTOM_MODEL_SLOTS = [
+  { id: 'elternhaus', label: '🏡 Elternhaus (Gebäude)', targetSize: 15, x: -36, z: 28 },
+  { id: 'schule', label: '🏫 Schule & Campus (Gebäude)', targetSize: 19, x: -36, z: -28 },
+  { id: 'cafe', label: '☕ Kiez-Café (Gebäude)', targetSize: 14, x: 0, z: -26 },
+  { id: 'wohnungen', label: '🏘️ Miet-Loft / Haus (Gebäude)', targetSize: 15, x: 0, z: 28 },
+  { id: 'hq', label: '🏢 GründerWerk HQ-Tower', targetSize: 18, x: 36, z: -28 },
+  { id: 'baustelle', label: '🏗️ Baustelle / Anlage-Haus', targetSize: 16, x: 36, z: 28 },
+  { id: 'car', label: '🚗 Dein geparktes Auto', targetSize: 4.5, x: -24, z: 19 },
+  { id: 'player', label: '🧑 Deine 3D-Spielfigur', targetSize: 2.8, x: 0, z: 0 }
 ];
 
 const ARCHETYPE_JACKET_COLORS = {
@@ -132,38 +153,50 @@ const ARCHETYPE_JACKET_COLORS = {
   'erfahrungs-anker': 0x6d28d9
 };
 
-// Optionaler Loader für KI-generierte .glb / .gltf 3D-Modelle (z. B. aus public/assets/models/*.glb)
 const gltfLoader = new GLTFLoader();
-export function loadCustom3DModel(url, { scale = 1, position = [0, 0, 0], rotationY = 0 } = {}) {
-  return new Promise((resolve, reject) => {
-    gltfLoader.load(
-      url,
-      (gltf) => {
-        const model = gltf.scene;
-        model.scale.setScalar(scale);
-        model.position.set(position[0], position[1], position[2]);
-        model.rotation.y = rotationY;
-        model.traverse((child) => {
-          if (child.isMesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-          }
-        });
-        resolve(model);
-      },
-      undefined,
-      reject
-    );
+const objLoader = new OBJLoader();
+
+export function loadCustom3DModel(url, { targetSize = 6, position = [0, 0, 0], rotationY = 0 } = {}) {
+  const lower = String(url).toLowerCase();
+  const loadPromise = lower.endsWith('.obj')
+    ? new Promise((resolve, reject) => objLoader.load(url, resolve, undefined, reject))
+    : new Promise((resolve, reject) => gltfLoader.load(url, (gltf) => resolve(gltf.scene), undefined, reject));
+
+  return loadPromise.then((model) => {
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const scale = targetSize / maxDim;
+    model.scale.setScalar(scale);
+
+    // Nach Skalierung Boden genau auf y = 0 setzen und zentrieren
+    const scaledBox = new THREE.Box3().setFromObject(model);
+    const center = new THREE.Vector3();
+    scaledBox.getCenter(center);
+    model.position.set(position[0] - center.x, position[1] - scaledBox.min.y, position[2] - center.z);
+    model.rotation.y = rotationY;
+
+    model.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (!child.material) {
+          child.material = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+        }
+      }
+    });
+    return model;
   });
 }
 
-// ==================== PROZEDURALE REALISMUS-TEXTUREN ====================
-function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
+// ==================== PROZEDURALE TEXTUREN & SCHILDER ====================
+function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d');
-  drawFn(ctx, size);
+  drawFn(ctx, w, h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
@@ -172,8 +205,23 @@ function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
+function makeSignTexture(text, bg = '#1e1b4b', fg = '#fef08a') {
+  return makeCanvasTex(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = fg;
+    ctx.font = 'bold 44px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 2);
+  });
+}
+
 function createProceduralTextures(isWinter, isAutumn) {
-  const grass = makeCanvasTex(256, (ctx, s) => {
+  const grass = makeCanvasTex(256, 256, (ctx, s) => {
     ctx.fillStyle = isWinter ? '#dbeafe' : isAutumn ? '#84cc16' : '#4ade80';
     ctx.fillRect(0, 0, s, s);
     for (let i = 0; i < 1600; i++) {
@@ -188,7 +236,7 @@ function createProceduralTextures(isWinter, isAutumn) {
     }
   }, 18, 18);
 
-  const asphalt = makeCanvasTex(256, (ctx, s) => {
+  const asphalt = makeCanvasTex(256, 256, (ctx, s) => {
     ctx.fillStyle = '#334155';
     ctx.fillRect(0, 0, s, s);
     for (let i = 0; i < 2200; i++) {
@@ -199,7 +247,7 @@ function createProceduralTextures(isWinter, isAutumn) {
     }
   }, 14, 2);
 
-  const wood = makeCanvasTex(256, (ctx, s) => {
+  const wood = makeCanvasTex(256, 256, (ctx, s) => {
     ctx.fillStyle = '#d9a066';
     ctx.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 32) {
@@ -214,7 +262,7 @@ function createProceduralTextures(isWinter, isAutumn) {
     }
   }, 3, 3);
 
-  const tile = makeCanvasTex(256, (ctx, s) => {
+  const tile = makeCanvasTex(256, 256, (ctx, s) => {
     ctx.fillStyle = '#f1f5f9';
     ctx.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 64) {
@@ -225,7 +273,7 @@ function createProceduralTextures(isWinter, isAutumn) {
     }
   }, 4, 4);
 
-  const brick = makeCanvasTex(256, (ctx, s) => {
+  const brick = makeCanvasTex(256, 256, (ctx, s) => {
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 16) {
@@ -238,7 +286,7 @@ function createProceduralTextures(isWinter, isAutumn) {
     }
   }, 3, 2);
 
-  const screen = makeCanvasTex(128, (ctx, s) => {
+  const screen = makeCanvasTex(128, 128, (ctx, s) => {
     const grad = ctx.createLinearGradient(0, 0, s, s);
     grad.addColorStop(0, '#1e1b4b');
     grad.addColorStop(1, '#0284c7');
@@ -257,7 +305,7 @@ function createProceduralTextures(isWinter, isAutumn) {
   return { grass, asphalt, wood, tile, brick, screen };
 }
 
-function mat(color, roughness = 0.7, metalness = 0.06, map = null) {
+function mat(color, roughness = 0.68, metalness = 0.06, map = null) {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness, map });
 }
 
@@ -294,6 +342,35 @@ function buildClayTree(x, z, scale = 1, isWinter = false, isAutumn = false) {
   }
   group.position.set(x, 0, z);
   return group;
+}
+
+function buildParkedCar(carId, x, z) {
+  const g = new THREE.Group();
+  const colorMap = {
+    'ebike-cargo': 0x10b981,
+    compact: 0x3b82f6,
+    ev: 0x06b6d4,
+    suv: 0x334155,
+    luxury: 0x1e1b4b
+  };
+  const bodyCol = colorMap[carId] || 0x3b82f6;
+  addBox(g, 2.2, 0.72, 4.4, bodyCol, 0, 0.62, 0);
+  addBox(g, 1.85, 0.62, 2.3, bodyCol, 0, 1.24, -0.2);
+  addBox(g, 1.72, 0.48, 2.0, 0xbae6fd, 0, 1.24, -0.2, false);
+  // Scheinwerfer
+  addBox(g, 0.42, 0.2, 0.1, 0xfef08a, -0.68, 0.65, 2.22, false);
+  addBox(g, 0.42, 0.2, 0.1, 0xfef08a, 0.68, 0.65, 2.22, false);
+  // 4 Räder
+  for (const [wx, wz] of [[-1.08, 1.35], [1.08, 1.35], [-1.08, -1.35], [1.08, -1.35]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 14), mat(0x0f172a, 0.85));
+    w.rotation.z = Math.PI / 2;
+    w.position.set(wx, 0.36, wz);
+    w.castShadow = true;
+    g.add(w);
+  }
+  g.position.set(x, 0, z);
+  g.rotation.y = Math.PI / 2;
+  return g;
 }
 
 function buildParkBench(x, z, rotY = 0, woodTex) {
@@ -385,7 +462,6 @@ function buildClayCharacter(archetypeId) {
   rightLeg.castShadow = true;
   bodyRig.add(rightLeg);
 
-  // Schuhe
   addBox(bodyRig, 0.24, 0.14, 0.36, 0xf8fafc, -0.22, 0.08, 0.06);
   addBox(bodyRig, 0.24, 0.14, 0.36, 0xf8fafc, 0.22, 0.08, 0.06);
 
@@ -465,11 +541,9 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
   };
 
   if (loc.id === 'elternhaus') {
-    // Gemütlicher Teppich
     addBox(interiorGroup, 6.4, 0.06, 5.0, 0x818cf8, -3.2, 0.14, 2.2, false);
     addBox(interiorGroup, 6.6, 0.04, 5.2, 0xe0e7ff, -3.2, 0.12, 2.2, false);
 
-    // Bett mit Kissen & Nachttischlampe (interaktiv!)
     const bedGroup = new THREE.Group();
     addBox(bedGroup, 2.6, 0.55, 4.3, 0x78350f, -5.6, 0.38, 3.8, true, textures.wood);
     addBox(bedGroup, 2.3, 0.3, 3.9, 0xf8fafc, -5.6, 0.72, 3.8);
@@ -486,7 +560,6 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
       targetView: 'life-hub'
     });
 
-    // Schreibtisch + leuchtender Laptop + Stuhl (interaktiv -> Online-Hustle / Lernen!)
     const deskGroup = new THREE.Group();
     addBox(deskGroup, 3.3, 0.16, 1.55, 0xd97706, 3.8, 1.05, 4.8, true, textures.wood);
     addBox(deskGroup, 0.18, 1.0, 1.35, 0x334155, 2.3, 0.55, 4.8);
@@ -496,7 +569,6 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
     addBox(deskGroup, 0.9, 0.5, 0.9, 0x4f46e5, 3.8, 0.55, 3.4);
     addBox(deskGroup, 0.9, 0.8, 0.14, 0x4f46e5, 3.8, 0.95, 3.0);
 
-    // GearShop-Upgrades sichtbar auf/neben dem Schreibtisch!
     const gear = state?.smartphone?.gearOwned || [];
     if (gear.includes('coding-rig')) {
       addBox(deskGroup, 1.35, 0.78, 0.08, 0xffffff, 4.9, 1.56, 5.2, true, textures.screen);
@@ -525,20 +597,17 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
       pushFurnBox(5.8, -1.5, 1.1, 1.4);
     }
 
-    // Bücherregal mit bunten Büchern
     addBox(interiorGroup, 2.6, 2.6, 0.7, 0x92400e, -1.2, 1.4, 6.1, true, textures.wood);
     for (let b = 0; b < 5; b++) {
       addBox(interiorGroup, 0.25, 0.52, 0.4, [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6][b], -2.0 + b * 0.4, 1.9, 6.0);
     }
     pushFurnBox(-1.2, 6.1, 2.6, 0.8);
 
-    // Esstisch / Eltern-Treffpunkt (interaktiv!)
     const diningGroup = new THREE.Group();
     addBox(diningGroup, 3.4, 0.16, 1.6, 0xb45309, -1.8, 1.0, -2.5, true, textures.wood);
-    addBox(diningGroup, 0.2, 0.95, 0.2, 0x78350f, -3.2, 0.5, -3.1);
-    addBox(diningGroup, 0.2, 0.95, 0.2, 0x78350f, -0.4, 0.5, -3.1);
-    addBox(diningGroup, 0.2, 0.95, 0.2, 0x78350f, -3.2, 0.5, -1.9);
-    addBox(diningGroup, 0.2, 0.95, 0.2, 0x78350f, -0.4, 0.5, -1.9);
+    for (const [lx, lz] of [[-3.2, -3.1], [-0.4, -3.1], [-3.2, -1.9], [-0.4, -1.9]]) {
+      addBox(diningGroup, 0.2, 0.95, 0.2, 0x78350f, lx, 0.5, lz);
+    }
     interiorGroup.add(diningGroup);
     pushFurnBox(-1.8, -2.5, 3.4, 1.6);
     registerInteractive(interactives, diningGroup, {
@@ -550,7 +619,6 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
       contactId: 'parents'
     });
   } else if (loc.id === 'schule') {
-    // Grüne Schultafel & Lehrerpult (interaktiv -> Schule & Noten!)
     const boardGroup = new THREE.Group();
     addBox(boardGroup, 8.0, 2.5, 0.25, 0x78350f, 0, 2.5, -6.7, true, textures.wood);
     addBox(boardGroup, 7.6, 2.1, 0.28, 0x15803d, 0, 2.5, -6.66);
@@ -567,7 +635,6 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
       targetView: 'school'
     });
 
-    // 4 Schulbänke mit Heften
     for (const sx of [-5.4, 5.4]) {
       for (const sz of [-1.0, 2.3]) {
         addBox(interiorGroup, 2.9, 0.14, 1.2, 0xd97706, sx, 0.95, sz, true, textures.wood);
@@ -580,7 +647,6 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
       }
     }
   } else if (loc.id === 'cafe') {
-    // Kaffee-Theke + Espressomaschine + Kaffeetassen (interaktiv!)
     const counterGroup = new THREE.Group();
     addBox(counterGroup, 5.8, 1.2, 1.5, 0x78350f, -2.6, 0.7, -3.8, true, textures.wood);
     addBox(counterGroup, 6.0, 0.12, 1.65, 0xf8fafc, -2.6, 1.35, -3.8);
@@ -597,7 +663,6 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
       locId: 'cafe'
     });
 
-    // Café-Tische mit Tassen
     for (const [tx, tz] of [[3.8, -1.8], [-3.8, 1.6]]) {
       const tbl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.14, 16), mat(0xfef3c7, 0.5, 0.05, textures.wood));
       tbl.position.set(tx, 0.98, tz);
@@ -610,6 +675,59 @@ function buildInteriorFurniture(loc, interiorGroup, state, colliders, interactiv
       interiorGroup.add(cup);
       pushFurnBox(tx, tz, 2.2, 2.2);
     }
+  } else if (loc.id === 'wohnungen') {
+    // Phase 5: Begehbares Miet-Loft (Sofa, TV, Küche & Doppelbett)
+    const lounge = new THREE.Group();
+    addBox(lounge, 4.4, 0.06, 3.4, 0x14b8a6, -3.5, 0.14, 1.8, false);
+    addBox(lounge, 3.6, 0.65, 1.3, 0x0f766e, -3.5, 0.45, 3.2);
+    addBox(lounge, 2.8, 0.55, 0.65, 0x1e293b, -3.5, 0.4, -0.4);
+    addBox(lounge, 2.1, 1.15, 0.08, 0x0f172a, -3.5, 1.3, -0.45);
+    interiorGroup.add(lounge);
+    pushFurnBox(-3.5, 3.2, 3.6, 1.4);
+    pushFurnBox(-3.5, -0.4, 2.8, 0.8);
+    registerInteractive(interactives, lounge, {
+      id: 'loft-living',
+      label: '🏘️ Miet-Loft: Wohnung mieten, kaufen & Privatleben',
+      walkX: loc.x - 1.0,
+      walkZ: loc.z + 1.0,
+      actionType: 'open-location',
+      locId: 'wohnungen'
+    });
+
+    // Küchenzeile rechts
+    addBox(interiorGroup, 4.2, 1.15, 1.3, 0xf8fafc, 4.5, 0.68, 5.2);
+    addBox(interiorGroup, 4.3, 0.1, 1.4, 0x334155, 4.5, 1.28, 5.2);
+    pushFurnBox(4.5, 5.2, 4.3, 1.4);
+  } else if (loc.id === 'hq') {
+    // Phase 5: Begehbares GründerWerk HQ (CEO-Desk, Konferenztisch & Serverracks)
+    const ceoDesk = new THREE.Group();
+    addBox(ceoDesk, 4.2, 0.18, 1.7, 0x1e1b4b, 0, 1.05, -5.2);
+    addBox(ceoDesk, 0.25, 1.0, 1.5, 0x334155, -1.8, 0.55, -5.2);
+    addBox(ceoDesk, 0.25, 1.0, 1.5, 0x334155, 1.8, 0.55, -5.2);
+    addBox(ceoDesk, 1.4, 0.8, 0.08, 0xffffff, -0.7, 1.58, -5.4, true, textures.screen);
+    addBox(ceoDesk, 1.4, 0.8, 0.08, 0xffffff, 0.8, 1.58, -5.4, true, textures.screen);
+    interiorGroup.add(ceoDesk);
+    pushFurnBox(0, -5.2, 4.2, 1.8);
+    registerInteractive(interactives, ceoDesk, {
+      id: 'ceo-desk',
+      label: '🏢 CEO-Schreibtisch: Unternehmen, Team & Steuern',
+      walkX: loc.x,
+      walkZ: loc.z - 2.6,
+      actionType: 'open-location',
+      locId: 'hq'
+    });
+
+    // Serverracks mit grünen Status-LEDs
+    for (const sx of [-6.8, -5.2]) {
+      addBox(interiorGroup, 1.1, 3.0, 1.1, 0x0f172a, sx, 1.6, -5.6);
+      addBox(interiorGroup, 0.7, 0.12, 0.08, 0x22c55e, sx, 2.2, -5.02);
+      addBox(interiorGroup, 0.7, 0.12, 0.08, 0x38bdf8, sx, 1.8, -5.02);
+      pushFurnBox(sx, -5.6, 1.1, 1.1);
+    }
+
+    // Konferenztisch
+    addBox(interiorGroup, 4.6, 0.16, 2.2, 0xd97706, 4.6, 0.98, 1.2, true, textures.wood);
+    pushFurnBox(4.6, 1.2, 4.6, 2.2);
   }
 }
 
@@ -618,81 +736,55 @@ function buildBuildingWithCutaway(loc, isNight, state, colliders, walkableFloors
   root.position.set(loc.x, 0, loc.z);
   const facingDir = loc.z > 0 ? -1 : 1;
 
-  if (!loc.hasInterior) {
-    addBox(root, loc.w + 1.0, 0.5, loc.d + 1.0, 0xcbd5e1, 0, 0.25, 0, false);
-    const bodyGroup = new THREE.Group();
-    addBox(bodyGroup, loc.w, loc.h, loc.d, loc.wallColor, 0, loc.h / 2 + 0.5, 0, true, textures.brick);
+  // Phase 5: Wachsende Baustelle (reagiert live auf devProjects[0].phase!)
+  if (loc.isConstructionSite) {
+    const devProj = state?.realEstate?.devProjects?.[0];
+    const phase = devProj ? devProj.phase || 1 : state?.realEstate?.portfolioBuildings?.length > 0 ? 5 : 2;
+    const siteGroup = new THREE.Group();
 
-    if (loc.h < 13) {
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(loc.w, loc.d) * 0.76, 3.6, 4), mat(loc.roofColor, 0.72));
-      roof.position.y = loc.h + 2.2;
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
-      bodyGroup.add(roof);
-      addBox(bodyGroup, 1.1, 2.2, 1.1, 0x64748b, -loc.w * 0.24, loc.h + 2.6, 0);
-    } else {
-      addBox(bodyGroup, loc.w + 0.6, 1.2, loc.d + 0.6, loc.roofColor, 0, loc.h + 1.0, 0, true);
-      addBox(bodyGroup, loc.w * 0.5, 0.8, loc.d * 0.5, 0x38bdf8, 0, loc.h + 1.9, 0, true);
+    // Bodenplatte
+    addBox(siteGroup, loc.w, 0.35, loc.d, 0x94a3b8, 0, 0.17, 0, false);
+    // Bauzaun mit Lücke vorne
+    addBox(siteGroup, loc.w, 1.1, 0.25, 0xf59e0b, 0, 0.55, -facingDir * (loc.d / 2), true);
+    addBox(siteGroup, 0.25, 1.1, loc.d, 0xf59e0b, -loc.w / 2, 0.55, 0, true);
+    addBox(siteGroup, 0.25, 1.1, loc.d, 0xf59e0b, loc.w / 2, 0.55, 0, true);
+
+    // Wachsender Rohbau je nach Bauträger-Phase (1..5)
+    const floors = Math.max(1, Math.min(4, phase));
+    addBox(siteGroup, loc.w * 0.65, floors * 2.5, loc.d * 0.62, phase >= 5 ? 0xf8fafc : 0xcbd5e1, 0, (floors * 2.5) / 2 + 0.35, 0, true, textures.brick);
+
+    // Baukran (bei Phase < 5)
+    if (phase < 5) {
+      addBox(siteGroup, 0.7, 13.5, 0.7, 0xeab308, -6.2, 6.75, -3.5, true);
+      addBox(siteGroup, 11.5, 0.6, 0.6, 0xeab308, -1.5, 13.2, -3.5, true);
     }
 
-    const winMat = new THREE.MeshStandardMaterial({
-      color: isNight ? 0xfef08a : 0xbae6fd,
-      emissive: isNight ? 0xfbbf24 : 0x38bdf8,
-      emissiveIntensity: isNight ? 0.95 : 0.16,
-      roughness: 0.15,
-      metalness: 0.2
-    });
-    const cols = Math.max(2, Math.floor(loc.w / 5));
-    const rows = loc.h > 13 ? 3 : loc.h > 8 ? 2 : 1;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const wx = (c - (cols - 1) / 2) * 3.8;
-        const wy = 3.2 + r * 4.2;
-        addBox(bodyGroup, 2.0, 2.2, 0.16, 0x475569, wx, wy, facingDir * (loc.d / 2 + 0.04), false);
-        const win = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.85, 0.24), winMat);
-        win.position.set(wx, wy, facingDir * (loc.d / 2 + 0.08));
-        bodyGroup.add(win);
-      }
-    }
-    addBox(bodyGroup, 2.2, 3.3, 0.3, 0x78350f, 0, 2.1, facingDir * (loc.d / 2 + 0.1), false, textures.wood);
-    // Vordach
-    addBox(bodyGroup, 3.8, 0.24, 1.6, loc.roofColor, 0, 4.0, facingDir * (loc.d / 2 + 0.8), true);
-    root.add(bodyGroup);
+    // Lesbares Bau-Schild
+    const signMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 1.3),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(loc.signText, '#064e3b', '#fde047') })
+    );
+    signMesh.position.set(0, 2.4, facingDir * (loc.d / 2 + 0.5));
+    if (facingDir < 0) signMesh.rotation.y = Math.PI;
+    siteGroup.add(signMesh);
 
-    registerInteractive(interactives, bodyGroup, {
+    root.add(siteGroup);
+    registerInteractive(interactives, siteGroup, {
       id: `bldg-${loc.id}`,
-      label: `${loc.emoji} ${loc.name} öffnen`,
+      label: `🏗️ Baustelle & Immobilien-Portfolio (Phase ${phase}/5)`,
       walkX: loc.padX,
       walkZ: loc.padZ,
       actionType: 'open-location',
       locId: loc.id
     });
 
-    if (loc.forRentSign) {
-      const signGroup = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2, 8), mat(0x334155));
-      post.position.set(loc.w / 2 - 1.5, 1.1, facingDir * (loc.d / 2 + 2.2));
-      signGroup.add(post);
-      addBox(signGroup, 2.4, 1.2, 0.2, 0xf59e0b, loc.w / 2 - 1.5, 2.2, facingDir * (loc.d / 2 + 2.2), true);
-      root.add(signGroup);
-      registerInteractive(interactives, signGroup, {
-        id: `rent-${loc.id}`,
-        label: `🏷️ ${loc.id === 'hq' ? 'Büro/HQ mieten & verwalten' : 'Wohnung mieten / kaufen'}`,
-        walkX: loc.padX,
-        walkZ: loc.padZ,
-        actionType: 'open-location',
-        locId: loc.id
-      });
-    }
-
     colliders.push({
-      minX: loc.x - loc.w / 2 - 1.1,
-      maxX: loc.x + loc.w / 2 + 1.1,
-      minZ: loc.z - loc.d / 2 - 1.1,
-      maxZ: loc.z + loc.d / 2 + 1.1
+      minX: loc.x - loc.w / 2 - 1.0,
+      maxX: loc.x + loc.w / 2 + 1.0,
+      minZ: loc.z - loc.d / 2 - 1.0,
+      maxZ: loc.z + loc.d / 2 + 1.0
     });
-
-    return { root, cutawayGroup: null, lowWalls: null };
+    return { root, cutawayGroup: null };
   }
 
   // Begehbares Gebäude mit Sims-Cutaway & Boden-Textur!
@@ -728,12 +820,11 @@ function buildBuildingWithCutaway(loc, isNight, state, colliders, walkableFloors
 
   const interiorGroup = new THREE.Group();
   buildInteriorFurniture(loc, interiorGroup, state, colliders, interactives, textures);
-  const intLight = new THREE.PointLight(0xfffbeb, 2.2, 24, 1.3);
+  const intLight = new THREE.PointLight(0xfffbeb, 2.3, 25, 1.3);
   intLight.position.set(0, 4.4, 0);
   interiorGroup.add(intLight);
   root.add(interiorGroup);
 
-  // Obere Wände + Fenster + Dach (blenden aus, sobald Figur drinnen steht!)
   const cutawayGroup = new THREE.Group();
   const upH = loc.h - lowH;
   const upY = lowH + upH / 2;
@@ -744,17 +835,52 @@ function buildBuildingWithCutaway(loc, isNight, state, colliders, walkableFloors
   addBox(cutawayGroup, halfSideW, upH, wallThick, loc.wallColor, loc.w / 2 - halfSideW / 2, upY, facingDir * (loc.d / 2 - wallThick / 2), true, textures.brick);
   addBox(cutawayGroup, doorWidth, upH - 2.4, wallThick, loc.wallColor, 0, lowH + 2.4 + (upH - 2.4) / 2, facingDir * (loc.d / 2 - wallThick / 2), true, textures.brick);
 
-  // Außen-Vordach + Fenster
-  addBox(cutawayGroup, 4.2, 0.24, 1.5, loc.roofColor, 0, 3.8, facingDir * (loc.d / 2 + 0.75), true);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(loc.w, loc.d) * 0.76, 3.5, 4), mat(loc.roofColor, 0.75));
-  roof.position.y = loc.h + 1.65;
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  cutawayGroup.add(roof);
-  addBox(cutawayGroup, 1.0, 2.0, 1.0, 0x64748b, -loc.w * 0.25, loc.h + 2.1, 0);
+  // Vordach + Lesbares 3D-Schild
+  addBox(cutawayGroup, 4.4, 0.24, 1.5, loc.roofColor, 0, 3.8, facingDir * (loc.d / 2 + 0.75), true);
+  if (loc.signText) {
+    const signMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 1.25),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(loc.signText, '#1e1b4b', '#fef08a') })
+    );
+    signMesh.position.set(0, 5.2, facingDir * (loc.d / 2 + 0.16));
+    if (facingDir < 0) signMesh.rotation.y = Math.PI;
+    cutawayGroup.add(signMesh);
+  }
+
+  if (loc.h < 13) {
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(loc.w, loc.d) * 0.76, 3.5, 4), mat(loc.roofColor, 0.75));
+    roof.position.y = loc.h + 1.65;
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    cutawayGroup.add(roof);
+    addBox(cutawayGroup, 1.0, 2.0, 1.0, 0x64748b, -loc.w * 0.25, loc.h + 2.1, 0);
+  } else {
+    addBox(cutawayGroup, loc.w + 0.6, 1.1, loc.d + 0.6, loc.roofColor, 0, loc.h + 0.8, 0, true);
+  }
+
+  if (loc.forRentSign) {
+    const signGroup = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2, 8), mat(0x334155));
+    post.position.set(loc.w / 2 - 1.5, 1.1, facingDir * (loc.d / 2 + 2.2));
+    signGroup.add(post);
+    const rSign = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.1, 0.2),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture('ZU VERMIETEN', '#b45309', '#ffffff') })
+    );
+    rSign.position.set(loc.w / 2 - 1.5, 2.2, facingDir * (loc.d / 2 + 2.2));
+    signGroup.add(rSign);
+    root.add(signGroup);
+    registerInteractive(interactives, signGroup, {
+      id: `rent-${loc.id}`,
+      label: `🏷️ ${loc.id === 'hq' ? 'Büro/HQ mieten & verwalten' : 'Wohnung mieten / kaufen'}`,
+      walkX: loc.padX,
+      walkZ: loc.padZ,
+      actionType: 'open-location',
+      locId: loc.id
+    });
+  }
 
   root.add(cutawayGroup);
-
   return { root, cutawayGroup, lowWalls };
 }
 
@@ -772,7 +898,7 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   const scene = new THREE.Scene();
   const skyColor = isNight ? 0x0f172a : isAutumn ? 0xfde68a : isWinter ? 0xe0f2fe : 0xcfe8ff;
   scene.background = new THREE.Color(skyColor);
-  scene.fog = new THREE.FogExp2(skyColor, 0.0045);
+  scene.fog = new THREE.FogExp2(skyColor, 0.0042);
 
   const width = Math.max(320, containerEl.clientWidth || 960);
   const height = Math.max(360, containerEl.clientHeight || 560);
@@ -786,21 +912,26 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = isNight ? 0.92 : 1.08;
+  renderer.toneMappingExposure = isNight ? 0.94 : 1.08;
   containerEl.innerHTML = '';
   containerEl.appendChild(renderer.domElement);
+
+  // PBR-Umgebungsreflexionen (Glas, Wasser, Metall)
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI / 2 - 0.12;
-  controls.minDistance = 9;
+  controls.minDistance = 8;
   controls.maxDistance = 95;
 
   const hemi = new THREE.HemisphereLight(
     isNight ? 0x6366f1 : 0xfffbeb,
     isNight ? 0x1e293b : 0x4ade80,
-    isNight ? 0.65 : 1.0
+    isNight ? 0.65 : 0.95
   );
   scene.add(hemi);
 
@@ -818,7 +949,6 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  // Texturierter Rasen + Straßen + Bordsteine
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(175, 175), mat(0xffffff, 0.95, 0.02, textures.grass));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -835,28 +965,36 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   mainRoadV.receiveShadow = true;
   scene.add(mainRoadV);
 
-  // Bordsteine entlang der Straßen
-  for (const bz of [-6.3, 6.3]) {
-    addBox(scene, 156, 0.16, 0.6, 0xcbd5e1, 0, 0.08, bz, false);
-  }
-  for (const bx of [-6.3, 6.3]) {
-    addBox(scene, 0.6, 0.16, 156, 0xcbd5e1, bx, 0.08, 0, false);
-  }
+  for (const bz of [-6.3, 6.3]) addBox(scene, 156, 0.16, 0.6, 0xcbd5e1, 0, 0.08, bz, false);
+  for (const bx of [-6.3, 6.3]) addBox(scene, 0.6, 0.16, 156, 0xcbd5e1, bx, 0.08, 0, false);
+  for (let i = -2; i <= 2; i++) addBox(scene, 1.1, 0.1, 4.2, 0xf8fafc, i * 2.1, 0.05, 8.2, false);
 
-  // Zebrastreifen
-  for (let i = -2; i <= 2; i++) {
-    addBox(scene, 1.1, 0.1, 4.2, 0xf8fafc, i * 2.1, 0.05, 8.2, false);
-  }
-
-  // Park-Brunnen + Parkbänke + Blumenkübel
   const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.2, 0.7, 24), mat(0xe2e8f0, 0.65));
   fountainBase.position.set(-14, 0.35, 8);
   fountainBase.receiveShadow = true;
   scene.add(fountainBase);
 
-  const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.3, 0.52, 24), mat(0x38bdf8, 0.15, 0.3));
+  const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.3, 0.52, 24), mat(0x38bdf8, 0.1, 0.45));
   fountainWater.position.set(-14, 0.52, 8);
   scene.add(fountainWater);
+
+  // Animierte Wasserfontäne + saisonale Partikel
+  const particles = [];
+  for (let i = 0; i < 16; i++) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), mat(0xbae6fd, 0.1, 0.3));
+    drop.position.set(-14 + Math.cos(i) * 0.6, 1.0, 8 + Math.sin(i) * 0.6);
+    scene.add(drop);
+    particles.push({ mesh: drop, phase: i * 0.45, mode: 'fountain' });
+  }
+  if (isWinter || isAutumn) {
+    const pCol = isWinter ? 0xffffff : 0xf59e0b;
+    for (let i = 0; i < 45; i++) {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), mat(pCol, 0.8));
+      fl.position.set((Math.random() - 0.5) * 90, 4 + Math.random() * 18, (Math.random() - 0.5) * 90);
+      scene.add(fl);
+      particles.push({ mesh: fl, phase: Math.random() * 6, mode: 'fall' });
+    }
+  }
 
   scene.add(buildParkBench(-14, 14.5, 0, textures.wood));
   scene.add(buildParkBench(-19.5, 8, Math.PI / 2, textures.wood));
@@ -874,15 +1012,22 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
     scene.add(buildStreetLamp(lx, lz, isNight));
   }
 
+  // Geparktes Auto vor Zuhause (wenn vorhanden!)
+  if (currentState?.privateLife?.carId && currentState.privateLife.carId !== 'none') {
+    scene.add(buildParkedCar(currentState.privateLife.carId, -24, 19));
+  }
+
   const colliders = [];
   const padMeshes = [];
   const walkableFloors = [ground];
   const buildingCutaways = [];
+  const buildingRootMap = new Map();
   const interactives = [];
 
   for (const loc of WORLD_LOCATIONS) {
     const built = buildBuildingWithCutaway(loc, isNight, currentState, colliders, walkableFloors, interactives, textures);
     scene.add(built.root);
+    buildingRootMap.set(loc.id, built.root);
     if (built.cutawayGroup) {
       buildingCutaways.push({ loc, cutawayGroup: built.cutawayGroup });
     }
@@ -901,6 +1046,30 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
     pad.userData = { location: loc };
     scene.add(pad);
     padMeshes.push(pad);
+  }
+
+  // Eigene heruntergeladene 3D-Modelle aus localStorage laden (C:\Users\nicol\Gruenderwerk-3D)
+  const customBindings = callbacks.customBindings || {};
+  for (const slot of CUSTOM_MODEL_SLOTS) {
+    const b = customBindings[slot.id];
+    if (!b || !b.url) continue;
+    loadCustom3DModel(b.url, {
+      targetSize: Number(b.scale) || slot.targetSize,
+      position: [slot.x, 0, slot.z],
+      rotationY: Number(b.rotationY) || 0
+    })
+      .then((customMesh) => {
+        if (slot.id === 'player') {
+          char.bodyRig.visible = false;
+          customMesh.position.set(0, 0, 0);
+          char.root.add(customMesh);
+        } else {
+          const prevRoot = buildingRootMap.get(slot.id);
+          if (prevRoot) prevRoot.visible = false;
+          scene.add(customMesh);
+        }
+      })
+      .catch(() => {});
   }
 
   const targetRing = new THREE.Mesh(
@@ -966,7 +1135,6 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
 
-    // 1. Interaktives 3D-Objekt (Schreibtisch, Schultafel, Kaffeebar, Maklerschild...)
     const intHits = raycaster.intersectObjects(interactives, false);
     if (intHits.length > 0) {
       const meta = intHits[0].object.userData.interactive;
@@ -979,7 +1147,6 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       return;
     }
 
-    // 2. Eingangs-Pad
     const padHits = raycaster.intersectObjects(padMeshes, false);
     if (padHits.length > 0) {
       const loc = padHits[0].object.userData.location;
@@ -992,7 +1159,6 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       return;
     }
 
-    // 3. Laufbarer Boden (Straße, Rasen oder Innenboden)
     const hits = raycaster.intersectObjects(walkableFloors, false);
     if (hits.length > 0) {
       const pt = hits[0].point;
@@ -1129,6 +1295,17 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       char.bodyRig.position.y = Math.sin(now * 0.0025) * 0.03;
     }
 
+    // Brunnen- & Wetter-Animation
+    for (const p of particles) {
+      if (p.mode === 'fountain') {
+        const t = ((now * 0.002 + p.phase) % 2.2) / 2.2;
+        p.mesh.position.y = 0.8 + Math.sin(t * Math.PI) * 1.9;
+      } else {
+        p.mesh.position.y -= dt * 2.2;
+        if (p.mesh.position.y < 0.2) p.mesh.position.y = 20;
+      }
+    }
+
     let insideLoc = null;
     for (const bc of buildingCutaways) {
       const l = bc.loc;
@@ -1206,6 +1383,8 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
+      envTex.dispose();
+      pmrem.dispose();
       controls.dispose();
       renderer.dispose();
     }

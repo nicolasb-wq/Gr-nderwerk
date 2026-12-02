@@ -172,10 +172,26 @@ import {
 } from './scenes.js';
 import { renderCapTablePieSVG, renderHistoryChartSVG } from './charts.js';
 import { playTone, isSoundEnabled, toggleSound } from './audio.js';
-import { WORLD_LOCATIONS, mountWorld3D } from './world3d.js';
+import { WORLD_LOCATIONS, CUSTOM_MODEL_SLOTS, mountWorld3D } from './world3d.js';
 
 let activeWorld3D = null;
 let nearWorldLocation = null;
+
+const CUSTOM_MODELS_KEY = 'gruenderwerk_3d_bindings_v1';
+function getCustom3DBindings() {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM_MODELS_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+function saveCustom3DBindings(bindings) {
+  try {
+    localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(bindings || {}));
+  } catch {
+    // ignore
+  }
+}
 
 const STORAGE_KEY = 'gruenderwerk_save_v6';
 const urlParams = new URLSearchParams(window.location.search);
@@ -243,9 +259,40 @@ const ui = {
     updateCommand: 'npm install -g github:nicolasb-wq/Gr-nderwerk',
     statusMessage: null
   },
+  customModels: {
+    scanning: false,
+    exists: false,
+    dir: 'C:\\Users\\nicol\\Gruenderwerk-3D',
+    zipsExtracted: 0,
+    models: [],
+    error: ''
+  },
   toast: null,
   toastTimer: null
 };
+
+async function scanCustom3DModels() {
+  ui.customModels.scanning = true;
+  ui.customModels.error = '';
+  render();
+  try {
+    const res = await fetch('./api/models/scan', { cache: 'no-store' });
+    if (!res.ok) throw new Error('Lokaler Modell-Server nicht erreichbar (nur über Desktop-App/Node-Server verfügbar).');
+    const data = await res.json();
+    Object.assign(ui.customModels, {
+      scanning: false,
+      exists: Boolean(data.exists),
+      dir: data.dir || ui.customModels.dir,
+      zipsExtracted: Number(data.zipsExtracted || 0),
+      models: Array.isArray(data.models) ? data.models : [],
+      error: data.exists ? '' : `Ordner "${data.dir}" wurde nicht gefunden.`
+    });
+  } catch (err) {
+    ui.customModels.scanning = false;
+    ui.customModels.error = err.message;
+  }
+  render();
+}
 
 async function clearAppCachesAndReload() {
   try {
@@ -3277,6 +3324,57 @@ function renderOverlays() {
     `;
   }
 
+  if (ui.modal === 'custom-models') {
+    const cm = ui.customModels;
+    const bindings = getCustom3DBindings();
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:680px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <span class="rank-badge">📦 Eigene 3D-Vorlagen (.glb / .gltf / .obj / .zip)</span>
+              <h2 style="margin:4px 0 0;">Lokale 3D-Modelle zuweisen</h2>
+            </div>
+            <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+          </div>
+          <p style="font-size:0.84rem;color:var(--text-body);margin-top:8px;">
+            Ordner auf deinem PC: <code>${esc(cm.dir)}</code> — ZIP-Archive werden beim Scannen automatisch entpackt!
+          </p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 14px;">
+            <button type="button" class="btn-primary btn-sm" data-action="scan-custom-models" ${cm.scanning ? 'disabled' : ''}>
+              ${cm.scanning ? '⏳ Entpacke & scanne...' : '🔄 Ordner scannen & ZIPs entpacken'}
+            </button>
+            <span style="font-size:0.8rem;font-weight:700;color:${cm.models.length ? '#047857' : 'var(--text-muted)'};">
+              ${cm.error ? esc(cm.error) : cm.exists ? `${cm.models.length} 3D-Modelle gefunden${cm.zipsExtracted ? ` (${cm.zipsExtracted} ZIPs neu entpackt!)` : ''}` : 'Ordner noch nicht gescannt oder nicht gefunden.'}
+            </span>
+          </div>
+          <div style="display:grid;gap:8px;max-height:320px;overflow-y:auto;padding-right:4px;">
+            ${CUSTOM_MODEL_SLOTS.map((slot) => {
+              const curUrl = bindings[slot.id]?.url || '';
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+                  <strong style="font-size:0.83rem;">${esc(slot.label)}</strong>
+                  <select class="sel-custom-model" data-slot="${slot.id}" style="max-width:300px;padding:6px 8px;border-radius:9px;border:1px solid var(--border-light);font-size:0.8rem;">
+                    <option value="">✨ Eingebautes 3D-Clay-Modell</option>
+                    ${cm.models
+                      .map(
+                        (m) => `<option value="${esc(m.url)}" ${curUrl === m.url ? 'selected' : ''}>${esc(m.relPath)} (${m.sizeKb} KB)</option>`
+                      )
+                      .join('')}
+                  </select>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+            <button type="button" class="btn-soft" data-action="reset-custom-models">↺ Alle zurücksetzen</button>
+            <button type="button" class="btn-primary" data-action="save-custom-models">✅ Speichern &amp; in 3D laden</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   return '';
 }
 
@@ -3298,13 +3396,14 @@ function renderWorld3DView(g, m) {
       <div class="world3d-stage">
         <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
         <div class="world3d-top-hint">
-          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1–4 · Interaktive Objekte &amp; Realismus)</span>
+          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1–5 · Begehbare Welt &amp; Eigene 3D-Modelle)</span>
           <span>🖱️ Klick auf Möbel/Boden = Hinlaufen &amp; Benutzen · Ziehen = Kamera · WASD = Laufen</span>
         </div>
         <div id="world3d-hover-tip" class="world3d-hover-tip" style="display:none;"></div>
         <div id="world3d-near-slot">${nearHtml}</div>
         <div class="world3d-quickbar">
           <button type="button" class="icon-pill-btn" data-action="world3d-center">🎯 Figur</button>
+          <button type="button" class="icon-pill-btn" style="border-color:#d97706;color:#b45309;" data-action="open-custom-models">📦 Eigene 3D-Modelle</button>
           ${WORLD_LOCATIONS.map(
             (loc) => `<button type="button" class="icon-pill-btn" data-action="world3d-walk" data-loc="${loc.id}" title="${esc(loc.desc)}">${loc.emoji} ${esc(loc.name.split('&')[0].trim())}</button>`
           ).join('')}
@@ -3386,6 +3485,7 @@ function render() {
     const host = document.getElementById('world3d-canvas-host');
     if (host) {
       activeWorld3D = mountWorld3D(host, ui.game, {
+        customBindings: getCustom3DBindings(),
         onHoverInteractive(meta) {
           const tip = document.getElementById('world3d-hover-tip');
           if (!tip) return;
@@ -3925,6 +4025,35 @@ document.addEventListener('click', async (e) => {
         playTone('click');
         activeWorld3D.centerOnPlayer();
       }
+      break;
+    case 'open-custom-models':
+      playTone('click');
+      ui.modal = 'custom-models';
+      render();
+      scanCustom3DModels();
+      break;
+    case 'scan-custom-models':
+      playTone('click');
+      await scanCustom3DModels();
+      break;
+    case 'save-custom-models': {
+      const next = {};
+      document.querySelectorAll('.sel-custom-model').forEach((sel) => {
+        if (sel.value) next[sel.dataset.slot] = { url: sel.value };
+      });
+      saveCustom3DBindings(next);
+      ui.modal = null;
+      playTone('win');
+      showToast('📦 Eigene 3D-Modelle gespeichert & geladen!');
+      render();
+      break;
+    }
+    case 'reset-custom-models':
+      saveCustom3DBindings({});
+      ui.modal = null;
+      playTone('click');
+      showToast('↺ Standard-3D-Clay-Modelle wiederhergestellt!');
+      render();
       break;
     case 'world3d-enter':
       if (ui.game && el.dataset.loc) {

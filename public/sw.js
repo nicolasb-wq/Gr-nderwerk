@@ -9,6 +9,8 @@ const CORE_ASSETS = [
   './vendor/three/three.module.js',
   './vendor/three/OrbitControls.js',
   './vendor/three/GLTFLoader.js',
+  './vendor/three/OBJLoader.js',
+  './vendor/three/RoomEnvironment.js',
   './vendor/three/BufferGeometryUtils.js',
   './vendor/three/SkeletonUtils.js',
   './js/world3d.js',
