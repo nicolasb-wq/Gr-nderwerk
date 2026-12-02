@@ -1309,11 +1309,29 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
     fetch('./api/models/scan', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.kits?.hasKenneyKits) {
+        if (!data) {
+          if (typeof callbacks.onKitStatus === 'function') {
+            callbacks.onKitStatus('⚠️ Lokaler Server nicht aktiv (bitte gruenderwerk.cmd neu starten)');
+          }
+          return;
+        }
+        if (data.kits?.hasKenneyKits) {
           applyKenneyKits(data.kits, customBindings);
+        } else {
+          if (typeof callbacks.onKitStatus === 'function') {
+            callbacks.onKitStatus(
+              data.models?.length
+                ? '⚠️ Server-Neustart nötig (gruenderwerk.cmd schließen & neu öffnen)'
+                : `⚠️ Keine .glb-Dateien in ${data.dir || 'Gruenderwerk-3D'} gefunden`
+            );
+          }
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (typeof callbacks.onKitStatus === 'function') {
+          callbacks.onKitStatus('⚠️ Offline/Web-Modus — lokale 3D-Modelle nur über gruenderwerk.cmd');
+        }
+      });
   }
 
   let clickTarget = null;
