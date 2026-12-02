@@ -3296,8 +3296,8 @@ function renderWorld3DView(g, m) {
       <div class="world3d-stage">
         <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
         <div class="world3d-top-hint">
-          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1 &amp; 2)</span>
-          <span>🖱️ Klick auf Boden/Ring = Hinlaufen · Ziehen = Kamera · Scroll = Zoom · WASD/Pfeile = Laufen</span>
+          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1–3 · Begehbare Innenräume)</span>
+          <span>🖱️ Klick auf Boden/Ins Haus = Hinlaufen · Ziehen = Kamera · Scroll = Zoom · WASD = Laufen</span>
         </div>
         <div id="world3d-near-slot">${nearHtml}</div>
         <div class="world3d-quickbar">
