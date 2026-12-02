@@ -5,6 +5,8 @@ export function getSectorType(ideaId) {
   if (ideaId === 'immo-bestand') return 'immo_bestand';
   if (ideaId === 'immo-dev') return 'immo_dev';
   if (ideaId === 'proptech-living') return 'immo_operator';
+  if (ideaId === 'logistik-spedition') return 'logistics';
+  if (ideaId === 'bitcoin-mining') return 'bitcoin_mining';
   if (['energie-netz', 'mehrweg-netz', 'kultur-food', 'pflege-sensorik'].includes(ideaId)) {
     return 'hardware_green';
   }
@@ -211,6 +213,129 @@ export function getSectorBusinessPlanSteps(idea) {
     ];
   }
 
+  // ==================== A2) REALISTISCHE LOGISTIK- & SPEDITIONS-WERKSTATT ====================
+  if (sector === 'logistics') {
+    return [
+      {
+        step: 1,
+        title: 'Schritt 1/6 · Logistik-Geschäftsmodell',
+        question: `„Willkommen bei ${idea.defaultCompany}! Welche Frachten und Aufträge übernimmt deine Spedition?“`,
+        options: [
+          { id: 'b2b-contract', label: '🏭 B2B-Kontraktlogistik & regionale Linienverkehre', desc: 'Planbare Rahmenverträge mit Industrie & Handel, hohe Termintreue und stabile Margen.', score: 2, feedback: 'Stark! Wiederkehrende B2B-Linien sichern dir feste Auslastung statt Preiskampf.', effects: { demandBonus: 0.14, knowledge: 1 } },
+          { id: 'cold-chain', label: '❄️ Spezial- & Kühltransporte (Pharma / Lebensmittel)', desc: 'Höhere Frachtraten pro Tour, aber strengere Hygiene- und Technik-Auflagen.', score: 2, feedback: 'Lukrativ! Wer Kühlketten beherrscht, hat kaum Billig-Konkurrenz.', effects: { demandBonus: 0.1, hype: 6, knowledge: 1 } },
+          { id: 'cheap-parcel', label: '📦 Billigste Paket-Letzte-Meile im Preiskampf', desc: 'Viele Sendungen, aber hauchdünne Marge und hoher Fahrer-Verschleiß.', score: 0, feedback: 'Vorsicht: Ohne eigene Effizienz fressen Retouren und Personalkosten den Gewinn auf.', effects: { devCostPenalty: 0.1 } }
+        ]
+      },
+      {
+        step: 2,
+        title: 'Schritt 2/6 · Fuhrpark & Antrieb',
+        question: '„LKW-Maut, CO₂-Aufschlag und Kraftstoff sind deine größten Kostenblöcke. Wie stellst du deine Flotte auf?“',
+        options: [
+          { id: 'e-fleet', label: '⚡ E-Transporter & E-LKW mit eigenem Depot-Laden (Maut-befreit!)', desc: 'Höhere Anschaffung, aber 0 € CO₂-Maut, geringe Wartung und starke ESG-Punkte.', score: 2, feedback: 'Zukunftssicher! Die Maut-Ersparnis und grüne Ausschreibungen zahlen sich schnell aus.', effects: { demandBonus: 0.12, churnBonus: 0.015, knowledge: 1 } },
+          { id: 'mixed-lease', label: '🚛 Leasing-Mix aus Euro-6-LKW & ersten E-Sprintern', desc: 'Flexibel skalierbar ohne hohe Kapitalbindung zum Start.', score: 1, feedback: 'Solider Start — behalte aber die CO₂-Maut im Blick.', effects: { demandBonus: 0.06 } },
+          { id: 'old-diesel', label: '💨 Gebrauchte Alt-Diesel ohne Telematik', desc: 'Billig im Einkauf, aber hohe Werkstattkosten, Ausfälle und Maximal-Maut.', score: 0, feedback: 'Riskant: Ein einziger Motorschaden auf der Autobahn sprengt deinen Wochenplan.', effects: { devCostPenalty: 0.12 } }
+        ]
+      },
+      {
+        step: 3,
+        title: 'Schritt 3/6 · Lager-Hub & Umschlag',
+        question: '„Wie organisierst du Umschlag und Lagerhaltung für deine Kunden?“',
+        options: [
+          { id: 'cross-dock', label: '🏗️ Autobahn-Hub mit Cross-Docking & Scanner-Erfassung', desc: 'Ware wird direkt umgeschlagen statt teuer gelagert — minimale Liegezeit.', score: 2, feedback: 'Lehrbuch-Logistik! Schneller Umschlag bedeutet mehr Touren pro Woche.', effects: { demandBonus: 0.1, knowledge: 1 } },
+          { id: 'partner-hub', label: '🤝 Kooperation mit mittelständischem Stückgut-Netzwerk', desc: 'Sofort deutschlandweite Abdeckung ohne eigenes Riesenlager.', score: 1, feedback: 'Clever für den Start, später lohnt ein eigener Hub.', effects: { hype: 5 } },
+          { id: 'city-storage', label: '🏙️ Teures Innenstadt-Lager mit enger Zufahrt', desc: 'Hohe Miete und ständig Staus für 40-Tonner.', score: 0, feedback: 'Unwirtschaftlich: Speditionen gehören an Verkehrsknotenpunkte.', effects: { devCostPenalty: 0.08 } }
+        ]
+      },
+      {
+        step: 4,
+        title: 'Schritt 4/6 · Disposition & Vermeidung von Leerfahrten',
+        question: '„Jeder leere Kilometer verbrennt bares Geld. Wie disponierst du deine Touren?“',
+        options: [
+          { id: 'ai-route', label: '🗺️ Digitale Telematik, Live-ETA & automatische Rückfracht-Suche', desc: 'Senkt Leerfahrten unter 8 % und begeistert Kunden durch sekundengenaue Ankunftszeiten.', score: 2, feedback: 'Volltreffer! Weniger Leerfahrten sind der schnellste Hebel für deinen Gewinn.', effects: { demandBonus: 0.12, churnBonus: 0.01, knowledge: 1 } },
+          { id: 'phone-excel', label: '📋 Disposition per Telefon & Excel-Liste', desc: 'Funktioniert bei 3 Fahrzeugen, bricht aber ab 10 LKW im Chaos zusammen.', score: 0, feedback: 'Bei Wachstum verlierst du schnell den Überblick über Lenkzeiten und Rampen-Slots.', effects: { devCostPenalty: 0.08 } }
+        ]
+      },
+      {
+        step: 5,
+        title: 'Schritt 5/6 · Frachtraten & Maut-Absicherung',
+        question: '„Wie gestaltest du deine Frachtverträge mit den Kunden?“',
+        options: [
+          { id: 'floater', label: '📑 Rahmenverträge mit Energie- & Maut-Gleitklausel (95 €/Tour)', desc: 'Steigen Diesel oder Maut, passen sich die Raten fair an — Marge bleibt geschützt.', score: 2, feedback: 'Professionell! Genau so schützen sich echte Top-Speditionen.', effects: { chosenPrice: 95, demandBonus: 0.08, knowledge: 1 } },
+          { id: 'dumping', label: '🏷️ Kampfpreis-Festvertrag ohne Klausel (69 €/Tour)', desc: 'Schnelle Aufträge, aber jeder Maut-Anstieg drückt dich sofort ins Minus.', score: 0, feedback: 'Gefährlich: Umsatz ohne Marge macht eine Spedition schneller pleite als Auftragsmangel.', effects: { chosenPrice: 69 } }
+        ]
+      },
+      {
+        step: 6,
+        title: 'Schritt 6/6 · 6-Monats-Ziel für deine Spedition',
+        question: '„Welches Ziel setzt du dir für die ersten 6 Monate auf der Straße?“',
+        options: [
+          { id: 'goal-solid', label: '🎯 35 feste Frachtkunden & 98 % Termintreue', desc: 'Realistisches, stabiles Fundament für die erste eigene Lagerhalle.', score: 2, feedback: 'Perfekter Plan — auf geht’s auf die Autobahn!', effects: { sixMonthGoal: 35, knowledge: 1 } },
+          { id: 'goal-bold', label: '🚀 65 Frachtkunden & sofortige Expansion', desc: 'Ehrgeizig — erfordert konsequente Disposition und starkes Team.', score: 1, feedback: 'Mutig! Achte darauf, dass Fuhrpark und Fahrer mitwachsen.', effects: { sixMonthGoal: 65, hype: 6 } }
+        ]
+      }
+    ];
+  }
+
+  // ==================== A3) REALISTISCHE BITCOIN-MINING- & RECHENZENTRUMS-WERKSTATT ====================
+  if (sector === 'bitcoin_mining') {
+    return [
+      {
+        step: 1,
+        title: 'Schritt 1/6 · Strompreis & Energiequelle (Überlebensfrage!)',
+        question: `„Beim Bitcoin-Mining entscheidet fast allein der Strompreis in Cent/kWh über Gewinn oder Pleite. Wo betreibst du ${idea.defaultCompany}?“`,
+        options: [
+          { id: 'ppa-curtailed', label: '🌬️ Direkt-PPA an Wind-/Wasserkraft-Überschuss (abgeregelter Strom)', desc: 'Du nutzt Strom, der sonst verloren ginge — extrem günstig (3–5 ct/kWh) und netzdienlich!', score: 2, feedback: 'Genial! Überschussstrom + Netzstabilisierung ist das Erfolgsgeheimnis profitabler Miner.', effects: { demandBonus: 0.16, knowledge: 1 } },
+          { id: 'industrial-grid', label: '🏭 Normaler deutscher Industriestrom aus dem Netz (~18 ct/kWh)', desc: 'Sofort verfügbar, aber bei steigender Difficulty kaum profitabel.', score: 0, feedback: 'Warnung: Bei 18 ct/kWh fressen die Stromkosten nach dem nächsten Halving den gesamten Ertrag auf!', effects: { devCostPenalty: 0.15 } }
+        ]
+      },
+      {
+        step: 2,
+        title: 'Schritt 2/6 · ASIC-Hardware & Kühlung',
+        question: '„Welche Mining-Hardware und Kühltechnik installierst du in deinen Containern?“',
+        options: [
+          { id: 'immersion-new', label: '❄️ Aktuelle Effizienz-ASICs (<18 J/TH) mit Immersionskühlung', desc: 'Längere Lebensdauer, übertaktbar, flüsterleise und perfekt für Abwärme-Nutzung.', score: 2, feedback: 'Top-Setup! Höchste Effizienz pro Watt schützt dich in Bärenmärkten.', effects: { demandBonus: 0.12, churnBonus: 0.015, knowledge: 1 } },
+          { id: 'used-air', label: '🌀 Gebrauchte Alt-Miner mit Luftkühlung', desc: 'Billig in der Anschaffung, aber hoher Stromverbrauch und laute Lüfter.', score: 1, feedback: 'Günstiger Einstieg, aber bei steigender Difficulty schnell veraltet.', effects: { hype: 4 } }
+        ]
+      },
+      {
+        step: 3,
+        title: 'Schritt 3/6 · Abwärme-Verwertung & ESG',
+        question: '„Deine Rechenzentren erzeugen rund um die Uhr 55–65 °C warme Abwärme. Was machst du damit?“',
+        options: [
+          { id: 'district-heat', label: '🌿 Einspeisung ins lokale Fernwärmenetz / Gewächshäuser', desc: 'Zweite stabile Einnahmequelle in Euro, Top-Image bei Gemeinden und echtes Gemeinwohl!', score: 2, feedback: 'Brillant! So wird dein Rechenzentrum zum gefeierten kommunalen Wärme-Partner.', effects: { demandBonus: 0.12, hype: 8, knowledge: 1 } },
+          { id: 'vent-out', label: '💨 Wärme ungenutzt über Dachlüfter abblasen', desc: 'Kein Zusatzaufwand, aber verschenkte Einnahmen und Kritik vor Ort.', score: 0, feedback: 'Verschenktes Potenzial — moderne Rechenzentren verkaufen ihre Wärme!', effects: { devCostPenalty: 0.06 } }
+        ]
+      },
+      {
+        step: 4,
+        title: 'Schritt 4/6 · Geschäftsmodell: Eigen-Mining vs. Hosting',
+        question: '„Wie stabilisierst du deine monatlichen Cashflows trotz schwankendem Bitcoin-Kurs?“',
+        options: [
+          { id: 'hybrid-host', label: '⚖️ Hybrid: 60 % Eigen-Mining + 40 % B2B-Colocation-Hosting', desc: 'Hosting-Kunden zahlen planbare Euro-Gebühren, Eigen-Mining liefert den Kurs-Hebel.', score: 2, feedback: 'Sehr reif! So zahlst du Strom & Team immer sicher, auch im Krypto-Winter.', effects: { demandBonus: 0.12, churnBonus: 0.01, knowledge: 1 } },
+          { id: 'all-in-hodl', label: '🎲 100 % Eigen-Mining & alles auf Kredit halten', desc: 'Maximaler Gewinn im Bullenmarkt, aber akute Pleitegefahr bei Kursrückgang.', score: 0, feedback: 'Riskant: Viele große Miner sind im Bärenmarkt genau an dieser Hebel-Strategie gescheitert.', effects: { hype: 10, devCostPenalty: 0.1 } }
+        ]
+      },
+      {
+        step: 5,
+        title: 'Schritt 5/6 · Pool- & Ertragsmodell',
+        question: '„Welches Ertragsziel pro aktivem Rack/Vertrag kalkulierst du?“',
+        options: [
+          { id: 'rate-solid', label: '⚡ Fairer Hosting- & Pool-Satz (118 €/Rack & Monat)', desc: 'Deckt Strom, Wartung und Firmware-Optimierung mit gesunder Marge.', score: 2, feedback: 'Sauber kalkuliert — stabile Cashflows ab dem ersten Container.', effects: { chosenPrice: 118, demandBonus: 0.08, knowledge: 1 } },
+          { id: 'rate-high', label: '💎 Premium-Hosting inkl. KI-Compute-Umschaltung (145 €/Rack)', desc: 'Höherer Ertrag pro Einheit, aber anspruchsvollere Großkunden.', score: 1, feedback: 'Spannende Kombi aus Mining und KI-Rechenleistung!', effects: { chosenPrice: 145, hype: 5 } }
+        ]
+      },
+      {
+        step: 6,
+        title: 'Schritt 6/6 · 6-Monats-Ausbauziel',
+        question: '„Wie viele Racks / Hosting-Einheiten sollen in 6 Monaten stabil am Netz laufen?“',
+        options: [
+          { id: 'goal-rack-30', label: '🎯 30 effiziente Racks mit 99,5 % Uptime', desc: 'Solides, halving-sicheres Fundament.', score: 2, feedback: 'Starkes Fundament — schalte die Racks ans Netz!', effects: { sixMonthGoal: 30, knowledge: 1 } },
+          { id: 'goal-rack-60', label: '🚀 60 Racks & eigenes Umspannwerk anpeilen', desc: 'Schnelles Wachstum mit hohem Kapitalbedarf.', score: 1, feedback: 'Ambitioniert — halte deine Stromkosten eisern im Griff!', effects: { sixMonthGoal: 60, hype: 6 } }
+        ]
+      }
+    ];
+  }
+
   // ==================== B) HARDWARE / PRODUKTION / GREENTECH WERKSTATT ====================
   if (sector === 'hardware_green') {
     const contrib = Math.round(idea.fairPrice * (1 - idea.varCostPct));
@@ -387,6 +512,86 @@ export function getSectorLabels(ideaId) {
         social: '📱 Quartiers-Einblicke & Kurzvideos',
         b2b: '🤝 Off-Market Eigentümer- & Maklernetz',
         retention: '🔑 Mieter-Service & Weiterempfehlung'
+      }
+    };
+  }
+
+  if (getSectorType(ideaId) === 'logistics') {
+    return {
+      isImmo: false,
+      customerNoun: 'Aktive Frachtkunden',
+      priceNoun: 'Frachtrate / Tour',
+      productNoun: 'Flotten- & Hub-Reife',
+      capacityNoun: 'Flotten- & Umschlagkapazität',
+      rooms: {
+        chef: { name: 'Disposition & Frachtraten', sub: 'Touren & Gleitklausel' },
+        scale: { name: 'Hub- & Linien-Ausbau', sub: 'Neue Regionen & Depots' },
+        studio: { name: 'Branchen- & Messe-PR', sub: 'Verlader-Vertrauen & Presse' },
+        lab: { name: 'Flotten- & Routen-Technik', sub: 'Telematik, E-LKW & Scanner' },
+        hype: { name: 'Fracht-Börsen & Vertrieb', sub: 'Ausschreibungen & B2B' },
+        people: { name: 'Fahrer- & Lager-Team', sub: 'Dispo, Fahrer & Umschlag' },
+        cafe: { name: 'Verlader-Stammtisch', sub: 'Stammkunden & Termintreue' },
+        impact: { name: 'Grüne Logistik & E-Flotte', sub: '0 € CO₂-Maut & Depot-PV' },
+        bank: { name: 'Leasing, Maut & Kanzlei', sub: 'Flotten-Finanzierung & Steuern' }
+      },
+      labMethods: {
+        'quick-hack': { title: 'Schnell-Update der Tourenlisten', desc: '+1 Flottenstufe zum Sparpreis, 25 % Verspätungs-Risiko.' },
+        'solid-build': { title: 'Saubere Telematik & Rampen-Slot-Steuerung', desc: '+1 Stufe, zuverlässige 99 %-Termintreue.' },
+        research: { title: 'KI-Rückfracht- & E-LKW-Lademanagement', desc: 'Chance auf +2 Stufen & minimale Leerfahrten!' },
+        vibecoding: { title: 'Automatisierte Zoll- & Frachtpapiere (eCMR)', desc: 'Schneller Digital-Boost (+1 Stufe & +6 Strahlkraft).' }
+      },
+      roles: {
+        dev: { name: 'Disponent:in & Routen-Planer', short: 'Disposition' },
+        marketer: { name: 'Ausschreibungs- & B2B-Profi', short: 'Akquise' },
+        support: { name: 'Lager- & Umschlag-Leitung', short: 'Lager & Hub' },
+        sales: { name: 'Key-Account Frachtvertrieb', short: 'Frachtvertrieb' },
+        ai: { name: 'Telematik- & E-Flotten-Profi', short: 'Telematik' }
+      },
+      channels: {
+        search: '🚚 Frachtbörsen & B2B-Ausschreibungen',
+        social: '📱 Einblicke aus Hub & E-LKW-Flotte',
+        b2b: '🤝 Industrie- & Handels-Rahmenverträge',
+        retention: '⏱️ 99 %-Termintreue & Weiterempfehlung'
+      }
+    };
+  }
+
+  if (getSectorType(ideaId) === 'bitcoin_mining') {
+    return {
+      isImmo: false,
+      customerNoun: 'Aktive Racks / Hosting-Kunden',
+      priceNoun: 'Ertrag / Rack',
+      productNoun: 'ASIC- & Effizienz-Stufe',
+      capacityNoun: 'Strom- & Rack-Kapazität',
+      rooms: {
+        chef: { name: 'Hashrate & Pool-Steuerung', sub: 'Difficulty & Ertrag' },
+        scale: { name: 'Container- & Standort-Ausbau', sub: 'Neue Wind-/Wasser-Standorte' },
+        studio: { name: 'Energie- & Krypto-PR', sub: 'Transparenz & Gemeinden' },
+        lab: { name: 'ASIC- & Kühlungs-Labor', sub: 'Immersionskühlung & J/TH' },
+        hype: { name: 'Hosting- & Partner-Vertrieb', sub: 'Colocation & Großkunden' },
+        people: { name: 'Rechenzentrums-Team', sub: 'Elektrotechnik & 24/7-Betrieb' },
+        cafe: { name: 'Node- & Energie-Treff', sub: 'Stadtwerke & Partner-Dialog' },
+        impact: { name: 'Ökostrom & Abwärme-Netz', sub: 'Fernwärme & Überschussstrom' },
+        bank: { name: 'Treasury, Strom-PPA & Kanzlei', sub: 'Absicherung & Steuern' }
+      },
+      labMethods: {
+        'quick-hack': { title: 'Schnelles Firmware-Overclocking', desc: '+1 Effizienzstufe günstig, 25 % Hitze-Ausfallrisiko.' },
+        'solid-build': { title: 'Industrie-Immersionskühlung & Wartung', desc: '+1 Stufe, 99,8 % Uptime & längere ASIC-Lebensdauer.' },
+        research: { title: 'Next-Gen Chips & Netzfrequenz-Steuerung', desc: 'Chance auf +2 Stufen & Extra-Erlös durch Netzstabilisierung!' },
+        vibecoding: { title: 'KI-Strompreis- & Auto-Curtailment-Bot', desc: 'Schaltet bei Stromspitzen automatisch ab (+1 Stufe & +6 Strahlkraft).' }
+      },
+      roles: {
+        dev: { name: 'ASIC- & Cooling-Ingenieur:in', short: 'Hardware' },
+        marketer: { name: 'Hosting- & Marken-Profi', short: 'Hosting-PR' },
+        support: { name: 'Rechenzentrums-Techniker:in', short: '24/7-Betrieb' },
+        sales: { name: 'Strom-PPA & Colocation-Vertrieb', short: 'PPA & Sales' },
+        ai: { name: 'Firmware- & Pool-Optimierer:in', short: 'Effizienz' }
+      },
+      channels: {
+        search: '⚡ Hosting-Portale & Rechenzentrums-Verzeichnisse',
+        social: '📱 Live-Hashrate & Abwärme-Projekte',
+        b2b: '🤝 Stadtwerke, Windparks & B2B-Hosting',
+        retention: '❄️ 99,8 %-Uptime & transparente Abrechnung'
       }
     };
   }

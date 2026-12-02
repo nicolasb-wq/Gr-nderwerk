@@ -159,6 +159,42 @@ const DRAMA_EVENTS = [
     }
   },
   {
+    id: 'logistics-maut-spike',
+    kind: 'crisis',
+    when: (s) => hasBigCo(s) && s.ideaId === 'logistik-spedition',
+    build: (s) => {
+      const cost = money(s, 4500);
+      return {
+        emoji: '🛣️', category: 'Logistik-Krise', title: 'LKW-Maut & Dieselpreis ziehen kräftig an!',
+        description: 'Auf der Autobahn steigen die Kilometerkosten spürbar. Deine Disponenten schlagen Alarm.',
+        choices: [
+          { label: `⚡ Gleitklausel ziehen & E-Sprinter nachrüsten (-${eur(cost)})`, text: 'Sauber gelöst! Die Kunden akzeptieren die faire Anpassung und deine Flotte wird effizienter.', fx: { cash: -cost, knowledge: 2, hype: 6, fame: 10 } },
+          { label: '🤝 Preise stabil halten, um Kunden zu binden (Risiko)', gamble: { chance: 0.5,
+            win: { text: 'Deine Loyalität spricht sich herum — zwei neue Großverlader unterschreiben!', fx: { customersAdd: 8, hype: 8, fame: 12 } },
+            lose: { text: 'Die Marge schmilzt diesen Monat empfindlich weg.', fx: { cash: -Math.round(cost * 1.4), happiness: -5 } } } }
+        ]
+      };
+    }
+  },
+  {
+    id: 'btc-halving-cycle',
+    kind: 'dilemma',
+    when: (s) => hasBigCo(s) && s.ideaId === 'bitcoin-mining',
+    build: (s) => {
+      const cost = money(s, 5500);
+      return {
+        emoji: '₿', category: 'Bitcoin-Mining · Zyklus', title: 'Halving & Difficulty-Sprung im Netzwerk!',
+        description: 'Die Block-Belohnung halbiert sich — ineffiziente Konkurrenten müssen abschalten. Deine Chance?',
+        choices: [
+          { label: `❄️ Effizienz-Upgrade & Überschuss-PPA sichern (-${eur(cost)})`, text: 'Deine J/TH-Effizienz ist spitze! Während andere abschalten, wächst dein Marktanteil.', fx: { cash: -cost, hype: 10, rivalCustomersPct: -0.1, knowledge: 2, fame: 15 } },
+          { label: '⚡ Volle Hashrate durchlaufen lassen (Risiko)', gamble: { chance: 0.55,
+            win: { text: 'Der Bitcoin-Kurs zieht stark an — Rekordertrag im Pool!', fx: { cash: Math.round(cost * 2.2), hype: 12, fame: 18 } },
+            lose: { text: 'Hohe Stromrechnung bei schwachem Kurs — ein teurer Monat.', fx: { cash: -Math.round(cost * 1.3), happiness: -6 } } } }
+        ]
+      };
+    }
+  },
+  {
     id: 'lucky-find',
     kind: 'luck',
     when: (s) => !hasBigCo(s),

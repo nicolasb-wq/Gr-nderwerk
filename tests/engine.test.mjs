@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '10.1.0');
+  assert.equal(info.currentVersion, '10.2.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -864,4 +864,26 @@ test('v10.1 Fixes: Neubau-Eigenbestand behält Reserve, Jugend-Saison-Events & 4
   assert.equal(rPrep.ok, true);
   const mYouth = computeMetrics(gYouth);
   assert.equal(mYouth.maxAp, 4, 'Motivierter Jugendlicher mit Lernplan & Energie >= 70 bekommt 4 AP');
+});
+
+test('v10.2 Neue Branchen: Logistik & Spedition, Bitcoin-Mining, E-Commerce & Gaming-Studio', async () => {
+  assert.ok(STARTUP_IDEAS.length >= 16);
+  for (const id of ['logistik-spedition', 'bitcoin-mining', 'ecom-marke', 'gaming-studio']) {
+    const idea = STARTUP_IDEAS.find((i) => i.id === id);
+    assert.ok(idea, `Branche ${id} vorhanden`);
+    const steps = getSectorBusinessPlanSteps(idea);
+    assert.equal(steps.length, 6, `6 Businessplan-Schritte für ${id}`);
+    const labels = getSectorLabels(id);
+    assert.ok(labels.customerNoun && labels.priceNoun);
+    const g = createNewGame({ mode: 'ceo', founderName: 'Tester', companyName: idea.defaultCompany, ideaId: id, archetypeId: 'visionary', groupCode: `SEC-${id}` });
+    for (let m = 0; m < 6; m++) {
+      g.cash = Math.max(g.cash, 100000);
+      advanceMonth(g);
+      if (g.pendingEventModal) resolveWorldEvent(g, 0);
+    }
+    const met = computeMetrics(g);
+    assert.ok(Number.isFinite(met.valuation) && Number.isFinite(met.netCashflow));
+  }
+  assert.ok(getSectorLabels('logistik-spedition').rooms.chef.name.includes('Disposition'));
+  assert.ok(getSectorLabels('bitcoin-mining').rooms.chef.name.includes('Hashrate'));
 });

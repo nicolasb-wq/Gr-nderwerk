@@ -253,6 +253,62 @@ export const STARTUP_IDEAS = [
     multiple: 8.5,
     ratings: { kosten: 3, wachstum: 5, impact: 4, risiko: 4 },
     desc: 'Geschäftskonto mit automatischer Steuer-Rücklage und grüner Projektfinanzierung.'
+  },
+  {
+    id: 'logistik-spedition',
+    name: 'Logistik & Spedition',
+    defaultCompany: 'NordFracht Logistik',
+    emoji: '🚚',
+    rivalName: 'Schwerlast Imperium',
+    rivalBoss: 'Dieter Diesel',
+    fairPrice: 95,
+    varCostPct: 0.34,
+    fixedBase: 1450,
+    multiple: 7.5,
+    ratings: { kosten: 4, wachstum: 4, impact: 3, risiko: 3 },
+    desc: 'Eigene Spedition mit Fuhrpark, Lager-Hubs, Tourenplanung, Maut-Management und E-LKW-Flotte.'
+  },
+  {
+    id: 'bitcoin-mining',
+    name: 'Bitcoin-Mining & Rechenzentren',
+    defaultCompany: 'HashKraft Mining',
+    emoji: '₿',
+    rivalName: 'MegaHash Global',
+    rivalBoss: 'Viktor Volt',
+    fairPrice: 118,
+    varCostPct: 0.38,
+    fixedBase: 1650,
+    multiple: 9.0,
+    ratings: { kosten: 5, wachstum: 5, impact: 3, risiko: 5 },
+    desc: 'ASIC-Rechenzentren mit Überschuss-Ökostrom, Abwärme-Nutzung, Hosting und Halving-Zyklen.'
+  },
+  {
+    id: 'ecom-marke',
+    name: 'E-Commerce & D2C-Marke',
+    defaultCompany: 'KiezMarke D2C',
+    emoji: '📦',
+    rivalName: 'BilligDrop AG',
+    rivalBoss: 'Kevin Klick',
+    fairPrice: 54,
+    varCostPct: 0.32,
+    fixedBase: 920,
+    multiple: 6.5,
+    ratings: { kosten: 2, wachstum: 5, impact: 3, risiko: 3 },
+    desc: 'Eigene Produktmarke im Direktvertrieb: Shop-Conversion, Retourenquote, Drops und Fulfillment.'
+  },
+  {
+    id: 'gaming-studio',
+    name: 'Indie-Gaming-Studio',
+    defaultCompany: 'PixelWerk Studios',
+    emoji: '🎮',
+    rivalName: 'LootBox Giant',
+    rivalBoss: 'Marek Monet',
+    fairPrice: 38,
+    varCostPct: 0.14,
+    fixedBase: 1050,
+    multiple: 8.5,
+    ratings: { kosten: 3, wachstum: 5, impact: 3, risiko: 4 },
+    desc: 'Eigene PC- & Konsolenspiele ohne Pay-to-Win: Steam-Wishlist, Community-Hype und Erweiterungen.'
   }
 ];
 
