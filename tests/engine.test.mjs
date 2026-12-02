@@ -67,7 +67,17 @@ import {
   doLifeWellnessAction,
   toggleCivicRole,
   enterRetirement,
-  finishLifeLegacy
+  finishLifeLegacy,
+  toggleSmartphoneOpen,
+  switchSmartphoneApp,
+  togglePhoneNightMode,
+  interactPhoneContact,
+  resolvePhoneChatPrompt,
+  publishSocialPost,
+  resolveSponsorDeal,
+  runOnlineHustleAction,
+  buySmartphoneOrGear,
+  manageNeoDepot
 } from '../public/js/engine.js';
 import { MODERN_CAREERS, computeGpa, checkCareerEligibility, getAgeYears } from '../public/js/youth_and_lifecycle.js';
 
@@ -78,6 +88,8 @@ test('Keinerlei Namens-Hinweise auf die Referenz-Webseite in allen Modulen (inkl
     'public/js/life_and_proptech.js',
     'public/js/youth_and_lifecycle.js',
     'public/js/lifecycle_views.js',
+    'public/js/smartphone.js',
+    'public/js/smartphone_views.js',
     'public/js/realestate_company.js',
     'public/js/sector_profiles.js',
     'public/js/operations_and_growth.js',
@@ -494,11 +506,104 @@ test('Komplettes Leben (14 -> 85+): Vorspulen stoppt bei Events, Kinder wachsen 
 
 test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionieren zuverlässig', async () => {
   const { compareSemver, getLocalVersionInfo } = await import('../bin/updater.mjs');
-  assert.equal(compareSemver('7.0.0', '6.0.0'), 1);
-  assert.equal(compareSemver('6.0.0', '7.0.0'), -1);
-  assert.equal(compareSemver('7.0.0', '7.0.0'), 0);
+  assert.equal(compareSemver('8.0.0', '7.0.0'), 1);
+  assert.equal(compareSemver('7.0.0', '8.0.0'), -1);
+  assert.equal(compareSemver('8.0.0', '8.0.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '7.0.0');
+  assert.equal(info.currentVersion, '8.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
+
+test('GruenderPhone v8: FunkChat & Co-Founder, ClipStrom Social Media, Online-Hustle, GearShop & NeoDepot', () => {
+  const g = createNewGame({
+    founderName: 'Mila Creator',
+    companyName: 'KiezPuls',
+    ideaId: 'ki-suite',
+    archetypeId: 'reichweiten-profi',
+    groupCode: 'PHONEV8',
+    ultimateLifePath: true,
+    lifecycleDifficulty: 'realistic'
+  });
+
+  // 1. Smartphone Drawer, Apps & Night-Mode
+  assert.equal(g.smartphone.isOpen, false);
+  assert.equal(toggleSmartphoneOpen(g).isOpen, true);
+  assert.equal(switchSmartphoneApp(g, 'chat', 'parents').ok, true);
+  assert.equal(togglePhoneNightMode(g).ok, true);
+  assert.equal(g.smartphone.nightMode, true);
+
+  // 2. Unter 18: NeoDepot erst gesperrt -> Junior-Depot ueber Eltern freischalten (+50 EUR ETF)
+  g.privateLife.savings = 3500;
+  assert.equal(manageNeoDepot(g, 'invest', 'etf', 200).ok, false);
+  g.lifecycle.parents.trust = 75;
+  const jd = interactPhoneContact(g, 'parents', 'junior-depot');
+  assert.equal(jd.ok, true);
+  assert.equal(g.smartphone.depot.unlocked, true);
+  assert.equal(g.smartphone.depot.etfValue, 50);
+
+  // Hochrisiko-Coins unter 18 gesperrt, Welt-ETF & Sparplan erlaubt
+  assert.equal(manageNeoDepot(g, 'invest', 'coins', 100).ok, false);
+  assert.equal(manageNeoDepot(g, 'invest', 'etf', 300).ok, true);
+  assert.equal(manageNeoDepot(g, 'set-sparplan', 'etf', 50).ok, true);
+  assert.equal(manageNeoDepot(g, 'withdraw', 'etf', 100).ok, true);
+
+  // 3. GearShop: Smartphone Tier 2 (ab 15 J.) + Coding-Rig kaufen
+  g.lifecycle.ageMonths = 15 * 12;
+  assert.equal(buySmartphoneOrGear(g, 'phone', 2).ok, true);
+  assert.equal(g.smartphone.tier, 2);
+  assert.equal(buySmartphoneOrGear(g, 'gear', 'coding-rig').ok, true);
+  assert.ok(g.smartphone.gearOwned.includes('coding-rig'));
+
+  // 4. Online-Hustle: Kleinanzeigen-Flip, Freelance-Gig & Digitales Shop-Produkt (passives Einkommen)
+  g.smartphone.freeActionsLeft = 4;
+  const firstFlip = g.smartphone.hustle.availableFlips[0];
+  assert.ok(firstFlip);
+  assert.equal(runOnlineHustleAction(g, 'flip', firstFlip).ok, true);
+  assert.equal(runOnlineHustleAction(g, 'freelance', 'discord-script').ok, true);
+  g.actionsLeft = 3;
+  assert.equal(runOnlineHustleAction(g, 'digital-product', 'study-notes').ok, true);
+  const mAfterShop = computeMetrics(g);
+  assert.ok(mAfterShop.priv.onlinePassiveIncome >= 38);
+
+  // 5. ClipStrom Social Media + Jugend-Startup kostenlos mitpushen + Sponsoring + Scam-Schutz
+  g.lifecycle.parents.startupConsent = true;
+  assert.equal(foundYouthStartup(g, 'indie-apps', 'LernFunk').ok, true);
+  const custBefore = g.lifecycle.youthStartup.customers;
+  g.smartphone.freeActionsLeft = 4;
+  assert.equal(publishSocialPost(g, 'deep-tutorial', true).ok, true);
+  assert.ok(g.smartphone.social.followers > 30);
+  assert.ok(g.lifecycle.youthStartup.customers > custBefore);
+
+  g.smartphone.social.pendingSponsor = { brand: 'KiezTech', payout: 400, shady: false, desc: 'Test' };
+  assert.equal(resolveSponsorDeal(g, true).ok, true);
+
+  const knowBefore = g.knowledge;
+  g.smartphone.pendingChatPrompt = { type: 'scam', sender: 'Fake', text: 'Gewinn!', lossAmount: 180 };
+  assert.equal(resolvePhoneChatPrompt(g, 'report').ok, true);
+  assert.equal(g.knowledge, knowBefore + 2);
+
+  // 6. Freundschaft aufbauen & ab 18 als Co-Founder ins grosse Unternehmen holen
+  for (let i = 0; i < 3; i++) {
+    g.smartphone.freeActionsLeft = 4;
+    assert.equal(interactPhoneContact(g, 'tariq', 'hangout').ok, true);
+  }
+  const tariq = g.smartphone.friends.find((f) => f.id === 'tariq');
+  assert.ok(tariq.affinity >= 72);
+
+  // Unter 18 noch kein Co-Founder-Equity moeglich
+  assert.equal(interactPhoneContact(g, 'tariq', 'recruit-cofounder').ok, false);
+
+  // Ab 19 + grosses Unternehmen -> Co-Founder steigt mit Rabatt-Gehalt & Equity ein!
+  g.lifecycle.ageMonths = 19 * 12;
+  g.privateLife.savings = 12000;
+  assert.equal(launchBigCompanyFromLifecycle(g, 'ki-suite', 'KiezPuls AI', 5000).ok, true);
+  const cf = interactPhoneContact(g, 'tariq', 'recruit-cofounder');
+  assert.equal(cf.ok, true);
+  assert.ok(g.employees.some((e) => e.name.includes('Tariq') && e.salary === 2200));
+
+  // Monatswechsel fuehrt ETF-Sparplan & Zinseszins sauber aus
+  advanceMonth(g);
+  assert.ok(computeMetrics(g).priv.depotTotal > 0);
+});
+

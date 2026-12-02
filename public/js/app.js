@@ -136,7 +136,17 @@ import {
   doLifeWellnessAction,
   toggleCivicRole,
   enterRetirement,
-  finishLifeLegacy
+  finishLifeLegacy,
+  toggleSmartphoneOpen,
+  switchSmartphoneApp,
+  togglePhoneNightMode,
+  interactPhoneContact,
+  resolvePhoneChatPrompt,
+  publishSocialPost,
+  resolveSponsorDeal,
+  runOnlineHustleAction,
+  buySmartphoneOrGear,
+  manageNeoDepot
 } from './engine.js';
 import {
   LIFECYCLE_DIFFICULTIES,
@@ -150,12 +160,15 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
+import { renderSmartphoneDrawer } from './smartphone_views.js';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
   renderPrivateLifeSceneSVG,
   renderEmploymentSceneSVG,
-  renderRealEstatePortfolioSceneSVG
+  renderRealEstatePortfolioSceneSVG,
+  renderClayDioramaBanner,
+  getSeasonTheme
 } from './scenes.js';
 import { renderCapTablePieSVG, renderHistoryChartSVG } from './charts.js';
 import { playTone, isSoundEnabled, toggleSound } from './audio.js';
@@ -217,8 +230,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '7.0.0',
-    latestVersion: '7.0.0',
+    currentVersion: '8.0.0',
+    latestVersion: '8.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1197,7 +1210,19 @@ function renderPrivateLifeView(g, m) {
           <button type="button" class="btn-soft" data-action="back-to-tower">← ${hasBigCo ? 'Hauptquartier' : 'Lebens-Zentrale'}</button>
         </div>
 
-        ${renderPrivateLifeSceneSVG(life)}
+        ${renderClayDioramaBanner({
+          imgSrc:
+            life.homeId === 'parents-home'
+              ? './assets/scene_teen_room.jpg'
+              : life.homeId === 'student-dorm' || life.homeId === 'wg'
+                ? './assets/scene_campus_edu.jpg'
+                : './assets/scene_home_villa.jpg',
+          badgeLeft: `${priv.home.emoji} ${priv.home.name}`,
+          title: `🏡 Zuhause, Familie & Vermögensaufbau`,
+          subtitle: `${relObj.emoji} ${relObj.label} · ${life.children} Kind(er) · Glück ${life.happiness}%`,
+          seasonLabel: getSeasonTheme(g.month).label,
+          nightMode: Boolean(g.smartphone?.nightMode)
+        })}
 
         <div class="room-columns">
           <!-- Linke Spalte: Private Einnahmen/Ausgaben, GF-Gehalt & Dividende -->
@@ -1205,8 +1230,10 @@ function renderPrivateLifeView(g, m) {
             <div class="white-panel">
               <h3>💰 Private Monatsbilanz &amp; Erspartes</h3>
               <div class="stat-line"><span>🏦 Privates Bankguthaben (Erspartes)</span><strong style="font-size:1.1rem;color:var(--brand-indigo);">${formatEUR(life.savings)}</strong></div>
-              <div class="stat-line"><span>🏡 Privates Gesamtvermögen (inkl. Eigenheim)</span><strong>${formatEUR(priv.privateNetWorth)}</strong></div>
+              ${priv.depotTotal > 0 ? `<div class="stat-line"><span>📈 NeoDepot (ETF, Aktien &amp; Tagesgeld)</span><strong style="color:#4f46e5;">${formatEUR(priv.depotTotal)}</strong></div>` : ''}
+              <div class="stat-line"><span>🏡 Privates Gesamtvermögen (inkl. Depot &amp; Haus)</span><strong>${formatEUR(priv.privateNetWorth)}</strong></div>
               ${priv.netEarnedIncome > 0 || !isLc ? `<div class="stat-line"><span>Netto-Erwerbseinkommen (Steuersatz ${(priv.personalTaxAndSocialRate * 100).toFixed(0)}%)</span><strong style="color:var(--emerald);">+${formatEUR(priv.netEarnedIncome)}</strong></div>` : ''}
+              ${priv.onlinePassiveIncome > 0 ? `<div class="stat-line"><span>📱 Online-Einkommen (ClipStrom &amp; Shop)</span><strong style="color:var(--emerald);">+${formatEUR(priv.onlinePassiveIncome)}</strong></div>` : ''}
               ${priv.allowanceIncome > 0 ? `<div class="stat-line"><span>🏠 Taschengeld von den Eltern</span><strong style="color:var(--emerald);">+${formatEUR(priv.allowanceIncome)}</strong></div>` : ''}
               ${priv.sideJobIncome > 0 ? `<div class="stat-line"><span>💶 Nebenjob / Minijob</span><strong style="color:var(--emerald);">+${formatEUR(priv.sideJobIncome)}</strong></div>` : ''}
               ${priv.youthStartupProfit !== 0 ? `<div class="stat-line"><span>🚀 Jugend-Startup Gewinn</span><strong style="color:${priv.youthStartupProfit >= 0 ? 'var(--emerald)' : 'var(--coral)'};">${priv.youthStartupProfit >= 0 ? '+' : ''}${formatEUR(priv.youthStartupProfit)}</strong></div>` : ''}
@@ -3271,11 +3298,22 @@ function render() {
     html = renderGameOverScreen();
   }
 
-  // Schwebende Kontrollleiste unten rechts auf jeder Spielseite (Monat abschließen + Vorspulen + AP + Nova)!
+  // Jahreszeiten- & Nachtschicht-Lichtstimmung auf dem gesamten Spiel
+  if (ui.screen === 'play' && ui.game) {
+    const season = getSeasonTheme(ui.game.month);
+    document.body.dataset.season = season.id;
+    document.body.classList.toggle('night-atmosphere', Boolean(ui.game.smartphone?.nightMode));
+  } else {
+    delete document.body.dataset.season;
+    document.body.classList.remove('night-atmosphere');
+  }
+
+  // Dauerhaftes GründerPhone rechts am Rand + Schwebende Monats-Kontrollleiste unten rechts!
+  const phoneDrawerHtml = ui.screen === 'play' && ui.game && playMetrics ? renderSmartphoneDrawer(ui.game, playMetrics) : '';
   const floatingDockHtml = ui.screen === 'play' && ui.game && playMetrics ? renderFloatingControlDock(ui.game, playMetrics) : '';
 
   const toastHtml = ui.toast ? `<div class="floating-toast" role="status">${esc(ui.toast)}</div>` : '';
-  root.innerHTML = `${html}${floatingDockHtml}${renderOverlays()}${toastHtml}`;
+  root.innerHTML = `${html}${phoneDrawerHtml}${floatingDockHtml}${renderOverlays()}${toastHtml}`;
 
   bindDynamicInputs();
 }
@@ -4702,6 +4740,108 @@ document.addEventListener('click', async (e) => {
       }
       render();
       break;
+    case 'toggle-phone':
+      if (ui.game) {
+        playTone('click');
+        toggleSmartphoneOpen(ui.game);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-app':
+      if (ui.game) {
+        playTone('click');
+        switchSmartphoneApp(ui.game, el.dataset.app || 'home');
+        saveGame();
+        render();
+      }
+      break;
+    case 'toggle-phone-night':
+      if (ui.game) {
+        playTone('click');
+        const res = togglePhoneNightMode(ui.game);
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-select-contact':
+      if (ui.game) {
+        playTone('click');
+        switchSmartphoneApp(ui.game, 'chat', el.dataset.id);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-contact-act':
+      if (ui.game) {
+        const res = interactPhoneContact(ui.game, el.dataset.id, el.dataset.type || 'call');
+        playTone(res.ok ? (res.confetti ? 'win' : 'action') : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-scam':
+      if (ui.game) {
+        const res = resolvePhoneChatPrompt(ui.game, el.dataset.choice);
+        playTone(res.confetti ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-post':
+      if (ui.game) {
+        const res = publishSocialPost(ui.game, el.dataset.id, el.dataset.promo === 'true');
+        playTone(res.ok ? (res.confetti ? 'win' : 'action') : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-sponsor':
+      if (ui.game) {
+        const res = resolveSponsorDeal(ui.game, el.dataset.accept === 'true');
+        playTone(res.confetti ? 'win' : 'action');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-hustle':
+      if (ui.game) {
+        const res = runOnlineHustleAction(ui.game, el.dataset.mode, el.dataset.id);
+        playTone(res.ok ? (res.confetti ? 'win' : 'action') : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-buy':
+      if (ui.game) {
+        const res = buySmartphoneOrGear(ui.game, el.dataset.kind, el.dataset.id);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'phone-depot':
+      if (ui.game) {
+        const res = manageNeoDepot(ui.game, el.dataset.type, el.dataset.asset, Number(el.dataset.amt || 0));
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
     case 'close-modal':
       ui.modal = null;
       render();
@@ -4729,6 +4869,7 @@ document.addEventListener('keydown', (e) => {
     ui.selectedEmpId = null;
     ui.inspectContractDeal = null;
     ui.modal = null;
+    if (ui.game?.smartphone?.isOpen) ui.game.smartphone.isOpen = false;
     render();
     return;
   }

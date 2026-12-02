@@ -3,7 +3,15 @@ import { hashString } from './prng.js';
 
 const GENERATED_PORTRAITS = {
   'nacht-architekt': './assets/char_hacker.jpg',
-  'buehnen-magnet': './assets/char_queen.jpg'
+  'buehnen-magnet': './assets/char_queen.jpg',
+  'serien-profi': './assets/char_serial_pro.jpg',
+  'bilanz-stratege': './assets/char_tax_strategist.jpg',
+  'wandel-pionierin': './assets/char_eco_pioneer.jpg',
+  'nova-ai-chief': './assets/char_nova_ai.jpg',
+  'friend-tariq': './assets/char_friend_tech.jpg',
+  'friend-zoey': './assets/char_friend_media.jpg',
+  'friend-lukas': './assets/char_friend_craft.jpg',
+  'friend-elena': './assets/char_friend_finance.jpg'
 };
 
 const PRESETS = {

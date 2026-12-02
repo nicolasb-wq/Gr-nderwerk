@@ -73,6 +73,23 @@ import {
   computeYouthStartupMetrics,
   createChildProfile
 } from './youth_and_lifecycle.js';
+import {
+  PHONE_TIERS,
+  GEAR_SHOP_ITEMS,
+  FRIEND_CONTACTS,
+  SOCIAL_POST_FORMATS,
+  FLIPPING_DEALS,
+  FREELANCE_GIGS,
+  DIGITAL_PRODUCTS,
+  MARKET_WEATHER_PHASES,
+  getPhoneTierObj,
+  getMarketWeatherObj,
+  createInitialSmartphoneState,
+  addPhoneMemory,
+  computeGearMultipliers,
+  computePhonePassiveIncome,
+  computeDepotTotal
+} from './smartphone.js';
 import { createRng, clamp } from './prng.js';
 
 export function ensureV6State(state) {
@@ -102,6 +119,9 @@ export function ensureV6State(state) {
   if (state.lastWorldEventMonth === undefined) state.lastWorldEventMonth = 0;
   if (!state.lifecycle) {
     state.lifecycle = createInitialLifecycleState(false);
+  }
+  if (!state.smartphone) {
+    state.smartphone = createInitialSmartphoneState(Boolean(state.lifecycle?.enabled), state.month || 1);
   }
   return state;
 }
@@ -269,6 +289,7 @@ export function createNewGame(config) {
     privateLife,
     assistant: createInitialAssistantState(),
     lifecycle: createInitialLifecycleState(isUltimateLife, config),
+    smartphone: createInitialSmartphoneState(isUltimateLife, 1),
 
     taxes: {
       advisorTier: 'none',
@@ -3862,6 +3883,9 @@ export function advanceMonth(state) {
     }
   }
 
+  // GründerPhone-Tick (MarktWetter, ETF-Sparplan & Zinseszins, Sponsoren, Freunde & Online-Flips)
+  tickSmartphoneMonth(state);
+
   if (runBigCompany) {
     if (state.month % 6 === 0) refreshApplicantPool(state);
     if (state.month % 12 === 0) refreshPropertyMarket(state);
@@ -4088,4 +4112,644 @@ export function buildFounderDiploma(state) {
       `Privatleben: ${m.priv.home.name} · Team: ${state.employees.length} Mitarbeitende`
     ]
   };
+}
+
+// ==================== GRÜNDERPHONE v8 (CHAT, TELEFON, SOCIAL MEDIA, ONLINE-HUSTLE, SHOP & NEODEPOT) ====================
+function recalcPhoneUnread(phone) {
+  let u = (phone.parentChat?.unread || 0) + (phone.pendingChatPrompt ? 1 : 0) + (phone.social?.pendingSponsor ? 1 : 0);
+  for (const f of phone.friends || []) u += f.unread || 0;
+  phone.unreadCount = u;
+}
+
+function consumePhoneCost(state, apCost = 0, freeSlotCost = 0, energyCost = 0) {
+  const ph = state.smartphone;
+  if (apCost > 0 && state.actionsLeft < apCost) {
+    return { ok: false, message: `Dafür wird ${apCost} Aktionspunkt (AP) benötigt!` };
+  }
+  if (freeSlotCost > 0 && ph.freeActionsLeft < freeSlotCost) {
+    return { ok: false, message: 'Deine Handy-Zeit für diesen Monat ist aufgebraucht — schließe den Monat ab oder upgrade dein Phone!' };
+  }
+  if (apCost > 0) state.actionsLeft -= apCost;
+  if (freeSlotCost > 0) ph.freeActionsLeft -= freeSlotCost;
+  if (energyCost > 0 && state.lifecycle?.enabled) {
+    state.lifecycle.energy = clamp(state.lifecycle.energy - energyCost, 0, 100);
+  }
+  return { ok: true };
+}
+
+export function toggleSmartphoneOpen(state, forceOpen = null, targetApp = null) {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  ph.isOpen = forceOpen !== null ? Boolean(forceOpen) : !ph.isOpen;
+  if (targetApp) ph.activeApp = targetApp;
+  if (ph.isOpen && ph.activeApp === 'chat') {
+    if (ph.selectedContactId === 'parents') ph.parentChat.unread = 0;
+    else {
+      const fr = ph.friends.find((f) => f.id === ph.selectedContactId);
+      if (fr) fr.unread = 0;
+    }
+    recalcPhoneUnread(ph);
+  }
+  return { ok: true, isOpen: ph.isOpen };
+}
+
+export function switchSmartphoneApp(state, appId, contactId = null) {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  ph.activeApp = appId || 'home';
+  if (contactId) ph.selectedContactId = contactId;
+  if (ph.activeApp === 'chat') {
+    if (ph.selectedContactId === 'parents') ph.parentChat.unread = 0;
+    else {
+      const fr = ph.friends.find((f) => f.id === ph.selectedContactId);
+      if (fr) fr.unread = 0;
+    }
+    recalcPhoneUnread(ph);
+  }
+  return { ok: true };
+}
+
+export function togglePhoneNightMode(state) {
+  ensureV6State(state);
+  state.smartphone.nightMode = !state.smartphone.nightMode;
+  return {
+    ok: true,
+    message: state.smartphone.nightMode ? '🌙 Nachtschicht-Atmosphäre aktiviert!' : '☀️ Tageslicht-Atmosphäre aktiviert!'
+  };
+}
+
+export function interactPhoneContact(state, contactId, actionType = 'chat') {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  const isLc = Boolean(state.lifecycle?.enabled);
+  const ageYears = isLc ? getAgeYears(state.lifecycle.ageMonths) : 28;
+
+  if (contactId === 'parents') {
+    const chk = consumePhoneCost(state, 0, 1, 0);
+    if (!chk.ok) return chk;
+    ph.parentChat.unread = 0;
+    if (actionType === 'sunday-dinner') {
+      state.privateLife.happiness = clamp(state.privateLife.happiness + 8, 0, 100);
+      if (isLc) {
+        state.lifecycle.parents.trust = clamp(state.lifecycle.parents.trust + 7, 0, 100);
+        state.lifecycle.energy = clamp(state.lifecycle.energy + 8, 0, 100);
+        if (!state.lifecycle.parents.livingWithParents) state.privateLife.savings += 45;
+      }
+      ph.parentChat.messages.push(
+        { from: 'me', month: state.month, text: 'Ich komm Sonntag gern zum Essen vorbei! 🍝❤️' },
+        { from: 'them', month: state.month, text: 'Wie schön! Wir kochen dein Lieblingsessen und packen dir noch Vorräte ein! 🥰' }
+      );
+      syncWealthMirror(state);
+      recalcPhoneUnread(ph);
+      return { ok: true, message: '🍝 Sonntagsessen bei den Eltern: +8 Glück, +7 Vertrauen & frische Energie!' };
+    }
+    if (actionType === 'junior-depot') {
+      if (ph.depot.unlocked) return { ok: false, message: 'Dein NeoDepot ist bereits freigeschaltet!' };
+      if (isLc && state.lifecycle.parents.trust < 60) {
+        ph.freeActionsLeft += 1;
+        return { ok: false, message: 'Mindestens 60 % Eltern-Vertrauen nötig, damit deine Eltern das Junior-Depot eröffnen!' };
+      }
+      ph.depot.unlocked = true;
+      ph.depot.etfValue += 50;
+      ph.depot.etfInvested += 50;
+      ph.parentChat.messages.push(
+        { from: 'me', month: state.month, text: 'Dürfen wir ein Junior-ETF-Depot zum langfristigen Sparen eröffnen? 📈' },
+        { from: 'them', month: state.month, text: 'Super vernünftige Idee! Wir haben unterschrieben und 50 € Start-Anteil draufgelegt! 💚' }
+      );
+      addPhoneMemory(state, '📈', 'Erstes eigenes Junior-Depot mit 50 € Startgeschenk eröffnet!');
+      syncWealthMirror(state);
+      recalcPhoneUnread(ph);
+      return { ok: true, confetti: true, message: '📈 Junior-Depot eröffnet (+50 € ETF-Startgeschenk der Eltern)!' };
+    }
+    // Standard-Anruf bei den Eltern
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 5, 0, 100);
+    if (isLc) state.lifecycle.parents.trust = clamp(state.lifecycle.parents.trust + 5, 0, 100);
+    ph.parentChat.messages.push(
+      { from: 'me', month: state.month, text: 'Kurzer Anruf zwischendurch — hoffe euch geht’s super! 📞' },
+      { from: 'them', month: state.month, text: 'Danke fürs Durchklingeln! Wir sind richtig stolz auf dich! ❤️' }
+    );
+    recalcPhoneUnread(ph);
+    return { ok: true, message: '📞 Warmes Telefonat mit deinen Eltern (+5 Glück & Vertrauen)!' };
+  }
+
+  // Feste Freunde (Tariq, Zoey, Lukas, Elena)
+  const frState = ph.friends.find((f) => f.id === contactId);
+  const frMeta = FRIEND_CONTACTS.find((f) => f.id === contactId);
+  if (!frState || !frMeta) return { ok: false };
+  frState.unread = 0;
+
+  if (actionType === 'recruit-cofounder') {
+    if (frState.coFounderJoined) return { ok: false, message: `${frMeta.name} ist bereits als Co-Founder an Bord!` };
+    if (isLc && ageYears < 18) return { ok: false, message: 'Offizielles Co-Founder-Equity erst ab 18 Jahren möglich!' };
+    if (isLc && !state.lifecycle.hasBigCompany) {
+      return { ok: false, message: 'Gründe zuerst dein großes GründerWerk-Unternehmen, um Co-Founder mit Anteilen ins Team zu holen!' };
+    }
+    if (frState.affinity < 72) {
+      return { ok: false, message: `Freundschaft noch nicht eng genug (${frState.affinity}/72 benötigt) — telefoniere oder triff dich öfter!` };
+    }
+    if (state.capTable.founderPct < frMeta.equityAskPct + 25) {
+      return { ok: false, message: 'Nicht genug eigene Gründer-Anteile für ein Co-Founder-Paket übrig.' };
+    }
+
+    frState.coFounderJoined = true;
+    state.capTable.founderPct = +(state.capTable.founderPct - frMeta.equityAskPct).toFixed(2);
+    state.capTable.esopPct = +(state.capTable.esopPct + frMeta.equityAskPct).toFixed(2);
+    state.employees.push({
+      id: `emp_${state.empCounter++}`,
+      name: frMeta.name,
+      customTitle: `Co-Founder (${frMeta.nickname.split('(')[1].replace(')', '')})`,
+      role: frMeta.roleIfHired,
+      seniority: 3,
+      hoursPct: 100,
+      goalFocus: 'innovation',
+      wishId: 'purpose',
+      wishText: 'Gemeinsam Großes aufbauen',
+      wishFulfilled: true,
+      skill: 86,
+      morale: 96,
+      stress: 18,
+      salary: frMeta.discountedSalary,
+      workModel: 'hybrid',
+      esopShares: frMeta.equityAskPct,
+      trait: 'Mitgründer-Herzblut',
+      avatarSeed: `friend-${frMeta.id}`,
+      coursesDone: [],
+      lastCoachedMonth: state.month,
+      monthsInCompany: 1
+    });
+
+    if (frMeta.id === 'lukas') {
+      state.operations.extraRenoDiscount = Math.max(state.operations.extraRenoDiscount || 0, 0.1);
+    } else if (frMeta.id === 'tariq') {
+      state.devCostMod = Math.min(state.devCostMod, 0.88);
+    } else if (frMeta.id === 'zoey') {
+      state.hype = clamp(state.hype + 22, 0, 100);
+    } else if (frMeta.id === 'elena') {
+      state.knowledge += 4;
+    }
+
+    frState.messages.push(
+      { from: 'me', month: state.month, text: `Wollen wir offiziell zusammen durchstarten? ${frMeta.equityAskPct} % Co-Founder-Anteil für dich! 🤝🚀` },
+      { from: 'them', month: state.month, text: `JA MANN! Darauf warte ich seit Jahren — lass uns Geschichte schreiben! 🔥` }
+    );
+    addPhoneMemory(state, '🤝', `${frMeta.name} ist als Co-Founder (${frMeta.equityAskPct} %) eingestiegen!`);
+    if (isLc) addBiographyEntry(state, '🤝', `Co-Founder gewonnen: ${frMeta.name}`, `Aus Schulfreundschaft wurde ein echtes Gründer-Duo!`);
+    recalcPhoneUnread(ph);
+    return { ok: true, confetti: true, message: `🤝 ${frMeta.name} steigt als Co-Founder (Skill 86, nur ${frMeta.discountedSalary} € Gehalt) ein!` };
+  }
+
+  // Chat / Telefonat / Treffen (0 AP, 1 Handy-Slot!)
+  const chk = consumePhoneCost(state, 0, 1, 2);
+  if (!chk.ok) return chk;
+  frState.lastContactMonth = state.month;
+
+  if (actionType === 'call') {
+    frState.affinity = clamp(frState.affinity + 9, 0, 100);
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 7, 0, 100);
+    if (isLc) {
+      state.lifecycle.energy = clamp(state.lifecycle.energy + 6, 0, 100);
+      bumpInterest(state.lifecycle, frMeta.specialty, 3);
+    }
+    let perkBonusText = '';
+    if (frMeta.id === 'zoey') {
+      ph.social.followers += Math.round(25 * computeGearMultipliers(ph).socialMult);
+      perkBonusText = ' (+Follower durch Zoeys Story-Shoutout!)';
+    } else if (frMeta.id === 'tariq') {
+      state.knowledge += 1;
+      perkBonusText = ' (+1 Tech-Wissen!)';
+    } else if (frMeta.id === 'lukas' && isLc && state.lifecycle.school.inSchool) {
+      state.lifecycle.school.grades.craft_art = +clamp(state.lifecycle.school.grades.craft_art - 0.12, 1.0, 6.0).toFixed(2);
+      perkBonusText = ' (+Praxis-Tipp für Technik/Kunst!)';
+    } else if (frMeta.id === 'elena') {
+      state.knowledge += 1;
+      perkBonusText = ' (+1 Finanz-Wissen!)';
+    }
+    frState.messages.push(
+      { from: 'me', month: state.month, text: '📞 20 Min. telefoniert & Ideen ausgetauscht!' },
+      { from: 'them', month: state.month, text: `Hat mega gutgetan zu quatschen! Sag Bescheid, wenn das nächste Projekt startet! 🙌` }
+    );
+    recalcPhoneUnread(ph);
+    return { ok: true, message: `📞 Tolles Telefonat mit ${frMeta.name} (Freundschaft ${frState.affinity}/100)${perkBonusText}` };
+  }
+
+  // Hangout / Treffen in der Stadt
+  const meetCost = isLc && ageYears < 18 ? 15 : 40;
+  if (state.privateLife.savings < meetCost) {
+    ph.freeActionsLeft += 1;
+    return { ok: false, message: `${meetCost} € für Café/Kino-Treffen benötigt.` };
+  }
+  state.privateLife.savings -= meetCost;
+  frState.affinity = clamp(frState.affinity + 14, 0, 100);
+  state.privateLife.happiness = clamp(state.privateLife.happiness + 11, 0, 100);
+  if (isLc && state.lifecycle.school.inSchool) {
+    const subjMap = { tech: 'math_it', creative: 'languages', craft: 'craft_art', business: 'econ_law' };
+    const sid = subjMap[frMeta.specialty] || 'math_it';
+    state.lifecycle.school.grades[sid] = +clamp(state.lifecycle.school.grades[sid] - 0.16, 1.0, 6.0).toFixed(2);
+  }
+  frState.messages.push(
+    { from: 'me', month: state.month, text: `Lass uns in der Stadt treffen (Café & Lern-/Projekt-Session)! ☕` },
+    { from: 'them', month: state.month, text: `Bester Nachmittag! Unsere Ideen werden immer konkreter! 🚀` }
+  );
+  syncWealthMirror(state);
+  recalcPhoneUnread(ph);
+  return { ok: true, message: `☕ Treffen mit ${frMeta.name}: Freundschaft ${frState.affinity}/100 & +11 Glück!` };
+}
+
+export function resolvePhoneChatPrompt(state, choice = 'ignore') {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  const prompt = ph.pendingChatPrompt;
+  if (!prompt) return { ok: false };
+  ph.pendingChatPrompt = null;
+
+  if (prompt.type === 'scam') {
+    if (choice === 'report') {
+      state.knowledge += 2;
+      ph.social.credibility = clamp(ph.social.credibility + 4, 0, 100);
+      recalcPhoneUnread(ph);
+      return { ok: true, confetti: true, message: '🛡️ Phishing-/Scam-Falle sofort erkannt & gemeldet! +2 Strategie-Wissen!' };
+    }
+    // Reingefallen!
+    const loss = Math.min(state.privateLife.savings, prompt.lossAmount || 180);
+    state.privateLife.savings -= loss;
+    state.privateLife.happiness = clamp(state.privateLife.happiness - 8, 0, 100);
+    syncWealthMirror(state);
+    recalcPhoneUnread(ph);
+    return { ok: true, message: `😬 Autsch — das war eine „Schnell-Reich“-Falle! -${loss} € Lehrgeld bezahlt.` };
+  }
+
+  recalcPhoneUnread(ph);
+  return { ok: true, message: 'Nachricht beantwortet!' };
+}
+
+export function publishSocialPost(state, formatId = 'daily-clip', promoteStartup = false) {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  const fmt = SOCIAL_POST_FORMATS.find((f) => f.id === formatId) || SOCIAL_POST_FORMATS[0];
+  const chk = consumePhoneCost(state, fmt.apCost, fmt.freeSlotCost, fmt.energyCost);
+  if (!chk.ok) return chk;
+
+  const gear = computeGearMultipliers(ph);
+  const zoey = ph.friends.find((f) => f.id === 'zoey');
+  const zoeyBoost = zoey && zoey.affinity >= 70 ? 1.25 : 1.0;
+  const isViral = nextRandom(state) < fmt.viralChance;
+  const viralMult = isViral ? 3.4 : 1.0;
+
+  const gained = Math.max(8, Math.round(fmt.baseFollowers * gear.socialMult * zoeyBoost * viralMult * (0.85 + nextRandom(state) * 0.35)));
+  ph.social.followers += gained;
+  ph.social.totalPosts += 1;
+  if (fmt.trustGain) ph.social.credibility = clamp(ph.social.credibility + fmt.trustGain, 0, 100);
+  if (fmt.cashTips) {
+    const tips = Math.round(fmt.cashTips * gear.socialMult * (isViral ? 2.5 : 1));
+    state.privateLife.savings += tips;
+    ph.hustle.totalOnlineEarned += tips;
+  }
+
+  if (state.lifecycle?.enabled) {
+    bumpInterest(state.lifecycle, 'creative', 3);
+  }
+
+  // Optional: Eigenes Jugend-Startup oder großes Unternehmen kostenlos pushen!
+  let bizText = '';
+  if (promoteStartup) {
+    const reachPower = Math.min(25, Math.max(2, Math.round(Math.log10(Math.max(10, ph.social.followers)) * 4)));
+    if (state.lifecycle?.enabled && state.lifecycle.youthStartup && !state.lifecycle.youthStartup.scaledToBig && !state.lifecycle.youthStartup.soldFor) {
+      const addCust = Math.max(1, Math.round(reachPower * 0.45));
+      state.lifecycle.youthStartup.customers += addCust;
+      state.lifecycle.youthStartup.hype = clamp(state.lifecycle.youthStartup.hype + 10, 0, 100);
+      bizText = ` · +${addCust} Kunden für ${state.lifecycle.youthStartup.companyName}!`;
+    } else if (!state.lifecycle?.enabled || state.lifecycle.hasBigCompany) {
+      state.hype = clamp(state.hype + reachPower, 0, 100);
+      state.demandFunnel += Math.round(reachPower * 0.8);
+      bizText = ` · +${reachPower} Strahlkraft für ${state.companyName}!`;
+    }
+  }
+
+  if (isViral) {
+    ph.social.lastViralMonth = state.month;
+    addPhoneMemory(state, '🔥', `Viraler Hit auf ClipStrom (+${gained.toLocaleString('de-DE')} Follower auf einen Schlag)!`);
+  }
+  syncWealthMirror(state);
+  return {
+    ok: true,
+    confetti: isViral,
+    message: `${isViral ? '🔥 VIRALER HIT! ' : '📸 Gepostet: '}+${gained.toLocaleString('de-DE')} Follower (jetzt ${ph.social.followers.toLocaleString('de-DE')})${bizText}`
+  };
+}
+
+export function resolveSponsorDeal(state, accept = true) {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  const sp = ph.social.pendingSponsor;
+  if (!sp) return { ok: false };
+  ph.social.pendingSponsor = null;
+  recalcPhoneUnread(ph);
+
+  if (!accept) {
+    ph.social.credibility = clamp(ph.social.credibility + 5, 0, 100);
+    return { ok: true, message: '🛡️ Sponsoring abgelehnt — deine Community feiert deine Glaubwürdigkeit (+5 Vertrauen)!' };
+  }
+
+  state.privateLife.savings += sp.payout;
+  ph.hustle.totalOnlineEarned += sp.payout;
+  if (sp.shady) {
+    ph.social.credibility = clamp(ph.social.credibility - 26, 0, 100);
+    ph.social.followers = Math.max(20, Math.round(ph.social.followers * 0.84));
+    state.extraImpact = +(state.extraImpact - 0.08).toFixed(2);
+    syncWealthMirror(state);
+    return {
+      ok: true,
+      message: `💸 +${sp.payout.toLocaleString('de-DE')} € kassiert — aber Shitstorm wegen fragwürdiger Werbung (-16 % Follower & -Glaubwürdigkeit)!`
+    };
+  }
+
+  ph.social.credibility = clamp(ph.social.credibility + 3, 0, 100);
+  syncWealthMirror(state);
+  return { ok: true, confetti: true, message: `🤝 Seriöser Marken-Deal mit „${sp.brand}“: +${sp.payout.toLocaleString('de-DE')} € aufs Privatkonto!` };
+}
+
+export function runOnlineHustleAction(state, mode, itemId) {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  const gear = computeGearMultipliers(ph);
+  const weather = getMarketWeatherObj(ph.marketWeather.currentId);
+  const isLc = Boolean(state.lifecycle?.enabled);
+  const ageYears = isLc ? getAgeYears(state.lifecycle.ageMonths) : 28;
+
+  if (mode === 'flip') {
+    if (!ph.hustle.availableFlips.includes(itemId)) return { ok: false, message: 'Dieses Schnäppchen ist bereits weg!' };
+    const deal = FLIPPING_DEALS.find((d) => d.id === itemId);
+    if (!deal) return { ok: false };
+    if (state.privateLife.savings < deal.buyCost) return { ok: false, message: `${deal.buyCost} € zum Ankauf auf KiezKleinanzeigen benötigt!` };
+    const chk = consumePhoneCost(state, 0, 1, 5);
+    if (!chk.ok) return chk;
+
+    ph.hustle.availableFlips = ph.hustle.availableFlips.filter((id) => id !== itemId);
+    const skillBoost = isLc ? 1 + (state.lifecycle.interests[deal.skillType] || 0) / 250 : 1.15;
+    const sellPrice = Math.round(deal.baseSell * gear.flipMult * skillBoost);
+    const netProfit = sellPrice - deal.buyCost;
+    state.privateLife.savings += netProfit;
+    ph.hustle.totalOnlineEarned += netProfit;
+    if (isLc) bumpInterest(state.lifecycle, deal.skillType, 3);
+    syncWealthMirror(state);
+    return {
+      ok: true,
+      message: `${deal.emoji} Gekauft (${deal.buyCost} €), aufbereitet & für ${sellPrice} € verkauft → +${netProfit} € Reingewinn!`
+    };
+  }
+
+  if (mode === 'freelance') {
+    const gig = FREELANCE_GIGS.find((g) => g.id === itemId);
+    if (!gig) return { ok: false };
+    if (ageYears < gig.minAge) return { ok: false, message: `Erst ab ${gig.minAge} Jahren verfügbar.` };
+    const chk = consumePhoneCost(state, gig.apCost, gig.freeSlotCost, gig.energyCost);
+    if (!chk.ok) return chk;
+
+    const tariq = ph.friends.find((f) => f.id === 'tariq');
+    const friendBoost = tariq && tariq.affinity >= 70 && gig.interest === 'tech' ? 1.2 : 1.0;
+    const skillMult = isLc ? 1 + (state.lifecycle.interests[gig.interest] || 0) / 180 : 1.25;
+    const pay = Math.round(gig.basePay * gear.onlineMult * skillMult * weather.onlineDemandMult * friendBoost);
+    state.privateLife.savings += pay;
+    ph.hustle.totalOnlineEarned += pay;
+    if (isLc) bumpInterest(state.lifecycle, gig.interest, 4);
+    syncWealthMirror(state);
+    return { ok: true, confetti: gig.apCost > 0, message: `${gig.emoji} Online-Auftrag abgeliefert: +${pay.toLocaleString('de-DE')} € direkt aufs Konto!` };
+  }
+
+  if (mode === 'digital-product') {
+    const prod = DIGITAL_PRODUCTS.find((p) => p.id === itemId);
+    if (!prod) return { ok: false };
+    const existing = ph.hustle.digitalProducts.find((p) => p.id === itemId);
+    const cost = existing ? Math.round(prod.buildCost * (1 + existing.level * 0.6)) : prod.buildCost;
+    if (state.privateLife.savings < cost) return { ok: false, message: `${cost} € Produktionsbudget benötigt.` };
+    const chk = consumePhoneCost(state, prod.apCost, 0, 10);
+    if (!chk.ok) return chk;
+
+    state.privateLife.savings -= cost;
+    if (existing) {
+      existing.level += 1;
+      existing.monthlyIncome = Math.round(existing.monthlyIncome * 1.45 + 18);
+    } else {
+      ph.hustle.digitalProducts.push({
+        id: prod.id,
+        level: 1,
+        monthlyIncome: prod.baseMonthlyPassive
+      });
+      addPhoneMemory(state, prod.emoji, `Erstes digitales Produkt veröffentlicht: ${prod.name}!`);
+    }
+    if (isLc) bumpInterest(state.lifecycle, prod.interest, 5);
+    syncWealthMirror(state);
+    const passiveNow = computePhonePassiveIncome(ph).digitalShop;
+    return {
+      ok: true,
+      confetti: true,
+      message: `${prod.emoji} „${prod.name}“ live! Dein Shop bringt jetzt passiv +${passiveNow} €/Monat im Schlaf!`
+    };
+  }
+
+  return { ok: false };
+}
+
+export function buySmartphoneOrGear(state, kind, idOrTier) {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  const ageYears = state.lifecycle?.enabled ? getAgeYears(state.lifecycle.ageMonths) : 28;
+
+  if (kind === 'phone') {
+    const targetTier = Number(idOrTier);
+    const tObj = PHONE_TIERS.find((t) => t.tier === targetTier);
+    if (!tObj) return { ok: false };
+    if (ph.tier >= targetTier) return { ok: false, message: 'Du besitzt dieses oder ein besseres Smartphone bereits!' };
+    if (ageYears < tObj.minAge) return { ok: false, message: `Erst ab ${tObj.minAge} Jahren verfügbar.` };
+    if (state.privateLife.savings < tObj.price) return { ok: false, message: `${tObj.price} € Erspartes benötigt.` };
+
+    state.privateLife.savings -= tObj.price;
+    ph.tier = tObj.tier;
+    ph.freeActionsLeft = Math.max(ph.freeActionsLeft, tObj.freeActionsMax);
+    state.privateLife.happiness = clamp(state.privateLife.happiness + 10, 0, 100);
+    addPhoneMemory(state, tObj.emoji, `Neues Smartphone gegönnt: ${tObj.name}!`);
+    syncWealthMirror(state);
+    return { ok: true, confetti: true, message: `${tObj.emoji} Upgrade auf ${tObj.name}! Mehr Reichweite & ${tObj.freeActionsMax} Gratis-Handy-Aktionen/Mon.!` };
+  }
+
+  if (kind === 'gear') {
+    const item = GEAR_SHOP_ITEMS.find((g) => g.id === idOrTier);
+    if (!item) return { ok: false };
+    if (ph.gearOwned.includes(item.id)) return { ok: false, message: 'Bereits in deinem Zimmer aufgebaut!' };
+    if (state.privateLife.savings < item.price) return { ok: false, message: `${item.price} € Erspartes benötigt.` };
+
+    state.privateLife.savings -= item.price;
+    ph.gearOwned.push(item.id);
+    state.privateLife.happiness = clamp(state.privateLife.happiness + (item.happiness || 5), 0, 100);
+    addPhoneMemory(state, item.emoji, `${item.name} fürs Zimmer gekauft!`);
+    syncWealthMirror(state);
+    return { ok: true, confetti: true, message: `${item.emoji} ${item.name} steht jetzt sichtbar in deinem Raum!` };
+  }
+
+  return { ok: false };
+}
+
+export function manageNeoDepot(state, actionType, assetKey = 'etf', amount = 250) {
+  ensureV6State(state);
+  const ph = state.smartphone;
+  const d = ph.depot;
+  const ageYears = state.lifecycle?.enabled ? getAgeYears(state.lifecycle.ageMonths) : 28;
+  if (ageYears >= 18) d.unlocked = true;
+  if (!d.unlocked) {
+    return { ok: false, message: 'Unter 18 brauchst du erst die Junior-Depot-Freigabe deiner Eltern (in FunkChat → Eltern)!' };
+  }
+
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+
+  if (actionType === 'set-sparplan') {
+    d.etfMonthlySavingsPlan = clamp(amt, 0, 5000);
+    return {
+      ok: true,
+      message: d.etfMonthlySavingsPlan > 0
+        ? `📈 Monatlicher Welt-ETF-Sparplan auf ${d.etfMonthlySavingsPlan.toLocaleString('de-DE')} €/Mon. gesetzt!`
+        : '⏸️ ETF-Sparplan pausiert.'
+    };
+  }
+
+  if (actionType === 'invest') {
+    if (amt <= 0 || state.privateLife.savings < amt) {
+      return { ok: false, message: `Nicht genug Privat-Guthaben (${amt.toLocaleString('de-DE')} € benötigt).` };
+    }
+    if (assetKey === 'coins' && ageYears < 18) {
+      return { ok: false, message: 'Hochrisiko-Coins sind im Junior-Depot unter 18 gesperrt!' };
+    }
+    state.privateLife.savings -= amt;
+    if (assetKey === 'tagesgeld') d.tagesgeld += amt;
+    else if (assetKey === 'etf') {
+      d.etfValue += amt;
+      d.etfInvested += amt;
+    } else if (assetKey === 'stocks') d.stocksValue += amt;
+    else if (assetKey === 'coins') d.coinsValue += amt;
+    syncWealthMirror(state);
+    return { ok: true, message: `📈 ${amt.toLocaleString('de-DE')} € in ${assetKey.toUpperCase()} angelegt!` };
+  }
+
+  if (actionType === 'withdraw') {
+    let available = 0;
+    if (assetKey === 'tagesgeld') available = d.tagesgeld;
+    else if (assetKey === 'etf') available = d.etfValue;
+    else if (assetKey === 'stocks') available = d.stocksValue;
+    else if (assetKey === 'coins') available = d.coinsValue;
+    const take = amt === 0 ? available : Math.min(available, amt);
+    if (take <= 0) return { ok: false, message: 'Keine Anteile in dieser Anlageklasse vorhanden.' };
+
+    if (assetKey === 'tagesgeld') d.tagesgeld -= take;
+    else if (assetKey === 'etf') {
+      const ratio = take / Math.max(1, d.etfValue);
+      d.etfValue -= take;
+      d.etfInvested = Math.max(0, Math.round(d.etfInvested * (1 - ratio)));
+    } else if (assetKey === 'stocks') d.stocksValue -= take;
+    else if (assetKey === 'coins') d.coinsValue -= take;
+
+    state.privateLife.savings += Math.round(take);
+    syncWealthMirror(state);
+    return { ok: true, message: `💶 +${Math.round(take).toLocaleString('de-DE')} € zurück aufs Privatkonto ausgezahlt!` };
+  }
+
+  return { ok: false };
+}
+
+function tickSmartphoneMonth(state) {
+  const ph = state.smartphone;
+  if (!ph) return;
+  const gear = computeGearMultipliers(ph);
+  const ageYears = state.lifecycle?.enabled ? getAgeYears(state.lifecycle.ageMonths) : 28;
+  if (ageYears >= 18) ph.depot.unlocked = true;
+
+  // Gratis-Handy-Aktionen für den neuen Monat aufladen
+  ph.freeActionsLeft = gear.freeActionsMax;
+
+  // Ergonomie-/Fitness-Gear regeneriert Gesundheit & Energie
+  if (gear.healthMonthly > 0 && state.lifecycle?.enabled) {
+    state.lifecycle.health = clamp(state.lifecycle.health + gear.healthMonthly, 0, 100);
+    state.lifecycle.energy = clamp(state.lifecycle.energy + 3, 0, 100);
+  }
+
+  // MarktWetter-Zyklus (wechselt alle 12-18 Monate)
+  ph.marketWeather.monthsLeft -= 1;
+  if (ph.marketWeather.monthsLeft <= 0) {
+    const others = MARKET_WEATHER_PHASES.filter((w) => w.id !== ph.marketWeather.currentId);
+    const nextW = others[Math.floor(nextRandom(state) * others.length)] || MARKET_WEATHER_PHASES[0];
+    ph.marketWeather.currentId = nextW.id;
+    ph.marketWeather.monthsLeft = 12 + Math.floor(nextRandom(state) * 7);
+    pushNews(state, `MarktWetter: ${nextW.name}`, nextW.desc);
+  }
+  const weather = getMarketWeatherObj(ph.marketWeather.currentId);
+
+  // NeoDepot: Automatischer ETF-Sparplan + monatlicher Zinseszins / Kursschwankung!
+  const d = ph.depot;
+  if (d.unlocked && d.etfMonthlySavingsPlan > 0 && state.privateLife.savings >= d.etfMonthlySavingsPlan) {
+    state.privateLife.savings -= d.etfMonthlySavingsPlan;
+    d.etfValue += d.etfMonthlySavingsPlan;
+    d.etfInvested += d.etfMonthlySavingsPlan;
+  }
+
+  const tgRate = (weather.tagesgeldAnnual || 0.024) / 12;
+  const etfRate = weather.etfMonthlyMean + (nextRandom(state) - 0.48) * 0.024;
+  const stockRate = weather.stockMonthlyMean + (nextRandom(state) - 0.48) * 0.055;
+  const coinRate = weather.coinMonthlyMean + (nextRandom(state) - 0.49) * 0.19;
+
+  const beforeDepot = computeDepotTotal(ph);
+  d.tagesgeld = Math.max(0, Math.round(d.tagesgeld * (1 + tgRate)));
+  d.etfValue = Math.max(0, Math.round(d.etfValue * (1 + etfRate)));
+  d.stocksValue = Math.max(0, Math.round(d.stocksValue * (1 + stockRate)));
+  d.coinsValue = Math.max(0, Math.round(d.coinsValue * (1 + coinRate)));
+  d.lastMonthReturnEur = computeDepotTotal(ph) - beforeDepot;
+
+  // Neue Flohmarkt-Flipping-Angebote (3 zufällige Schnäppchen jeden Monat)
+  const shuffled = [...FLIPPING_DEALS].sort(() => nextRandom(state) - 0.5);
+  ph.hustle.availableFlips = shuffled.slice(0, 3).map((x) => x.id);
+
+  // Social Media: Organisches Wachstum & gelegentliche Marken-Sponsorings ab 1.200 Followern
+  ph.social.monthlyAffiliateIncome = computePhonePassiveIncome(ph).affiliate;
+  if (ph.social.followers >= 1200 && !ph.social.pendingSponsor && state.month % 5 === 0) {
+    const isShady = nextRandom(state) < 0.35;
+    const baseOffer = Math.max(180, Math.round((ph.social.followers / 1000) * (isShady ? 190 : 95)));
+    ph.social.pendingSponsor = isShady
+      ? {
+          brand: 'MoonCoin Turbo-Dropshipping',
+          payout: baseOffer,
+          shady: true,
+          desc: 'Zahlt extrem viel, wirkt aber super zwielichtig (Risiko: Shitstorm & Follower-Verlust!).'
+        }
+      : {
+          brand: 'KiezTech & Öko Trinkflaschen',
+          payout: baseOffer,
+          shady: false,
+          desc: 'Sympathischer Marken-Partner — stärkt dein Konto und deine Glaubwürdigkeit!'
+        };
+  }
+
+  // Medienkompetenz: Gelegentlicher Scam-/Phishing-Test im Chat (alle ~14 Monate)
+  if (!ph.pendingChatPrompt && state.month % 14 === 7) {
+    ph.pendingChatPrompt = {
+      type: 'scam',
+      sender: 'Unbekannte Nummer (+44 7911)',
+      text: '🚨 HERZLICHEN GLÜCKWUNSCH! Überweise nur 180 € Freischaltgebühr für dein garantiertes 5.000-€-Paket!',
+      lossAmount: 180
+    };
+  }
+
+  // Freundschaften: Kühlen leicht ab, wenn man > 10 Monate gar nichts von sich hören lässt; gelegentliche Check-in-Pings
+  for (const fr of ph.friends) {
+    if (state.month - fr.lastContactMonth >= 12 && !fr.coFounderJoined) {
+      fr.affinity = clamp(fr.affinity - 2, 15, 100);
+    }
+    if (state.month % 9 === 0 && nextRandom(state) < 0.35) {
+      fr.unread = 1;
+      fr.messages.push({
+        from: 'them',
+        month: state.month,
+        text: 'Lange nichts gehört! Lass mal wieder telefonieren oder auf einen Kaffee treffen! ☕📱'
+      });
+    }
+  }
+
+  syncWealthMirror(state);
+  recalcPhoneUnread(ph);
 }

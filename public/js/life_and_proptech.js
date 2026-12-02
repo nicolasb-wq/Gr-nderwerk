@@ -12,6 +12,7 @@ import {
   getAgeYears,
   computeYouthStartupMetrics
 } from './youth_and_lifecycle.js';
+import { computePhonePassiveIncome, computeDepotTotal } from './smartphone.js';
 
 export const PRIVATE_HOMES = [
   {
@@ -403,6 +404,10 @@ export function computePrivateFinances(state) {
     }
   }
 
+  const phonePassive = computePhonePassiveIncome(state.smartphone);
+  const onlinePassiveIncome = phonePassive.total;
+  const depotTotal = computeDepotTotal(state.smartphone);
+
   const totalPrivateInflow =
     netEarnedIncome +
     kindergeld +
@@ -412,7 +417,8 @@ export function computePrivateFinances(state) {
     youthStartupProfit +
     educationIncome +
     scholarshipIncome +
-    pensionIncome;
+    pensionIncome +
+    onlinePassiveIncome;
 
   // Wohnkosten (bei Zusammenleben Stage >= 3 steuert Partner:in 30% zur Miete/Rate bei!)
   const partnerShareFactor = life.relationshipStage >= 3 ? 0.7 : 1.0;
@@ -446,6 +452,7 @@ export function computePrivateFinances(state) {
 
   const privateNetWorth =
     life.savings +
+    depotTotal +
     (life.homeOwned ? Math.max(0, life.homeMarketValue - life.homeMortgage) : 0) +
     (life.carOwned ? Math.round((car.buyPrice || 0) * 0.7) : 0);
 
@@ -464,6 +471,8 @@ export function computePrivateFinances(state) {
     educationIncome,
     scholarshipIncome,
     pensionIncome,
+    onlinePassiveIncome,
+    depotTotal,
     civicOutflow,
     totalPrivateInflow,
     housingOutflow,

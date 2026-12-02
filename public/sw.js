@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v7';
+const CACHE_NAME = 'gruenderwerk-app-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,8 @@ const CORE_ASSETS = [
   './js/life_and_proptech.js',
   './js/youth_and_lifecycle.js',
   './js/lifecycle_views.js',
+  './js/smartphone.js',
+  './js/smartphone_views.js',
   './js/realestate_company.js',
   './js/sector_profiles.js',
   './js/operations_and_growth.js',

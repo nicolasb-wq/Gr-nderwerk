@@ -283,97 +283,88 @@ export function renderRealEstatePortfolioSceneSVG(buildings = [], devProjects = 
   `;
 }
 
-export function renderLifecycleHubSceneSVG(lc, life, founderName = 'Alex', ageLabel = '14 Jahre') {
-  const phase = lc.phase || 'youth';
-  const skyTop =
-    phase === 'retirement' ? '#fde68a' : phase === 'mature' ? '#c7d2fe' : phase === 'career' ? '#bae6fd' : phase === 'education' ? '#ddd6fe' : '#e0f2fe';
-  const skyBot =
-    phase === 'retirement' ? '#fed7aa' : phase === 'youth' ? '#dcfce7' : '#f5f3ff';
+export function getSeasonTheme(month = 1) {
+  const idx = ((month - 1) % 12 + 12) % 12;
+  // Monat 1 = Sep (Herbst)
+  if (idx <= 2) return { id: 'autumn', label: '🍂 Goldener Herbst', tint: 'rgba(251, 146, 60, 0.14)' };
+  if (idx <= 5) return { id: 'winter', label: '❄️ Klarer Winter', tint: 'rgba(147, 197, 253, 0.18)' };
+  if (idx <= 8) return { id: 'spring', label: '🌸 Frischer Frühling', tint: 'rgba(244, 114, 182, 0.12)' };
+  return { id: 'summer', label: '☀️ Warmer Sommer', tint: 'rgba(250, 204, 21, 0.14)' };
+}
 
-  const centerBuilding =
-    phase === 'youth'
-      ? `
-        <!-- Schule links & Elternhaus rechts -->
-        <g transform="translate(80, 62)">
-          <rect x="0" y="24" width="210" height="114" rx="14" fill="#fef9c3" stroke="#ffffff" stroke-width="3" />
-          <polygon points="-8,26 105,-14 218,26" fill="#dc2626" stroke="#fff" stroke-width="2.5" />
-          <rect x="22" y="48" width="38" height="32" rx="6" fill="#bae6fd" />
-          <rect x="86" y="48" width="38" height="32" rx="6" fill="#bae6fd" />
-          <rect x="150" y="48" width="38" height="32" rx="6" fill="#bae6fd" />
-          <rect x="86" y="92" width="38" height="46" rx="6" fill="#7c2d12" />
-          <text x="105" y="16" text-anchor="middle" font-size="11.5" font-weight="900" fill="#ffffff">🎒 SCHULE · KLASSE ${lc.school.gradeClass}</text>
-        </g>
-        <g transform="translate(360, 72)">
-          <polygon points="-8,30 92,-16 192,30" fill="#d97706" stroke="#fff" stroke-width="2.5" />
-          <rect x="6" y="28" width="172" height="100" rx="14" fill="#fffbeb" stroke="#fff" stroke-width="3" />
-          <rect x="28" y="48" width="44" height="36" rx="7" fill="#fef08a" />
-          <rect x="112" y="48" width="44" height="36" rx="7" fill="#bae6fd" />
-          <rect x="74" y="76" width="36" height="52" rx="6" fill="#92400e" />
-          <text x="92" y="120" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff"></text>
-          <text x="92" y="-22" text-anchor="middle" font-size="12" font-weight="800" fill="#78350f">🏠 Elternhaus</text>
-        </g>
-        <g transform="translate(600, 88)">
-          <rect x="0" y="0" width="210" height="108" rx="16" fill="rgba(255,255,255,0.9)" stroke="#ffffff" stroke-width="3" />
-          <text x="16" y="30" font-size="12" font-weight="900" fill="#4338ca">${lc.youthStartup ? `${lc.youthStartup.emoji} Jugend-Startup` : '💡 Jugendzimmer-Schreibtisch'}</text>
-          <text x="16" y="52" font-size="11" font-weight="700" fill="#1e293b">${lc.youthStartup ? lc.youthStartup.companyName : 'Noch in Planung'}</text>
-          <text x="16" y="74" font-size="10.5" fill="#059669" font-weight="800">${lc.youthStartup ? `${lc.youthStartup.customers} Kunden · Stufe ${lc.youthStartup.level}` : 'Spare via Nebenjobs!'}</text>
-          <text x="16" y="94" font-size="10" fill="#64748b">Eltern-Vertrauen: ${lc.parents.trust}%</text>
-        </g>
-      `
-      : phase === 'education'
-        ? `
-          <g transform="translate(90, 56)">
-            <rect x="0" y="20" width="290" height="122" rx="16" fill="#ede9fe" stroke="#fff" stroke-width="3" />
-            <polygon points="-10,22 145,-14 300,22" fill="#4f46e5" stroke="#fff" stroke-width="2.5" />
-            <rect x="30" y="46" width="54" height="44" rx="8" fill="#fef08a" />
-            <rect x="118" y="46" width="54" height="44" rx="8" fill="#bae6fd" />
-            <rect x="206" y="46" width="54" height="44" rx="8" fill="#fef08a" />
-            <text x="145" y="13" text-anchor="middle" font-size="12" font-weight="900" fill="#ffffff">🎓 CAMPUS &amp; AUSBILDUNGSZENTRUM</text>
-          </g>
-          <g transform="translate(460, 74)">
-            <rect x="0" y="0" width="330" height="114" rx="16" fill="rgba(255,255,255,0.92)" stroke="#fff" stroke-width="3" />
-            <text x="20" y="32" font-size="13" font-weight="900" fill="#4338ca">🚀 Aufbruch ins Erwachsenenleben</text>
-            <text x="20" y="56" font-size="11.5" font-weight="700" fill="#1e293b">${lc.education.active ? `Laufend: ${lc.education.monthsDone}/${lc.education.monthsTotal} Monate` : 'Bereit für Ausbildung, Studium oder Firma!'}</text>
-            <text x="20" y="78" font-size="11" fill="#059669" font-weight="800">Führerschein: ${lc.hasDriversLicense ? '✅ Vorhanden' : '⏳ Ab 17 möglich'}</text>
-            <text x="20" y="98" font-size="10.5" fill="#64748b">Gesundheit ${lc.health}% · Energie ${lc.energy}%</text>
-          </g>
-        `
-        : `
-          <g transform="translate(70, 52)">
-            <rect x="0" y="28" width="120" height="120" rx="12" fill="#c7d2fe" stroke="#fff" stroke-width="3" />
-            <rect x="136" y="8" width="150" height="140" rx="14" fill="#6366f1" stroke="#fff" stroke-width="3" />
-            <rect x="158" y="30" width="34" height="24" rx="5" fill="#fef08a" />
-            <rect x="208" y="30" width="34" height="24" rx="5" fill="#bae6fd" />
-            <rect x="158" y="66" width="34" height="24" rx="5" fill="#bae6fd" />
-            <rect x="208" y="66" width="34" height="24" rx="5" fill="#fef08a" />
-            <rect x="302" y="42" width="110" height="106" rx="12" fill="#a7f3d0" stroke="#fff" stroke-width="3" />
-            <text x="211" y="132" text-anchor="middle" font-size="11.5" font-weight="900" fill="#ffffff">${phase === 'retirement' ? '🌅 LEBENSWERK' : '🏛️ KARRIERE &amp; IMPERIUM'}</text>
-          </g>
-          <g transform="translate(460, 68)">
-            <rect x="0" y="0" width="340" height="122" rx="16" fill="rgba(255,255,255,0.92)" stroke="#fff" stroke-width="3" />
-            <text x="20" y="30" font-size="13" font-weight="900" fill="#1e1b4b">${phase === 'retirement' ? '🌅 Ruhestand &amp; Vermächtnis' : '🌍 Dein komplettes Leben'}</text>
-            <text x="20" y="54" font-size="11.5" font-weight="700" fill="#334155">Familie: ${lc.childrenProfiles.length} Kind(er) · Glück ${life.happiness}%</text>
-            <text x="20" y="76" font-size="11" fill="#059669" font-weight="800">${lc.retired ? `Rente: +${lc.pensionMonthly.toLocaleString('de-DE')} €/Mon.` : lc.hasBigCompany ? '🏛️ Großes Unternehmen aktiv' : '💼 Fokus auf Beruf &amp; Privatvermögen'}</text>
-            <text x="20" y="98" font-size="10.5" fill="#64748b">Gesundheit ${lc.health}% · Energie ${lc.energy}% · Gen. ${lc.generation}</text>
-          </g>
-        `;
-
+export function renderClayDioramaBanner({
+  imgSrc,
+  badgeLeft,
+  title,
+  subtitle,
+  gearBadges = [],
+  seasonLabel = '',
+  nightMode = false
+}) {
   return `
-    <svg viewBox="0 0 840 226" class="scene-banner-svg" role="img" aria-label="Lebens-Zentrale">
-      <defs>
-        <linearGradient id="lifeHubSky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${skyTop}" />
-          <stop offset="100%" stop-color="${skyBot}" />
-        </linearGradient>
-      </defs>
-      <rect width="840" height="226" rx="22" fill="url(#lifeHubSky)" />
-      <circle cx="775" cy="46" r="26" fill="#fde047" opacity="0.9" />
-      <path d="M0 188 Q420 174 840 188 L840 226 L0 226 Z" fill="#86efac" />
-      <rect x="20" y="14" width="440" height="32" rx="16" fill="rgba(255,255,255,0.92)" />
-      <text x="36" y="34" font-size="12.5" font-weight="800" fill="#1e1b4b">
-        🌱 ${founderName} · 🎂 ${ageLabel} · ❤️ Gesundheit ${lc.health}% · ⚡ Energie ${lc.energy}%
-      </text>
-      ${centerBuilding}
-    </svg>
+    <div class="clay-diorama-banner ${nightMode ? 'night-lit' : ''}">
+      <img src="${imgSrc}" alt="${title}" class="clay-diorama-img" loading="lazy" />
+      <div class="clay-diorama-overlay"></div>
+      <div class="clay-diorama-top">
+        <span class="clay-glass-pill">${badgeLeft}</span>
+        ${seasonLabel ? `<span class="clay-glass-pill">${seasonLabel}</span>` : ''}
+      </div>
+      ${
+        gearBadges.length > 0
+          ? `<div class="clay-gear-strip" aria-label="Sichtbares Equipment im Raum">
+              ${gearBadges.map((b) => `<span class="clay-gear-chip">${b}</span>`).join('')}
+            </div>`
+          : ''
+      }
+      <div class="clay-diorama-bottom">
+        <strong>${title}</strong>
+        <span>${subtitle}</span>
+      </div>
+    </div>
   `;
+}
+
+export function renderLifecycleHubSceneSVG(lc, life, founderName = 'Alex', ageLabel = '14 Jahre', phone = null, month = 1) {
+  const phase = lc.phase || 'youth';
+  const season = getSeasonTheme(month);
+  const nightMode = Boolean(phone?.nightMode);
+
+  const gearMap = {
+    'ringlight-mic': '🎙️ Studio-Ringlicht',
+    'coding-rig': '🖥️ Dual-Monitor-Rig',
+    'maker-3d-printer': '🖨️ 3D-Drucker',
+    'ergonomic-chair-bike': '🏋️ Fitness- & Ergonomie-Ecke'
+  };
+  const gearBadges = (phone?.gearOwned || []).map((id) => gearMap[id]).filter(Boolean);
+
+  const imgSrc =
+    phase === 'youth'
+      ? './assets/scene_teen_room.jpg'
+      : phase === 'education'
+        ? './assets/scene_campus_edu.jpg'
+        : './assets/scene_home_villa.jpg';
+
+  const title =
+    phase === 'youth'
+      ? `🏠 Jugendzimmer & Startup-Schreibtisch von ${founderName}`
+      : phase === 'education'
+        ? `🎓 Campus, Werkstatt & Aufbruch (${ageLabel})`
+        : phase === 'retirement'
+          ? `🌅 Ruhestand, Familiensitz & Lebenswerk (${ageLabel})`
+          : `🏡 Dein Lebens- & Familienzentrum (${ageLabel})`;
+
+  const subtitle =
+    phase === 'youth'
+      ? `${lc.youthStartup ? `${lc.youthStartup.emoji} ${lc.youthStartup.companyName} (${lc.youthStartup.customers} Kunden)` : 'Spare per Nebenjob oder Online-Hustle im GründerPhone rechts!'}`
+      : `❤️ Gesundheit ${lc.health}% · ⚡ Energie ${lc.energy}% · 😊 Glück ${life.happiness}%`;
+
+  return renderClayDioramaBanner({
+    imgSrc,
+    badgeLeft: `🌱 ${founderName} · 🎂 ${ageLabel}`,
+    title,
+    subtitle,
+    gearBadges,
+    seasonLabel: season.label,
+    nightMode
+  });
 }

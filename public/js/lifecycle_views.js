@@ -25,7 +25,7 @@ import {
   checkCareerEligibility,
   computeYouthStartupMetrics
 } from './youth_and_lifecycle.js';
-import { renderLifecycleHubSceneSVG } from './scenes.js';
+import { renderLifecycleHubSceneSVG, renderClayDioramaBanner, getSeasonTheme } from './scenes.js';
 import { formatEUR, formatCompactEUR } from './prng.js';
 
 function esc(str) {
@@ -120,7 +120,7 @@ export function renderLifeHubView(g, m, renderTopGameBar) {
           </div>
         </div>
 
-        ${renderLifecycleHubSceneSVG(lc, g.privateLife, g.founderName, ageLabel)}
+        ${renderLifecycleHubSceneSVG(lc, g.privateLife, g.founderName, ageLabel, g.smartphone, g.month)}
 
         <div class="immo-kpi-strip">
           <div class="immo-kpi-card">
@@ -357,6 +357,15 @@ export function renderSchoolAndJobsView(g, m, renderTopGameBar) {
             <button type="button" class="btn-soft" data-action="open-view" data-view="life-hub">← Lebens-Zentrale</button>
           </div>
         </div>
+
+        ${renderClayDioramaBanner({
+          imgSrc: './assets/scene_school_class.jpg',
+          badgeLeft: lc.school.inSchool ? `🎒 ${lc.school.gradeClass}. Klasse · Ø ${gpa.toFixed(2)}` : `🎓 ${deg.short}`,
+          title: '🏫 Schule, Schulhof, Kiez-Nebenjobs & Jugend-Startup-Werkstatt',
+          subtitle: 'Lerne für deinen Wunschberuf, verdiene Startkapital in der Stadt — oder verdiene direkt online über dein GründerPhone rechts!',
+          seasonLabel: getSeasonTheme(g.month).label,
+          nightMode: Boolean(g.smartphone?.nightMode)
+        })}
 
         <div class="room-columns">
           <!-- Linke Spalte: Schule + Elternhaus -->
@@ -619,6 +628,15 @@ export function renderCareerAndEduView(g, m, renderTopGameBar) {
             <button type="button" class="btn-soft" data-action="open-view" data-view="life-hub">← Lebens-Zentrale</button>
           </div>
         </div>
+
+        ${renderClayDioramaBanner({
+          imgSrc: './assets/scene_campus_edu.jpg',
+          badgeLeft: `🎓 ${deg.label}`,
+          title: '🎓 Campus, Meister-Werkstatt & Moderne Berufswelt',
+          subtitle: 'Alle 13 Wunschberufe, Duales Studium, 2. Bildungsweg, TMS-Test & Sprungbrett ins große GründerWerk-HQ!',
+          seasonLabel: getSeasonTheme(g.month).label,
+          nightMode: Boolean(g.smartphone?.nightMode)
+        })}
 
         <div class="room-columns">
           <!-- Linke Spalte: Vorlieben + Laufende Ausbildung/Studium + 2. Bildungsweg -->
