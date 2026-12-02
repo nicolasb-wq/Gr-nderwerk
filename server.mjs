@@ -129,7 +129,74 @@ async function scanUser3DModels(autoExtract = true) {
   }
   await walk(modelsDir);
   models.sort((a, b) => a.relPath.localeCompare(b.relPath));
-  return { exists: true, dir: modelsDir, zipsExtracted, models: models.slice(0, 300) };
+
+  // Automatische Kit-Zuordnung für Kenney-3D-Pakete (GLB bevorzugt)
+  const glbs = models.filter((m) => m.ext === '.glb');
+  const findGlb = (folderHint, fileName) => {
+    const exact = glbs.find(
+      (m) => m.relPath.toLowerCase().includes(folderHint.toLowerCase()) && m.name.toLowerCase() === fileName.toLowerCase()
+    );
+    if (exact) return exact.url;
+    const byName = glbs.find((m) => m.name.toLowerCase() === fileName.toLowerCase());
+    return byName ? byName.url : null;
+  };
+
+  const kits = {
+    hasKenneyKits: glbs.length > 0,
+    buildings: {
+      elternhaus: findGlb('commercial', 'building-a.glb') || findGlb('commercial', 'building-b.glb'),
+      schule: findGlb('commercial', 'building-m.glb') || findGlb('commercial', 'building-l.glb'),
+      cafe: findGlb('commercial', 'building-d.glb') || findGlb('commercial', 'building-c.glb'),
+      wohnungen: findGlb('commercial', 'building-h.glb') || findGlb('commercial', 'building-i.glb'),
+      hq: findGlb('commercial', 'building-skyscraper-c.glb') || findGlb('commercial', 'building-skyscraper-a.glb'),
+      baustelle: findGlb('industrial', 'building-f.glb') || findGlb('industrial', 'building-a.glb')
+    },
+    props: {
+      awningWide: findGlb('commercial', 'detail-awning-wide.glb'),
+      parasolA: findGlb('commercial', 'detail-parasol-a.glb'),
+      parasolB: findGlb('commercial', 'detail-parasol-b.glb'),
+      solarGroup: findGlb('industrial', 'solar-panel-landscape-group.glb'),
+      windmill: findGlb('industrial', 'windmill.glb'),
+      waterTower: findGlb('industrial', 'water-tower.glb'),
+      containerA: findGlb('industrial', 'shipping-container-a.glb'),
+      containerB: findGlb('industrial', 'shipping-container-b.glb'),
+      excavator: findGlb('car-kit', 'tractor-shovel.glb'),
+      cone: findGlb('car-kit', 'cone.glb'),
+      decors: [
+        findGlb('commercial', 'building-e.glb'),
+        findGlb('commercial', 'building-g.glb'),
+        findGlb('commercial', 'building-j.glb'),
+        findGlb('commercial', 'building-k.glb'),
+        findGlb('commercial', 'building-skyscraper-a.glb'),
+        findGlb('commercial', 'building-skyscraper-b.glb')
+      ].filter(Boolean)
+    },
+    cars: {
+      compact: findGlb('car-kit', 'sedan.glb'),
+      ev: findGlb('car-kit', 'hatchback-sports.glb'),
+      suv: findGlb('car-kit', 'suv.glb'),
+      luxury: findGlb('car-kit', 'suv-luxury.glb'),
+      'ebike-cargo': findGlb('car-kit', 'delivery.glb'),
+      taxi: findGlb('car-kit', 'taxi.glb'),
+      van: findGlb('car-kit', 'van.glb'),
+      sports: findGlb('car-kit', 'sedan-sports.glb'),
+      police: findGlb('car-kit', 'police.glb')
+    },
+    characters: {
+      maleA: findGlb('mini-characters', 'character-male-a.glb'),
+      maleB: findGlb('mini-characters', 'character-male-b.glb'),
+      maleC: findGlb('mini-characters', 'character-male-c.glb'),
+      maleD: findGlb('mini-characters', 'character-male-d.glb'),
+      femaleA: findGlb('mini-characters', 'character-female-a.glb'),
+      femaleB: findGlb('mini-characters', 'character-female-b.glb'),
+      femaleC: findGlb('mini-characters', 'character-female-c.glb'),
+      femaleD: findGlb('mini-characters', 'character-female-d.glb'),
+      worker: findGlb('mini-characters', 'character-worker.glb'),
+      robot: findGlb('mini-characters', 'character-robot.glb')
+    }
+  };
+
+  return { exists: true, dir: modelsDir, zipsExtracted, models: models.slice(0, 300), kits };
 }
 
 const server = createServer(async (req, res) => {

@@ -1012,10 +1012,12 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
     scene.add(buildStreetLamp(lx, lz, isNight));
   }
 
-  // Geparktes Auto vor Zuhause (wenn vorhanden!)
+  // Geparktes Auto vor Zuhause (Fallback, wird ausgeblendet sobald Kenney Car-Kit geladen ist)
+  const fallbackCarGroup = new THREE.Group();
   if (currentState?.privateLife?.carId && currentState.privateLife.carId !== 'none') {
-    scene.add(buildParkedCar(currentState.privateLife.carId, -24, 19));
+    fallbackCarGroup.add(buildParkedCar(currentState.privateLife.carId, -24, 19));
   }
+  scene.add(fallbackCarGroup);
 
   const colliders = [];
   const padMeshes = [];
@@ -1048,30 +1050,6 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
     padMeshes.push(pad);
   }
 
-  // Eigene heruntergeladene 3D-Modelle aus localStorage laden (C:\Users\nicol\Gruenderwerk-3D)
-  const customBindings = callbacks.customBindings || {};
-  for (const slot of CUSTOM_MODEL_SLOTS) {
-    const b = customBindings[slot.id];
-    if (!b || !b.url) continue;
-    loadCustom3DModel(b.url, {
-      targetSize: Number(b.scale) || slot.targetSize,
-      position: [slot.x, 0, slot.z],
-      rotationY: Number(b.rotationY) || 0
-    })
-      .then((customMesh) => {
-        if (slot.id === 'player') {
-          char.bodyRig.visible = false;
-          customMesh.position.set(0, 0, 0);
-          char.root.add(customMesh);
-        } else {
-          const prevRoot = buildingRootMap.get(slot.id);
-          if (prevRoot) prevRoot.visible = false;
-          scene.add(customMesh);
-        }
-      })
-      .catch(() => {});
-  }
-
   const targetRing = new THREE.Mesh(
     new THREE.RingGeometry(0.65, 1.05, 24),
     new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.88 })
@@ -1084,6 +1062,166 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   char.root.position.set(-14, 0, 17);
   scene.add(char.root);
   controls.target.set(char.root.position.x, 1.6, char.root.position.z);
+
+  const kenneyGroup = new THREE.Group();
+  scene.add(kenneyGroup);
+  let customPlayerMesh = null;
+
+  function applyKenneyKits(kits, customBindings = {}) {
+    if (!kits?.hasKenneyKits) return;
+
+    // Alte prozedurale Gebäude & Auto komplett ausblenden -> nur noch die neuen 3D-Modelle!
+    for (const r of buildingRootMap.values()) r.visible = false;
+    fallbackCarGroup.visible = false;
+    buildingCutaways.length = 0;
+
+    // Kollisionen sauber auf Außenmaße der Kenney-Gebäude setzen
+    colliders.length = 0;
+    for (const loc of WORLD_LOCATIONS) {
+      colliders.push({
+        minX: loc.x - loc.w / 2 - 0.6,
+        maxX: loc.x + loc.w / 2 + 0.6,
+        minZ: loc.z - loc.d / 2 - 0.6,
+        maxZ: loc.z + loc.d / 2 + 0.6
+      });
+    }
+
+    // 1. Die 6 Hauptgebäude aus Kenney Commercial & Industrial
+    for (const loc of WORLD_LOCATIONS) {
+      const boundUrl = customBindings[loc.id]?.url || kits.buildings?.[loc.id];
+      if (!boundUrl) continue;
+      const facingRot = loc.z > 0 ? Math.PI : 0;
+      const tSize = loc.id === 'hq' ? 22 : loc.id === 'schule' ? 19 : 15;
+      loadCustom3DModel(boundUrl, {
+        targetSize: Number(customBindings[loc.id]?.scale) || tSize,
+        position: [loc.x, 0, loc.z],
+        rotationY: facingRot
+      })
+        .then((mesh) => {
+          kenneyGroup.add(mesh);
+          registerInteractive(interactives, mesh, {
+            id: `kenney-${loc.id}`,
+            label: `${loc.emoji} ${loc.name} betreten`,
+            walkX: loc.padX,
+            walkZ: loc.padZ,
+            actionType: 'open-location',
+            locId: loc.id
+          });
+        })
+        .catch(() => {});
+    }
+
+    // 2. Detail-Props: Café-Schirme, HQ-Solar & Windrad, Baustellen-Bagger & Container
+    const props = kits.props || {};
+    const propPlacements = [
+      { url: props.parasolA, size: 3.2, pos: [-3.2, 0, -17.5], rot: 0 },
+      { url: props.parasolB, size: 3.2, pos: [3.2, 0, -17.5], rot: 0.4 },
+      { url: props.solarGroup, size: 7.5, pos: [47, 0, -28], rot: 0 },
+      { url: props.windmill, size: 14, pos: [52, 0, -18], rot: -0.4 },
+      { url: props.waterTower, size: 11, pos: [-54, 0, -26], rot: 0 },
+      { url: props.excavator, size: 5.5, pos: [29, 0, 20], rot: 0.9 },
+      { url: props.containerA, size: 6.5, pos: [43, 0, 21], rot: 0.2 },
+      { url: props.containerB, size: 6.5, pos: [44, 0, 28], rot: -0.1 },
+      { url: props.cone, size: 1.0, pos: [26, 0, 17], rot: 0 },
+      { url: props.cone, size: 1.0, pos: [31, 0, 16.5], rot: 0 }
+    ];
+    // Umgebungs-Skyline mit weiteren Kenney-Gebäuden
+    const decorSpots = [
+      [-58, 28, 15, Math.PI],
+      [-58, -28, 16, 0],
+      [58, -28, 20, 0],
+      [58, 28, 15, Math.PI],
+      [-18, -46, 15, 0],
+      [18, 46, 15, Math.PI]
+    ];
+    (props.decors || []).forEach((url, idx) => {
+      const sp = decorSpots[idx];
+      if (sp && url) propPlacements.push({ url, size: sp[2], pos: [sp[0], 0, sp[1]], rot: sp[3] });
+    });
+
+    for (const p of propPlacements) {
+      if (!p.url) continue;
+      loadCustom3DModel(p.url, { targetSize: p.size, position: p.pos, rotationY: p.rot })
+        .then((m) => kenneyGroup.add(m))
+        .catch(() => {});
+    }
+
+    // 3. Fahrzeuge aus Kenney Car-Kit
+    const cars = kits.cars || {};
+    const myCarId = currentState?.privateLife?.carId;
+    const myCarUrl = customBindings.car?.url || (myCarId && myCarId !== 'none' ? cars[myCarId] || cars.compact : cars.compact);
+    const carPlacements = [
+      { url: myCarUrl, pos: [-24, 0, 19], rot: Math.PI / 2, size: 4.5 },
+      { url: cars.taxi, pos: [-10, 0, 3.2], rot: Math.PI / 2, size: 4.3 },
+      { url: cars.van, pos: [14, 0, -3.2], rot: -Math.PI / 2, size: 4.7 },
+      { url: cars.sports, pos: [26, 0, -15], rot: Math.PI, size: 4.4 }
+    ];
+    for (const c of carPlacements) {
+      if (!c.url) continue;
+      loadCustom3DModel(c.url, { targetSize: c.size, position: c.pos, rotationY: c.rot })
+        .then((m) => kenneyGroup.add(m))
+        .catch(() => {});
+    }
+
+    // 4. Spielfigur aus Kenney Mini-Characters
+    const chars = kits.characters || {};
+    const femaleArchs = ['buehnen-magnet', 'ideen-wirbel', 'wandel-pionierin'];
+    const playerUrl =
+      customBindings.player?.url ||
+      (femaleArchs.includes(currentState?.archetypeId) ? chars.femaleA : chars.maleA) ||
+      chars.maleA;
+    if (playerUrl) {
+      loadCustom3DModel(playerUrl, { targetSize: 2.75, position: [0, 0, 0], rotationY: 0 })
+        .then((m) => {
+          char.bodyRig.visible = false;
+          if (customPlayerMesh) char.root.remove(customPlayerMesh);
+          customPlayerMesh = m;
+          char.root.add(m);
+        })
+        .catch(() => {});
+    }
+
+    // 5. Lebendige Kiez-NPCs (Eltern & Freunde direkt in 3D ansprechbar!)
+    const npcList = [
+      { url: chars.femaleD, pos: [-33, 0, 18], rot: Math.PI, label: '🏡 Mama: Mit Eltern chatten', contactId: 'parents' },
+      { url: chars.maleD, pos: [-39, 0, 18], rot: Math.PI, label: '🏡 Papa: Mit Eltern chatten', contactId: 'parents' },
+      { url: chars.maleB, pos: [-33, 0, -16], rot: 0.2, label: '💻 Tariq: Coding & KI-Chat', contactId: 'tariq' },
+      { url: chars.femaleB, pos: [2.5, 0, -16], rot: -0.3, label: '🎬 Zoey: Creator-Chat', contactId: 'zoey' },
+      { url: chars.worker, pos: [33, 0, 17], rot: Math.PI, label: '🛠️ Lukas: Bau- & Immo-Chat', contactId: 'lukas' },
+      { url: chars.femaleC, pos: [3.2, 0, 17], rot: Math.PI, label: '📊 Elena: Finanzen-Chat', contactId: 'elena' }
+    ];
+    for (const npc of npcList) {
+      if (!npc.url) continue;
+      loadCustom3DModel(npc.url, { targetSize: 2.65, position: npc.pos, rotationY: npc.rot })
+        .then((m) => {
+          kenneyGroup.add(m);
+          registerInteractive(interactives, m, {
+            id: `npc-${npc.contactId}`,
+            label: npc.label,
+            walkX: npc.pos[0],
+            walkZ: npc.pos[2] + (npc.pos[2] > 0 ? -1.8 : 1.8),
+            actionType: 'open-phone-chat',
+            contactId: npc.contactId
+          });
+        })
+        .catch(() => {});
+    }
+  }
+
+  // Automatisch lokale 3D-Modelle (C:\Users\nicol\Gruenderwerk-3D) laden & aktivieren!
+  const customBindings = callbacks.customBindings || {};
+  if (callbacks.kits?.hasKenneyKits) {
+    applyKenneyKits(callbacks.kits, customBindings);
+  } else {
+    fetch('./api/models/scan', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.kits?.hasKenneyKits) {
+          applyKenneyKits(data.kits, customBindings);
+        }
+      })
+      .catch(() => {});
+  }
 
   let clickTarget = null;
   let pendingArrivalLocation = null;
@@ -1287,12 +1425,20 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       char.leftArm.rotation.x = -swing * 0.8;
       char.rightArm.rotation.x = swing * 0.8;
       char.bodyRig.position.y = Math.abs(Math.cos(walkCycle)) * 0.08;
+      if (customPlayerMesh) {
+        customPlayerMesh.position.y = Math.abs(Math.cos(walkCycle)) * 0.14;
+        customPlayerMesh.rotation.z = Math.sin(walkCycle) * 0.06;
+      }
     } else {
       char.leftLeg.rotation.x *= 0.82;
       char.rightLeg.rotation.x *= 0.82;
       char.leftArm.rotation.x *= 0.82;
       char.rightArm.rotation.x *= 0.82;
       char.bodyRig.position.y = Math.sin(now * 0.0025) * 0.03;
+      if (customPlayerMesh) {
+        customPlayerMesh.position.y = Math.sin(now * 0.0025) * 0.03;
+        customPlayerMesh.rotation.z *= 0.82;
+      }
     }
 
     // Brunnen- & Wetter-Animation
