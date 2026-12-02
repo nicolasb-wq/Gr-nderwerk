@@ -35,7 +35,7 @@ const DRAMA_EVENTS = [
         emoji: '🚀', category: 'Glücksmoment', title: 'Dein Beitrag geht viral!',
         description: 'Über Nacht teilen tausende Menschen deinen Beitrag. Die Aufmerksamkeit ist riesig, aber sie verfliegt schnell.',
         choices: [
-          { label: `Welle reiten: Sonderaktion starten (-${eur(cost)})`, text: 'Die Aktion zündet! Neue Kunden strömen herein.', fx: { cash: -cost, hype: 15, customersAdd: hasBigCo(s) ? 12 : 0, funnelAdd: 20, fame: 10 } },
+          { label: `Welle reiten: Sonderaktion starten (-${eur(cost)})`, text: hasBigCo(s) ? 'Die Aktion zündet! Neue Kunden strömen herein.' : 'Die Aktion zündet! Hunderte neue Follower feiern dich!', fx: { cash: -cost, hype: 15, customersAdd: hasBigCo(s) ? 12 : 0, funnelAdd: 20, fame: 10 } },
           { label: 'Gelassen bleiben und genießen', text: 'Ein schöner Moment. Etwas Rückenwind bleibt.', fx: { hype: 6, happiness: 6 } }
         ]
       };

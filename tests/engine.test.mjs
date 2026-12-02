@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '10.0.0');
+  assert.equal(info.currentVersion, '10.1.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -816,4 +816,52 @@ test('Phase D: Dynastie, Hall of Fame, Vermächtnis-Shop, Sammelalbum, Saison-Ev
   assert.ok(txt.includes('Clara 2 GmbH'));
   syncAlbumFromState(g2, dyn, storage);
   assert.ok(dyn.album.ideas.includes(STARTUP_IDEAS[1].id));
+});
+
+test('v10.1 Fixes: Neubau-Eigenbestand behält Reserve, Jugend-Saison-Events & 4 AP + mehr Schul-Lernaktionen', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth } = await import('../public/js/engagement.js');
+  const { startBautraegerProject, stepBautraegerProject, performSchoolExtraTask } = await import('../public/js/engine.js');
+
+  // 1) Neubau in Eigenbestand -> Firmenkonto darf NICHT auf 0 € fallen!
+  const gImmo = createNewGame({ mode: 'ceo', founderName: 'Bau', companyName: 'Bau GmbH', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: 'NEUBAU' });
+  gImmo.cash = 400000;
+  const started = startBautraegerProject(gImmo, 'baufeld-lücke');
+  assert.equal(started.ok, true);
+  const proj = gImmo.realEstate.devProjects[0];
+  proj.phase = 5;
+  proj.monthsRemaining = 0;
+  gImmo.cash = 80000; // Weniger als 15 % der Baukosten -> früher fiel Konto hier auf 0 €!
+  const resHold = stepBautraegerProject(gImmo, proj.uid, 'hold-portfolio');
+  assert.equal(resHold.ok, true);
+  assert.ok(gImmo.cash >= 40000, `Firmenkonto muss Reserve behalten (ist ${gImmo.cash} €)`);
+
+  // 2) Jugendlicher bekommt Sommerlager/Grillen statt Team-/Kundenfest
+  const gYouth = createNewGame({ ultimateLifePath: true, lifecycleDifficulty: 'realistic', founderName: 'Leo', groupCode: 'YOUTH-FIX' });
+  initEngagement(gYouth);
+  gYouth.month = 6;
+  const b = snapshotForEngagement(gYouth);
+  advanceMonth(gYouth); // -> Monat 7 (Sommer)
+  const rep = processEngagementAfterMonth(gYouth, b);
+  assert.equal(rep.seasonEvent, 'summer');
+  assert.ok(gYouth.pendingEventModal?.id.startsWith('season-summer-youth'));
+  assert.ok(gYouth.pendingEventModal.choices.some((c) => c.label.includes('Sommerlager')));
+  assert.ok(gYouth.pendingEventModal.choices.some((c) => c.label.includes('Grillen')));
+  resolveWorldEvent(gYouth, 0);
+
+  // 3) Schule: Hausaufgaben-Turbo (0 AP), Nachhilfe, Probe-Klausur & bis zu 4 AP
+  gYouth.privateLife.savings = 100;
+  gYouth.lifecycle.energy = 85;
+  gYouth.actionsLeft = 3;
+  const rFree = performSchoolExtraTask(gYouth, 'homework-sprint');
+  assert.equal(rFree.ok, true);
+  assert.equal(gYouth.actionsLeft, 3, 'Hausaufgaben-Turbo kostet 0 AP');
+
+  const rTut = performSchoolExtraTask(gYouth, 'tutoring');
+  assert.equal(rTut.ok, true);
+  assert.equal(gYouth.privateLife.savings, 65);
+
+  const rPrep = performSchoolExtraTask(gYouth, 'exam-prep');
+  assert.equal(rPrep.ok, true);
+  const mYouth = computeMetrics(gYouth);
+  assert.equal(mYouth.maxAp, 4, 'Motivierter Jugendlicher mit Lernplan & Energie >= 70 bekommt 4 AP');
 });

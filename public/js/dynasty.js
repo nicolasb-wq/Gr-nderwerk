@@ -30,8 +30,8 @@ export const ALBUM_TROPHIES = [
   { id: 'tr_season', icon: '🎄', name: 'Saison-Profi', hint: 'Erlebe ein Saison-Event.' }
 ];
 
-// ==================== SAISON-EVENTS (PASSEND ZU DEN 4 JAHRESZEITEN) ====================
-const SEASON_EVENTS = {
+// ==================== SAISON-EVENTS (ALTERS- & PHASENABHÄNGIG) ====================
+const SEASON_EVENTS_COMPANY = {
   spring: {
     id: 'season-spring',
     emoji: '🌸',
@@ -49,8 +49,8 @@ const SEASON_EVENTS = {
     id: 'season-summer',
     emoji: '☀️',
     category: 'Saison-Event · Sommer',
-    title: 'Sommerloch oder Sommerfest?',
-    description: 'Draußen hat es 32 °C — viele Kunden sind im Urlaub, aber die Stimmung ist entspannt.',
+    title: 'Sommerloch oder Team-Sommerfest?',
+    description: 'Draußen hat es 32 °C — viele Kunden sind im Urlaub, aber die Stimmung im Team ist entspannt.',
     choices: [
       { label: '🍦 Team- & Kunden-Sommerfest (-1.200 €)', text: 'Unvergesslicher Abend! Zufriedenheit und Loyalität steigen spürbar.', fx: { cash: -1200, happiness: 12, hype: 6, fame: 10 } },
       { label: '⚡ Sommer-Sonderaktion starten', text: 'Du füllst das Sommerloch geschickt mit frischer Nachfrage.', fx: { funnelAdd: 16, knowledge: 1, fame: 6 } }
@@ -81,6 +81,111 @@ const SEASON_EVENTS = {
     ]
   }
 };
+
+const SEASON_EVENTS_YOUTH = {
+  spring: {
+    id: 'season-spring-youth',
+    emoji: '🌸',
+    category: 'Saison-Event · Frühling (Schulzeit)',
+    title: 'Schulfest & Frühlings-Projektwoche!',
+    description: 'Die ganze Schule feiert den Frühling. Wofür entscheidest du dich?',
+    choices: [
+      { label: '🧁 Kuchen- & Waffelstand mit Freunden (+55 €)', text: 'Alle Waffeln ausverkauft! Du teilst dir den Gewinn mit deinen Freunden.', fx: { savings: 55, happiness: 6, fame: 5 } },
+      { label: '💡 Technik- & Projekt-AG präsentieren', text: 'Die Lehrer sind beeindruckt! Deine Noten und dein Wissen steigen.', fx: { gradesDelta: -0.15, knowledge: 2, trust: 5, fame: 8 } }
+    ]
+  },
+  summer: {
+    id: 'season-summer-youth',
+    emoji: '☀️',
+    category: 'Saison-Event · Sommerferien!',
+    title: 'Endlich Sommerferien — was machst du mit deinen Freunden?',
+    description: 'Sonne, Ferien und freie Tage! Wie verbringst du den Sommer?',
+    choices: [
+      { label: '🏕️ Sommerlager mit Freunden (-45 €)', text: 'Eine unvergessliche Woche im Sommerlager! Du tankst neue Energie und lernst fürs Leben.', fx: { savings: -45, happiness: 16, energy: 15, knowledge: 2, fame: 6 } },
+      { label: '🔥 Grillen & Lagerfeuer am See mit Freunden (-20 €)', text: 'Stockbrot, Gitarre und tolle Gespräche am Lagerfeuer — beste Sommererinnerung!', fx: { savings: -20, happiness: 14, energy: 8, hype: 5, fame: 5 } },
+      { label: '🏊 Ferienjob im Freibad (+180 €)', text: 'Karten knipsen und Eis verkaufen: Dein Sparschwein freut sich riesig!', fx: { savings: 180, energy: -8, trust: 4, fame: 6 } }
+    ]
+  },
+  autumn: {
+    id: 'season-autumn-youth',
+    emoji: '🍂',
+    category: 'Saison-Event · Herbst (Schulzeit)',
+    title: 'Herbstmarkt & erste Klassenarbeiten',
+    description: 'Die Tage werden kürzer — im Viertel ist Herbst-Flohmarkt und bald stehen Arbeiten an.',
+    choices: [
+      { label: '📚 Lern-Wochenende mit Freunden', text: 'Zusammen lernt es sich viel leichter — deine Noten profitieren spürbar!', fx: { gradesDelta: -0.18, knowledge: 2, happiness: 5, fame: 6 } },
+      { label: '🧺 Flohmarkt-Stand auf dem Schulhof (+65 €)', text: 'Alte Spiele und Bücher gut verkauft — erstes Verkaufstalent bewiesen!', fx: { savings: 65, hype: 4, fame: 6 } }
+    ]
+  },
+  winter: {
+    id: 'season-winter-youth',
+    emoji: '❄️',
+    category: 'Saison-Event · Winterferien',
+    title: 'Schnee, Weihnachtsmarkt & Ferienzeit!',
+    description: 'Draußen schneit es und die Ferien starten. Wie nutzt du die Wintertage?',
+    choices: [
+      { label: '⛄ Nachbarn beim Schneeschippen helfen (+95 €)', text: 'Kalte Finger, aber ein warmes Dankeschön und 95 € für dein Konto!', fx: { savings: 95, trust: 6, fame: 6 } },
+      { label: '🎄 Mit Freunden über den Weihnachtsmarkt & ausruhen (-15 €)', text: 'Kinderpunsch, gebrannte Mandeln und richtig ausschlafen — volle Akkus!', fx: { savings: -15, happiness: 15, energy: 18, health: 6 } }
+    ]
+  }
+};
+
+const SEASON_EVENTS_EMPLOYEE = {
+  spring: {
+    id: 'season-spring-emp',
+    emoji: '🌸',
+    category: 'Saison-Event · Frühling (Berufsleben)',
+    title: 'Weiterbildungstag in der Firma',
+    description: 'Dein Arbeitgeber bietet im Frühling einen spannenden Workshop-Tag für das Team an.',
+    choices: [
+      { label: '🎓 Intensiv-Workshop besuchen', text: 'Du nimmst wertvolles Praxiswissen mit und fällst positiv auf.', fx: { knowledge: 3, happiness: 4, fame: 8 } },
+      { label: '🤝 Mit Kollegen & Abteilungsleitern netzwerken', text: 'Wertvolle Kontakte geknüpft — dein Ruf in der Firma steigt!', fx: { hype: 6, happiness: 6, fame: 8 } }
+    ]
+  },
+  summer: {
+    id: 'season-summer-emp',
+    emoji: '☀️',
+    category: 'Saison-Event · Sommer (Berufsleben)',
+    title: 'Firmen-Sommerfest & Urlaubszeit',
+    description: 'Deine Firma lädt alle Mitarbeiter zum Sommerfest ein — gleichzeitig sucht ein Projekt noch Hilfe.',
+    choices: [
+      { label: '🍻 Am Firmen-Sommerfest teilnehmen (als Mitarbeiter)', text: 'Entspannter Abend mit den Kollegen — tolle Stimmung und frische Energie!', fx: { happiness: 14, energy: 8, fame: 6 } },
+      { label: '💼 Urlaubsvertretung übernehmen (+550 € Prämie)', text: 'Anstrengend, aber dein Einsatz wird mit einer starken Prämie belohnt.', fx: { savings: 550, energy: -10, fame: 8 } }
+    ]
+  },
+  autumn: {
+    id: 'season-autumn-emp',
+    emoji: '🍂',
+    category: 'Saison-Event · Herbst (Berufsleben)',
+    title: 'Jahresgespräch mit deiner Chefin',
+    description: 'Dein jährliches Feedback-Gespräch steht an. Was ist dir am wichtigsten?',
+    choices: [
+      { label: '💶 Leistungsbonus ansprechen (Risiko)', gamble: { chance: 0.65,
+        win: { text: 'Überzeugend argumentiert! Du bekommst +750 € Sonderprämie.', fx: { savings: 750, happiness: 8, fame: 10 } },
+        lose: { text: 'Diesmal kein Bonus, aber wertvolles Feedback für nächstes Jahr.', fx: { knowledge: 2 } } } },
+      { label: '📚 Bezahlten Weiterbildungskurs wünschen', text: 'Genehmigt! Du baust gezielt deine Fähigkeiten aus.', fx: { knowledge: 3, happiness: 5, fame: 6 } }
+    ]
+  },
+  winter: {
+    id: 'season-winter-emp',
+    emoji: '❄️',
+    category: 'Saison-Event · Winter (Berufsleben)',
+    title: 'Weihnachtsfeier & Jahresausklang',
+    description: 'Das Arbeitsjahr neigt sich dem Ende zu und das Weihnachtsgeld ist da.',
+    choices: [
+      { label: '🏦 Weihnachtsgeld direkt zurücklegen (+600 €)', text: 'Solide Entscheidung — dein Startkapital für spätere Pläne wächst.', fx: { savings: 600, fame: 6 } },
+      { label: '🎿 Erholungsurlaub über die Feiertage (-200 €)', text: 'Du kommst tiefenentspannt und voller Tatendrang ins neue Jahr zurück!', fx: { savings: -200, happiness: 16, energy: 20, health: 8 } }
+    ]
+  }
+};
+
+function getSeasonEventsForState(state) {
+  const lc = state.lifecycle;
+  const hasBigCo = !lc?.enabled || Boolean(lc.hasBigCompany);
+  if (hasBigCo) return SEASON_EVENTS_COMPANY;
+  const employed = Boolean(state.job?.employed || lc?.career?.activeCareerId);
+  return employed ? SEASON_EVENTS_EMPLOYEE : SEASON_EVENTS_YOUTH;
+}
 
 export function getSeasonIdForMonth(month) {
   const m = ((month - 1) % 12) + 1;
@@ -264,7 +369,7 @@ export function maybeTriggerSeasonEvent(state, report) {
   if (!seasonId) return;
   const key = `${seasonId}-${Math.floor((state.month - 1) / 12)}`;
   if (e.lastSeasonKey === key) return;
-  const ev = SEASON_EVENTS[seasonId];
+  const ev = getSeasonEventsForState(state)[seasonId];
   if (!ev) return;
   e.lastSeasonKey = key;
   e.seasonEventsSeen = (e.seasonEventsSeen || 0) + 1;

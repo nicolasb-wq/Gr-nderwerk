@@ -401,15 +401,27 @@ export function renderSchoolAndJobsView(g, m, renderTopGameBar) {
                   }).join('')}
                 </div>
 
-                <strong style="font-size:0.84rem;display:block;margin-bottom:7px;">🏆 Aufgaben &amp; Wettbewerbe in der Schule (1 AP):</strong>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:7px;">
+                  <strong style="font-size:0.84rem;">🏆 Lernen, Noten-Booster &amp; Wettbewerbe (bis zu 2×/Monat):</strong>
+                  <span style="font-size:0.74rem;font-weight:700;color:#4f46e5;">⚡ Tipp: Energie ≥ 70 % + AG oder Lernplan = 4 AP/Monat!</span>
+                </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-                  <button type="button" class="btn-soft" data-action="school-extra" data-type="presentation" ${g.actionsLeft < 1 || lc.school.extraTaskDoneThisMonth ? 'disabled' : ''}>
-                    🎤 Referat übernehmen (-0,3 Note)
+                  <button type="button" class="btn-soft" style="border-color:#10b981;color:#047857;" data-action="school-extra" data-type="homework-sprint" ${lc.school.homeworkSprintDoneThisMonth ? 'disabled' : ''}>
+                    ⚡ Hausaufgaben-Turbo (0 AP · -0,22 Note)
                   </button>
-                  <button type="button" class="btn-soft" data-action="school-extra" data-type="study-group" ${g.actionsLeft < 1 || lc.school.extraTaskDoneThisMonth ? 'disabled' : ''}>
+                  <button type="button" class="btn-soft" style="border-color:#6366f1;color:#4338ca;" data-action="school-extra" data-type="tutoring" ${g.actionsLeft < 1 || (lc.school.extraTasksCount || 0) >= 2 || g.privateLife.savings < 35 ? 'disabled' : ''}>
+                    👩‍🏫 Nachhilfe-Stunde (-35 € · -0,45 Note!)
+                  </button>
+                  <button type="button" class="btn-soft" style="border-color:#0284c7;color:#0369a1;" data-action="school-extra" data-type="exam-prep" ${g.actionsLeft < 1 || (lc.school.extraTasksCount || 0) >= 2 ? 'disabled' : ''}>
+                    📝 Probe-Klausur &amp; Lernplan (alle Fächer -0,18 · +4. AP)
+                  </button>
+                  <button type="button" class="btn-soft" data-action="school-extra" data-type="presentation" ${g.actionsLeft < 1 || (lc.school.extraTasksCount || 0) >= 2 ? 'disabled' : ''}>
+                    🎤 Referat übernehmen (-0,32 Note)
+                  </button>
+                  <button type="button" class="btn-soft" data-action="school-extra" data-type="study-group" ${g.actionsLeft < 1 || (lc.school.extraTasksCount || 0) >= 2 ? 'disabled' : ''}>
                     👥 Lerngruppe (+alle Fächer &amp; Glück)
                   </button>
-                  <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="school-extra" data-type="competition" ${g.actionsLeft < 1 || lc.school.extraTaskDoneThisMonth || lc.school.competitionDoneYear === lc.school.gradeClass ? 'disabled' : ''}>
+                  <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="school-extra" data-type="competition" ${g.actionsLeft < 1 || (lc.school.extraTasksCount || 0) >= 2 || lc.school.competitionDoneYear === lc.school.gradeClass ? 'disabled' : ''}>
                     🧪 Jugend forscht / Gründer-Wettbewerb (1×/Jahr · Preisgeld!)
                   </button>
                 </div>

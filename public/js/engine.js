@@ -884,7 +884,9 @@ export function stepBautraegerProject(state, projUid, choice) {
     state.realEstate.devProjects.splice(idx, 1);
 
     if (choice === 'hold-portfolio') {
-      const cashEqPaid = Math.min(Math.max(0, state.cash), extraEqUsed);
+      // Mindestens 25.000 € (oder 50 % der Kasse) als Liquiditätsreserve behalten; Rest wird über KfW-Endfinanzierung gedeckt
+      const keepReserve = Math.max(25000, Math.round(Math.max(0, state.cash) * 0.5));
+      const cashEqPaid = Math.min(Math.max(0, state.cash - keepReserve), extraEqUsed);
       const rolledToDebt = Math.max(0, extraEqUsed - cashEqPaid);
       state.cash -= cashEqPaid;
       const newB = {
@@ -917,7 +919,7 @@ export function stepBautraegerProject(state, projUid, choice) {
       return {
         ok: true,
         confetti: true,
-        message: `🔑 Neubau mit 5 % Neubau-AfA (§ 7b EStG) ins eigene Portfolio übernommen (+${Math.round(p.livingSqm * p.targetRentPerSqm).toLocaleString('de-DE')} €/Mon. Kaltmiete)!`
+        message: `🔑 Neubau mit 5 % Neubau-AfA (§ 7b EStG) in den Eigenbestand übernommen (+${Math.round(p.livingSqm * p.targetRentPerSqm).toLocaleString('de-DE')} €/Mon. Kaltmiete · Cash-Einsatz ${cashEqPaid.toLocaleString('de-DE')} € · KfW-Finanzierung ${rolledToDebt.toLocaleString('de-DE')} €)!`
       };
     }
 
@@ -986,6 +988,13 @@ export function computeMetrics(state) {
     baseTeamAp = state.lifecycle.retired ? 2 : 3;
     if (state.lifecycle.burnoutMonthsLeft > 0) baseTeamAp = 1;
     else if (state.lifecycle.parents.livingWithParents && state.lifecycle.parents.trust < 35) baseTeamAp = 2;
+    else if (
+      !state.lifecycle.retired &&
+      (state.lifecycle.energy ?? 75) >= 70 &&
+      (state.lifecycle.school?.clubId || state.lifecycle.school?.studyPlanActive || (state.privateLife?.happiness ?? 70) >= 80)
+    ) {
+      baseTeamAp = 4; // Maximal 4 AP als motivierter Jugendlicher
+    }
   } else if (state.job.employed) {
     baseTeamAp = state.job.hoursPct <= 60 ? 2 : 1;
   } else {
@@ -2697,10 +2706,52 @@ export function performSchoolExtraTask(state, taskType = 'presentation') {
   ensureV6State(state);
   const lc = state.lifecycle;
   if (!lc.enabled || !lc.school.inSchool) return { ok: false, message: 'Nur während der Schulzeit verfügbar.' };
-  if (state.actionsLeft < 1) return { ok: false, message: 'Keine Aktionspunkte mehr frei.' };
-  if (lc.school.extraTaskDoneThisMonth) return { ok: false, message: 'Du hast diesen Monat bereits eine Schul-Aufgabe übernommen.' };
+  const isFreeAp = taskType === 'homework-sprint';
+  if (!isFreeAp && state.actionsLeft < 1) return { ok: false, message: 'Keine Aktionspunkte mehr frei.' };
+  lc.school.extraTasksCount = lc.school.extraTasksCount || (lc.school.extraTaskDoneThisMonth ? 1 : 0);
 
-  lc.school.extraTaskDoneThisMonth = true;
+  if (isFreeAp) {
+    if (lc.school.homeworkSprintDoneThisMonth) return { ok: false, message: 'Hausaufgaben-Turbo diesen Monat schon genutzt.' };
+    lc.school.homeworkSprintDoneThisMonth = true;
+    lc.energy = clamp(lc.energy - 8, 5, 100);
+    const subj = [...SCHOOL_SUBJECTS].sort((a, b) => (lc.school.grades[b.id] || 3) - (lc.school.grades[a.id] || 3))[0];
+    lc.school.grades[subj.id] = +clamp(lc.school.grades[subj.id] - 0.22, 1.0, 6.0).toFixed(2);
+    lc.school.studiedThisMonth = true;
+    return { ok: true, message: `⚡ Hausaufgaben-Turbo (0 AP): ${subj.name} verbessert auf ${lc.school.grades[subj.id].toFixed(1)}!` };
+  }
+
+  if (lc.school.extraTasksCount >= 2) return { ok: false, message: 'Du hast diesen Monat bereits 2 Schul-Aufgaben übernommen.' };
+
+  if (taskType === 'tutoring') {
+    if (state.privateLife.savings < 35) return { ok: false, message: 'Du brauchst 35 € Taschengeld für die Nachhilfe-Stunde.' };
+    state.privateLife.savings -= 35;
+    state.actionsLeft -= 1;
+    lc.school.extraTasksCount += 1;
+    lc.school.extraTaskDoneThisMonth = lc.school.extraTasksCount >= 2;
+    lc.school.studiedThisMonth = true;
+    const subj = [...SCHOOL_SUBJECTS].sort((a, b) => (lc.school.grades[b.id] || 3) - (lc.school.grades[a.id] || 3))[0];
+    lc.school.grades[subj.id] = +clamp(lc.school.grades[subj.id] - 0.45, 1.0, 6.0).toFixed(2);
+    state.knowledge += 1;
+    syncWealthMirror(state);
+    return { ok: true, message: `👩‍🏫 Nachhilfe in ${subj.name} (-35 €): Starker Sprung auf Note ${lc.school.grades[subj.id].toFixed(1)} (+1 Wissen)!` };
+  }
+
+  if (taskType === 'exam-prep') {
+    state.actionsLeft -= 1;
+    lc.school.extraTasksCount += 1;
+    lc.school.extraTaskDoneThisMonth = lc.school.extraTasksCount >= 2;
+    lc.school.studiedThisMonth = true;
+    lc.school.studyPlanActive = true;
+    for (const s of SCHOOL_SUBJECTS) {
+      lc.school.grades[s.id] = +clamp(lc.school.grades[s.id] - 0.18, 1.0, 6.0).toFixed(2);
+    }
+    state.knowledge += 1;
+    lc.energy = clamp(lc.energy - 6, 5, 100);
+    return { ok: true, message: `📝 Probe-Klausur & Lernplan: Alle Fächer um -0,18 verbessert (Schnitt ${computeGpa(lc.school.grades).toFixed(2)}) & 4. AP freigeschaltet (bei Energie ≥ 70 %)!` };
+  }
+
+  lc.school.extraTasksCount += 1;
+  lc.school.extraTaskDoneThisMonth = lc.school.extraTasksCount >= 2;
   state.actionsLeft -= 1;
 
   if (taskType === 'presentation') {
@@ -3406,6 +3457,8 @@ function tickLifecycleMonth(state) {
   // Monatliche Reset-Flags
   lc.school.studiedThisMonth = false;
   lc.school.extraTaskDoneThisMonth = false;
+  lc.school.extraTasksCount = 0;
+  lc.school.homeworkSprintDoneThisMonth = false;
   lc.parents.helpedThisMonth = false;
   lc.education.actionDoneThisMonth = false;
 
