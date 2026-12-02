@@ -1,9 +1,9 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '13.1.0';
+export const CURRENT_APP_VERSION = '13.1.1';
 
 export const RELEASE_NOTES = [
   {
-    version: '13.1.0',
+    version: '13.1.1',
     title: 'Absturz-Schutz, Selbstheilung & Freeze-Watchdog',
     highlights: [
       '🛡️ Render- & Klick-Error-Boundary: Einzelne Fehler frieren das Spiel nicht mehr ein — Notfall-Wiederherstellung rettet deinen Spielstand',

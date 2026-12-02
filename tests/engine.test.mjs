@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '13.1.0');
+  assert.equal(info.currentVersion, '13.1.1');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,7 +1000,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '13.1.0');
+  assert.equal(CURRENT_APP_VERSION, '13.1.1');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1067,4 +1067,16 @@ test('v13.1 CrashGuard: Fehlerbericht aufzeichnen & formatieren', async () => {
   assert.equal(rep.kind, 'test-crash');
   const txt = formatCrashReportForChat(rep);
   assert.ok(txt.includes('Testfehler') && txt.includes('v13.1.0'));
+});
+
+test('v13.1.1 Fix: renderSmartphoneDrawer auf Homescreen & allen Apps ohne ReferenceError', async () => {
+  const { renderSmartphoneDrawer } = await import('../public/js/smartphone_views.js');
+  const g = createNewGame({ mode: 'casual', founderName: 'Fix', companyName: 'Fix GmbH', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: 'PHFIX' });
+  const m = computeMetrics(g);
+  g.smartphone.isOpen = true;
+  for (const app of ['home', 'chat', 'mpchat', 'social', 'hustle', 'shop', 'depot', 'map']) {
+    g.smartphone.activeApp = app;
+    const html = renderSmartphoneDrawer(g, m, { user: null, coops: [], users: [], messages: [] });
+    assert.ok(html.length > 50, `Handy-App ${app} rendert sauber`);
+  }
 });

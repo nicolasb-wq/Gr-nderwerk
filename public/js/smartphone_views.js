@@ -68,7 +68,7 @@ export function renderSmartphoneDrawer(g, m, mpState = null) {
   else if (ph.activeApp === 'shop') appBody = renderShopApp(g, ph, ageYears);
   else if (ph.activeApp === 'depot') appBody = renderDepotApp(g, ph, depotSum, weather, ageYears);
   else if (ph.activeApp === 'map') appBody = renderKiezMapApp(g, m, ph, weather, isLc);
-  else appBody = renderPhoneHomeApp(g, ph, tierObj, gear, passive, depotSum, weather);
+  else appBody = renderPhoneHomeApp(g, ph, tierObj, gear, passive, depotSum, weather, mpState);
 
   return `
     ${edgeTabHtml}
@@ -118,7 +118,7 @@ export function renderSmartphoneDrawer(g, m, mpState = null) {
   `;
 }
 
-function renderPhoneHomeApp(g, ph, tierObj, gear, passive, depotSum, weather) {
+function renderPhoneHomeApp(g, ph, tierObj, gear, passive, depotSum, weather, mpState = null) {
   const chatBadge = (ph.parentChat.unread || 0) + ph.friends.reduce((s, f) => s + (f.unread || 0), 0) + (ph.pendingChatPrompt ? 1 : 0);
   const socialBadge = ph.social.pendingSponsor ? 1 : 0;
 
