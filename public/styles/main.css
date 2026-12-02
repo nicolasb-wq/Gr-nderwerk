@@ -2888,3 +2888,64 @@ body.dark-mode .world-prop-card div[style*="color:#475569"] { color: #cbd5e1 !im
 .legal-card { padding: 11px 12px; border-radius: 12px; background: var(--surface-soft); border: 1.5px solid var(--border-light); }
 .legal-card.current { border-color: #10b981; background: #ecfdf5; color: #0f172a; }
 body.dark-mode .legal-card.current { background: #064e3b; color: #ecfdf5; border-color: #34d399; }
+
+/* ==================== v20.0: RESPONSIVE VOLLBILD-ANPASSUNG ==================== */
+html, body, #app {
+  width: 100%;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+.game-topbar,
+.sub-nav-bar,
+.engagement-strip,
+.tower-layout,
+.room-shell,
+.lifecycle-shell,
+.immo-hub-shell,
+.play-shell {
+  width: 100% !important;
+  max-width: min(1920px, 100%) !important;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+.room-shell,
+.lifecycle-shell,
+.immo-hub-shell,
+.tower-layout {
+  padding-inline: clamp(10px, 2vw, 28px);
+  padding-bottom: 92px;
+}
+.room-columns {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.room-columns > *,
+.white-panel {
+  min-width: 0;
+}
+.modal-box {
+  width: min(94vw, 860px);
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+.floating-control-dock {
+  max-width: calc(100vw - 16px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+@media (max-width: 920px) {
+  .room-columns {
+    grid-template-columns: 1fr !important;
+  }
+  .game-topbar.modern-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .topbar-segments {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    overflow-x: auto;
+  }
+}
+

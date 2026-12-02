@@ -421,11 +421,11 @@ export function createNewGame(config) {
       ? `+++ 🌱 14 Jahre · 8. Klasse · Wohnst bei deinen Eltern: Verdiene erstes Geld mit Nebenjobs, verbessere deine Noten & träume groß! +++`
       : idea.isRealEstateStartup
         ? `+++ 🏘️ Immobilien-Markt geöffnet: Prüfe Ankaufs-Exposés, Mietspiegel, KfW-Förderung & § 9 Nr. 1 GewStG! +++`
-        : `+++ 🏛️ Startschuss für ${config.companyName || idea.defaultCompany}! +++ Assistentin Nova überwacht Steuern, Team & Markt +++`,
+        : `+++ 🏛️ Startschuss für ${config.companyName || idea.defaultCompany}! +++ Assistentin Nora überwacht Steuern, Team & Markt +++`,
     newsFeed: [
       {
         month: 1,
-        sender: isUltimateLife ? 'Dein Lebenskompass 🌱' : 'Assistentin Nova 🤖',
+        sender: isUltimateLife ? 'Dein Lebenskompass 🌱' : 'Assistentin Nora 🤖',
         text: isUltimateLife
           ? `Willkommen im Ultimativen Lebensweg! Du bist 14 Jahre alt, wohnst bei deinen Eltern und gehst in die 8. Klasse. Sammle über Nebenjobs Startkapital, entdecke deine Vorlieben, gründe dein erstes Jugend-Startup oder arbeite gezielt auf deinen Wunschberuf hin!`
           : idea.isRealEstateStartup
@@ -1702,7 +1702,7 @@ export function upgradeAssistant(state) {
   if (state.cash < cost) return { ok: false, message: `${cost.toLocaleString('de-DE')} € benötigt.` };
   state.cash -= cost;
   state.assistant.level += 1;
-  return { ok: true, confetti: true, message: `🤖 Nova auf Stufe ${state.assistant.level} ausgebaut!` };
+  return { ok: true, confetti: true, message: `🤖 Nora auf Stufe ${state.assistant.level} ausgebaut!` };
 }
 
 export function toggleAssistantAutopilot(state, taskId) {
@@ -1726,7 +1726,7 @@ export function runAssistantDirectTask(state, taskType) {
         best.factor = +(best.negotiatedPrice / Math.max(1, best.annualIstRent)).toFixed(1);
         best.grossYieldPct = +((best.annualIstRent / best.negotiatedPrice) * 100).toFixed(2);
       }
-      const msg = `🤖 Nova hat Off-Market-Eigentümer kontaktiert: Neue Exposés mit -6 % Vorzugspreis im Ankaufs-Leitstand!`;
+      const msg = `🤖 Nora hat Off-Market-Eigentümer kontaktiert: Neue Exposés mit -6 % Vorzugspreis im Ankaufs-Leitstand!`;
       state.assistant.recentActions.unshift(msg);
       return { ok: true, confetti: true, message: msg };
     }
@@ -1735,7 +1735,7 @@ export function runAssistantDirectTask(state, taskType) {
     const m = computeMetrics(state);
     state.customers = Math.min(m.maxCapacity, state.customers + custGain);
     state.demandFunnel += funnelGain;
-    const msg = `🤖 Nova hat Kontakte akquiriert: +${custGain} Kunden & +${funnelGain} Interessenten (0 AP)!`;
+    const msg = `🤖 Nora hat Kontakte akquiriert: +${custGain} Kunden & +${funnelGain} Interessenten (0 AP)!`;
     state.assistant.recentActions.unshift(msg);
     checkMilestonesAndRaces(state);
     return { ok: true, confetti: true, message: msg };
@@ -1743,7 +1743,7 @@ export function runAssistantDirectTask(state, taskType) {
   if (taskType === 'headhunt-star') {
     const star = generateSingleApplicant(state, 'dev', 16 + lvl * 4);
     state.applicantPool.unshift(star);
-    const msg = `🤖 Nova hat Top-Fachkraft ${star.name} (Skill ${star.skill}) gewonnen!`;
+    const msg = `🤖 Nora hat Top-Fachkraft ${star.name} (Skill ${star.skill}) gewonnen!`;
     state.assistant.recentActions.unshift(msg);
     return { ok: true, message: msg };
   }
@@ -1753,7 +1753,7 @@ export function runAssistantDirectTask(state, taskType) {
       e.stress = clamp(e.stress - (10 + lvl * 2), 0, 100);
     });
     state.privateLife.happiness = clamp(state.privateLife.happiness + 6, 0, 100);
-    const msg = `🤖 Nova hat das Team entlastet (+Laune & -Stress)!`;
+    const msg = `🤖 Nora hat das Team entlastet (+Laune & -Stress)!`;
     state.assistant.recentActions.unshift(msg);
     return { ok: true, message: msg };
   }
@@ -1761,7 +1761,7 @@ export function runAssistantDirectTask(state, taskType) {
     const saving = 600 + lvl * 450;
     state.cash += saving;
     state.knowledge += 1;
-    const msg = `🤖 Nova hat Nebenkosten & Vorsteuer geprüft: +${saving.toLocaleString('de-DE')} € erstattet!`;
+    const msg = `🤖 Nora hat Nebenkosten & Vorsteuer geprüft: +${saving.toLocaleString('de-DE')} € erstattet!`;
     state.assistant.recentActions.unshift(msg);
     return { ok: true, message: msg };
   }
@@ -3399,7 +3399,7 @@ export function launchBigCompanyFromLifecycle(state, ideaId, companyName = '', i
   state.view = 'tower';
   syncWealthMirror(state);
   addBiographyEntry(state, idea.emoji, `Unternehmen gegründet: ${state.companyName}`, `Branche: ${idea.name} — dein komplettes Firmen-Hauptquartier im GründerWerk-Tower ist jetzt geöffnet!`);
-  pushNews(state, 'Assistentin Nova 🤖', `Willkommen im Hauptquartier von ${state.companyName}! Du kannst jederzeit oben zwischen deiner Lebens-Zentrale und dem Firmen-HQ wechseln.`);
+  pushNews(state, 'Assistentin Nora 🤖', `Willkommen im Hauptquartier von ${state.companyName}! Du kannst jederzeit oben zwischen deiner Lebens-Zentrale und dem Firmen-HQ wechseln.`);
   return { ok: true, confetti: true, message: `🏛️ „${state.companyName}“ (${idea.name}) gegründet! Dein GründerWerk-Tower ist jetzt geöffnet!` };
 }
 

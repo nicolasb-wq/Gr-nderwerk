@@ -228,3 +228,68 @@ export function processTaxOfficeMonth(state) {
   to.compliance = Math.max(25, Math.min(100, to.compliance + (hasAdvisor ? 1 : -1)));
   triggerTaxAuditEvent(state, false);
 }
+
+// ==================== 3. ASSISTENTIN NORAS SITUATIVE RECHTSFORM-EMPFEHLUNG (v20.0) ====================
+export function getNoraLegalFormAdvice(state, metrics = {}) {
+  const cash = Math.max(0, state?.cash || 0);
+  const val = Math.max(0, metrics?.valuation || 0);
+  const isImmo = Boolean(state?.isRealEstateStartup);
+  const impact = metrics?.impactMultiplier || 1;
+  const hasHoldings = (state?.globalEmpire?.stakes?.length || 0) >= 1 || (state?.spinoffs?.length || 0) >= 1;
+
+  if (isImmo && cash >= 25000 && val < 400000) {
+    return {
+      recommendedId: 'vvgmbh',
+      title: 'Noras Empfehlung: Vermögensverwaltende GmbH (vvGmbH)',
+      reason: 'Da du im Immobilien-Sektor startest und ≥ 25.000 € Kasse hast, sparst du mit der vvGmbH dank § 9 Nr. 1 GewStG die komplette Gewerbesteuer (~15 % Steuerlast statt ~30 %)!',
+      alternative: 'Wenn du bald Firmen aufkaufen oder verkaufen willst, prüfe später den Wechsel in die Holding.'
+    };
+  }
+  if ((cash >= 160000 || val >= 600000 || hasHoldings) && cash >= 50000) {
+    if (cash >= 350000 && val >= 2_500_000) {
+      return {
+        recommendedId: 'se',
+        title: 'Noras Empfehlung: Europäische Gesellschaft (SE) oder AG',
+        reason: 'Bei deiner Unternehmensgröße (> 2,5 Mio. € Bewertung & starke Kasse) öffnet die SE/AG den Zugang zu Börsengang, internationalen Investoren und Top-Konzern-Steuerstruktur.',
+        alternative: 'Für steuerfreie Beteiligungsverkäufe (§ 8b KStG) bleibt die Holding-GmbH die beste Alternative.'
+      };
+    }
+    return {
+      recommendedId: 'holding',
+      title: 'Noras Empfehlung: Holding-GmbH',
+      reason: 'Bei deinem hohen Kapital und Wachstumspotenzial schützt die Holding dein Vermögen und macht Gewinnausschüttungen & Firmen-Exits zu 95 % steuerfrei (§ 8b KStG)!',
+      alternative: 'Für noch schlankere Verwaltung reicht die klassische GmbH.'
+    };
+  }
+  if (impact >= 1.65 && cash >= 15000) {
+    return {
+      recommendedId: 'ggmbh',
+      title: 'Noras Empfehlung: Gemeinnützige GmbH (gGmbH)',
+      reason: `Dein starker Gemeinwohl-Fokus (${impact.toFixed(2)}×) passt perfekt zur gGmbH: drastisch reduzierte Steuerlast (~75 % Steuervorteil) und maximales Kundenvertrauen!`,
+      alternative: 'Wenn du frei Gewinne privat ausschütten möchtest, nimm stattdessen die normale GmbH.'
+    };
+  }
+  if (cash >= 26000) {
+    return {
+      recommendedId: 'gmbh',
+      title: 'Noras Empfehlung: Klassische GmbH',
+      reason: 'Du hast genug Kapital (≥ 25.000 € Stammkapital) für die GmbH: volle Haftungsbeschränkung fürs Privatvermögen, höchste Seriosität bei Banken, Kunden & Investoren!',
+      alternative: 'Wenn du dein Kapital komplett im laufenden Betrieb behalten willst, starte günstiger mit der UG.'
+    };
+  }
+  if (cash >= 2500) {
+    return {
+      recommendedId: 'ug',
+      title: 'Noras Empfehlung: UG (haftungsbeschränkt)',
+      reason: 'Mit deiner aktuellen Kasse unter 25.000 € schützt die UG dein Privatvermögen schon ab geringem Startkapital — und du kannst später nahtlos in eine GmbH umwandeln!',
+      alternative: 'Wenn du gar keine Notarkosten zahlen willst und kaum Haftungsrisiko siehst, geht auch das Einzelunternehmen.'
+    };
+  }
+  return {
+    recommendedId: 'einzel',
+    title: 'Noras Empfehlung: Einzelunternehmen (schlanker Start)',
+    reason: 'Bei sehr knappem Startkapital (< 2.500 €) kostet das Einzelunternehmen 0 € Notar und lässt dich sofort loslegen — sobald Rücklagen da sind, solltest du wegen der Haftung in eine UG/GmbH wechseln.',
+    alternative: 'Sobald 1.500–2.500 € da sind, wechsle für Haftungsschutz in die UG.'
+  };
+}
+

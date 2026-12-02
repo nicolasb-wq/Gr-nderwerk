@@ -159,10 +159,10 @@ import {
   renderLifeHubView,
   renderSchoolAndJobsView,
   renderCareerAndEduView
-} from './lifecycle_views.js?v=19.0.0';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=19.0.0';
+} from './lifecycle_views.js?v=20.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=20.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
-import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=19.0.0';
+import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=20.0.0';
 import {
   renderPrivateLifeSceneSVG,
   renderEmploymentSceneSVG,
@@ -284,7 +284,8 @@ import {
   getLegalFormDef,
   switchLegalForm,
   ensureTaxOffice,
-  runTaxOfficeAction
+  runTaxOfficeAction,
+  getNoraLegalFormAdvice
 } from './legal_and_tax.js';
 import {
   LIFE_RIBBONS,
@@ -419,8 +420,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '19.0.0',
-    latestVersion: '19.0.0',
+    currentVersion: '20.0.0',
+    latestVersion: '20.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -818,14 +819,14 @@ function renderStartScreen() {
 
           <p class="start-copy">
             Gründe ein Tech- oder <strong>Immobilien-Startup</strong>, starte auf Wunsch aus dem ${lex('nebenerwerb', 'Angestelltenverhältnis')},
-            gestalte dein <strong>Privatleben</strong> (Wohnen, Beziehung, Auto, Familie) und lass dir von <strong>Assistentin Nova</strong> Aufgaben abnehmen.<br/>
+            gestalte dein <strong>Privatleben</strong> (Wohnen, Beziehung, Auto, Familie) und lass dir von <strong>Assistentin Nora</strong> Aufgaben abnehmen.<br/>
             Dein Gesamtindex = 💰 Vermögen × 🌍 ${lex('impact', 'Gemeinwohl')}.
           </p>
 
           <div class="info-pills-stack">
             <div class="glass-info-pill">🏘️ <strong>Immobilien-Unternehmen:</strong> vvGmbH/Holding, Objekt-Ankauf, GEG/KfW &amp; 5-Phasen-Bauträger</div>
             <div class="glass-info-pill">🧭 <strong>Maßgeschneiderte Schritte:</strong> Werkstatt, Rechtsform, Räume &amp; Rollen passen sich dem Startup an</div>
-            <div class="glass-info-pill">🏡 <strong>Privat, Job &amp; Nova:</strong> Hauptberuf, Eigenheim, Ehegattensplitting &amp; KI-Stabschefin</div>
+            <div class="glass-info-pill">🏡 <strong>Privat, Job &amp; Nora:</strong> Hauptberuf, Eigenheim, Ehegattensplitting &amp; KI-Stabschefin</div>
           </div>
 
           <div style="margin-top:12px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
@@ -1799,7 +1800,7 @@ function renderPrivateLifeView(g, m) {
             <button type="button" class="seg-btn ${tab === 'family' ? 'active' : ''}" data-action="priv-tab" data-tab="family">❤️ Familie &amp; Tiere</button>
             <button type="button" class="seg-btn ${tab === 'lifestyle' ? 'active' : ''}" data-action="priv-tab" data-tab="lifestyle">💪 Alltag, Hobbys &amp; Reisen</button>
             <button type="button" class="seg-btn ${tab === 'wealth' ? 'active' : ''}" data-action="priv-tab" data-tab="wealth">💰 ETF, Besitz &amp; Erbe</button>
-            <button type="button" class="seg-btn ${tab === 'bitlife' ? 'active' : ''}" data-action="priv-tab" data-tab="bitlife">🎭 BitLife, Lizenzen &amp; Ribbons</button>
+            <button type="button" class="seg-btn ${tab === 'bitlife' ? 'active' : ''}" data-action="priv-tab" data-tab="bitlife">🌍 Auswandern, BitLife &amp; Lizenzen</button>
             <span class="mini-stat ${d.stress >= 75 ? 'streak' : ''}" style="margin-left:auto;" title="Privates Stress-Barometer (unter 70 halten!)">🧠 Stress: ${Math.round(d.stress)}%</span>
           </div>`;
         })()}
@@ -1969,6 +1970,7 @@ function renderPrivateHomeExtras(g) {
 function renderPrivateDeepSubTab(g, tab) {
   const d = ensurePrivateDeep(g);
   const life = g.privateLife;
+  const m = computeMetrics(g);
   if (tab === 'family') {
     return `<div class="room-columns">
       <div class="white-panel">
@@ -3903,7 +3905,7 @@ function renderOverlays() {
               </div>
               <div>
                 <span class="rank-badge">Stabschefin &amp; KI-Assistentin · Stufe ${g.assistant.level}/4</span>
-                <h2 style="margin:3px 0 0;">Assistentin Nova</h2>
+                <h2 style="margin:3px 0 0;">Assistentin Nora</h2>
               </div>
             </div>
             <button type="button" class="btn-soft" data-action="close-nova">✕ Schließen</button>
@@ -3911,7 +3913,7 @@ function renderOverlays() {
 
           <!-- Proaktive Lage-Analyse -->
           <div style="margin:14px 0;background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:15px;padding:12px 14px;">
-            <strong style="font-size:0.84rem;color:var(--brand-indigo);display:block;margin-bottom:6px;">🧭 Novas aktuelle Lage-Empfehlungen:</strong>
+            <strong style="font-size:0.84rem;color:var(--brand-indigo);display:block;margin-bottom:6px;">🧭 Noras aktuelle Lage-Empfehlungen:</strong>
             ${tips
               .map(
                 (t) => `
@@ -3926,7 +3928,7 @@ function renderOverlays() {
           <!-- 1x pro Monat kostenloser Direkt-Auftrag (0 AP!) -->
           <div style="margin-bottom:14px;">
             <strong style="font-size:0.86rem;display:block;margin-bottom:7px;">
-              ⚡ Sofort-Auftrag an Nova delegieren (1× pro Monat · 0 Aktionspunkte!):
+              ⚡ Sofort-Auftrag an Nora delegieren (1× pro Monat · 0 Aktionspunkte!):
             </strong>
             <div class="method-grid-2">
               <button type="button" class="btn-soft" data-action="nova-task" data-task="scout-customers" ${!freeTaskReady ? 'disabled' : ''}>${g.isRealEstateStartup ? '🏠 Off-Market-Exposés aufspüren (-6 %)' : '🧲 Kunden &amp; Leads akquirieren'}</button>
@@ -3939,10 +3941,10 @@ function renderOverlays() {
           <!-- Dauerhafte Autopilot-Aufgaben -->
           <div style="margin-bottom:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="font-size:0.86rem;">🔄 Dauerhafte Autopilot-Delegation (erledigt Nova jeden Monat selbstständig):</strong>
+              <strong style="font-size:0.86rem;">🔄 Dauerhafte Autopilot-Delegation (erledigt Nora jeden Monat selbstständig):</strong>
               ${
                 g.assistant.level < 4
-                  ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="upgrade-nova" ${g.cash < upCost ? 'disabled' : ''}>⬆️ Nova ausbauen (-${formatEUR(upCost)})</button>`
+                  ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="upgrade-nova" ${g.cash < upCost ? 'disabled' : ''}>⬆️ Nora ausbauen (-${formatEUR(upCost)})</button>`
                   : ''
               }
             </div>
@@ -3961,7 +3963,7 @@ function renderOverlays() {
           </div>
 
           <div style="background:var(--surface-soft);padding:10px 12px;border-radius:12px;font-size:0.76rem;color:var(--text-body);">
-            <strong>📋 Zuletzt von Nova erledigt:</strong> ${esc(g.assistant.recentActions[0] || '')}
+            <strong>📋 Zuletzt von Nora erledigt:</strong> ${esc(g.assistant.recentActions[0] || '')}
           </div>
         </div>
       </div>
@@ -4081,35 +4083,43 @@ function renderOverlays() {
     }
   }
 
-  // 2) Branchenspezifisches Notariat & Rechtsform-Wahl!
+  // 2) Branchenspezifisches Notariat & Rechtsform-Wahl (inkl. Noras situativer Empfehlung!)
   if (ui.screen === 'play' && g && !g.legalForm) {
+    const mNotar = computeMetrics(g);
+    const noraAdvice = getNoraLegalFormAdvice(g, mNotar);
+    const noraBox = `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,#eef2ff,#ecfdf5);border:1.5px solid #6366f1;margin:10px 0 12px;text-align:left;">
+      <div style="width:46px;height:46px;border-radius:12px;overflow:hidden;border:2px solid #818cf8;flex-shrink:0;">${renderCharacterAvatar('nova-ai-chief', '🤖', '#ddd6fe')}</div>
+      <div style="font-size:0.78rem;line-height:1.45;">
+        <div style="font-weight:800;color:var(--brand-indigo);">🤖 ${esc(noraAdvice.title)}</div>
+        <div style="color:var(--text-body);margin-top:2px;">${esc(noraAdvice.reason)}</div>
+        <div style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">💡 ${esc(noraAdvice.alternative)}</div>
+      </div>
+    </div>`;
     if (g.isRealEstateStartup) {
       return `
         <div class="overlay-backdrop" role="dialog" aria-modal="true">
           <div class="modal-box" style="max-width:720px;">
             <span style="font-size:0.8rem;font-weight:800;color:#059669;text-transform:uppercase;">⚖️ Notariat &amp; Handelsregister · Immobilien-Struktur</span>
             <h2 style="margin:6px 0 6px;">Gesellschafts- &amp; Steuerstruktur für ${esc(g.companyName)} wählen</h2>
-            <p style="margin:0 0 14px;font-size:0.84rem;color:var(--text-body);">
-              Im Immobiliensektor entscheidet die Rechtsform über tausende Euro Gewerbesteuer (§ 9 Nr. 1 GewStG) und steuerfreie Objektverkäufe (§ 8b KStG):
-            </p>
+            ${noraBox}
             <div class="method-grid-2">
               <button type="button" class="mode-choice active-ceo" style="border-color:#059669;background:#f0fdf4;" data-action="incorporate" data-form="vvgmbh" ${g.cash < 13000 ? 'disabled' : ''}>
-                <strong>🏘️ Vermögensverwaltende GmbH (vvGmbH)</strong>
+                <strong>🏘️ Vermögensverwaltende GmbH (vvGmbH) ${noraAdvice.recommendedId === 'vvgmbh' ? '⭐' : ''}</strong>
                 <div style="color:#059669;font-weight:800;">-1.400 € Notar · 0 % Gewerbesteuer (§ 9 Nr. 1)</div>
                 <span style="font-size:0.76rem;color:var(--text-body);">Mietgewinne nur mit ~15,8 % Körperschaftsteuer versteuern! (Vorsicht ab &gt;3 Objektverkäufen).</span>
               </button>
               <button type="button" class="mode-choice active-ceo" data-action="incorporate" data-form="holding" ${g.cash < 16000 ? 'disabled' : ''}>
-                <strong>🏛️ Holding + Objekt-GmbH Struktur</strong>
+                <strong>🏛️ Holding + Objekt-GmbH Struktur ${noraAdvice.recommendedId === 'holding' ? '⭐' : ''}</strong>
                 <div style="color:var(--brand-indigo);font-weight:800;">-2.400 € Notar · 0 % GewSt + 95 % Exit steuerfrei!</div>
                 <span style="font-size:0.76rem;color:var(--text-body);">Königsklasse: Steuerfreie Mieten UND Objekt-Share-Deals nach § 8b KStG fast steuerfrei (~1,5 %)!</span>
               </button>
               <button type="button" class="mode-choice active-casual" data-action="incorporate" data-form="gmbh" ${g.cash < 13000 ? 'disabled' : ''}>
-                <strong>🏗️ Operative Bauträger-GmbH</strong>
+                <strong>🏗️ Operative Bauträger-GmbH ${noraAdvice.recommendedId === 'gmbh' ? '⭐' : ''}</strong>
                 <div style="color:var(--coral);font-weight:800;">-1.200 € Notar</div>
                 <span style="font-size:0.76rem;color:var(--text-body);">Klassische Handels- &amp; Bauträgergesellschaft für unbegrenzte WEG-Einzelverkäufe.</span>
               </button>
               <button type="button" class="mode-choice" data-action="incorporate" data-form="ug">
-                <strong>🐣 Schlanke Immobilien-UG</strong>
+                <strong>🐣 Schlanke Immobilien-UG ${noraAdvice.recommendedId === 'ug' ? '⭐' : ''}</strong>
                 <div style="color:var(--coral);font-weight:800;">-500 € Notar</div>
                 <span style="font-size:0.76rem;color:var(--text-body);">Minimaler Gründungsaufwand; später im Steuer-Cockpit in vvGmbH/Holding umwandelbar.</span>
               </button>
@@ -4120,12 +4130,13 @@ function renderOverlays() {
     }
     return `
       <div class="overlay-backdrop" role="dialog" aria-modal="true">
-        <div class="modal-box" style="max-width:600px;">
+        <div class="modal-box" style="max-width:640px;">
           <span style="font-size:0.8rem;font-weight:800;color:var(--brand-indigo);">⚖️ Handelsregister</span>
           <h2 style="margin:6px 0 8px;">Rechtsform für ${esc(g.companyName)} wählen</h2>
-          <div class="mode-duo" style="margin-top:14px;">
-            <button type="button" class="mode-choice active-casual" data-action="incorporate" data-form="ug"><strong>🐣 UG (haftungsbeschränkt)</strong><div style="color:var(--coral);font-weight:800;">-500 €</div><span style="font-size:0.78rem;">Schont dein Startkapital optimal.</span></button>
-            <button type="button" class="mode-choice active-ceo" data-action="incorporate" data-form="gmbh" ${g.cash < 13000 ? 'disabled' : ''}><strong>🏛️ GmbH</strong><div style="color:var(--coral);font-weight:800;">-1.200 € (ab 13k €)</div><span style="font-size:0.78rem;">+6 Strahlkraft &amp; +8 % Bewertungs-Vertrauen.</span></button>
+          ${noraBox}
+          <div class="mode-duo" style="margin-top:12px;">
+            <button type="button" class="mode-choice active-casual" data-action="incorporate" data-form="ug"><strong>🐣 UG (haftungsbeschränkt) ${noraAdvice.recommendedId === 'ug' ? '⭐' : ''}</strong><div style="color:var(--coral);font-weight:800;">-500 €</div><span style="font-size:0.78rem;">Schont dein Startkapital optimal.</span></button>
+            <button type="button" class="mode-choice active-ceo" data-action="incorporate" data-form="gmbh" ${g.cash < 13000 ? 'disabled' : ''}><strong>🏛️ GmbH ${noraAdvice.recommendedId === 'gmbh' ? '⭐' : ''}</strong><div style="color:var(--coral);font-weight:800;">-1.200 € (ab 13k €)</div><span style="font-size:0.78rem;">+6 Strahlkraft &amp; +8 % Bewertungs-Vertrauen.</span></button>
           </div>
         </div>
       </div>
@@ -4241,13 +4252,24 @@ function renderOverlays() {
     const to = ensureTaxOffice(g);
     const curForm = getLegalFormDef(g.legalForm);
     const shieldLeft = Math.max(0, (to.shieldUntilMonth || 0) - g.month);
-    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:900px;max-height:90vh;overflow-y:auto;">
+    const mTax = computeMetrics(g);
+    const noraAdvice = getNoraLegalFormAdvice(g, mTax);
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:960px;max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div>
           <h2 style="margin:0;">⚖️ Gesellschaftsformen &amp; Finanzamt</h2>
           <span style="font-size:0.8rem;color:var(--text-muted);">Aktuelle Rechtsform: <strong>${curForm.emoji} ${esc(curForm.name)}</strong> · Kasse: <strong>${formatCompactEUR(g.cash)}</strong></span>
         </div>
         <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+      </div>
+
+      <div style="display:flex;gap:10px;align-items:flex-start;padding:10px 13px;border-radius:14px;background:linear-gradient(135deg,#eef2ff,#ecfdf5);border:1.5px solid #6366f1;margin:12px 0 10px;">
+        <div style="width:46px;height:46px;border-radius:12px;overflow:hidden;border:2px solid #818cf8;flex-shrink:0;">${renderCharacterAvatar('nova-ai-chief', '🤖', '#ddd6fe')}</div>
+        <div style="font-size:0.79rem;line-height:1.45;">
+          <div style="font-weight:800;color:var(--brand-indigo);">🤖 ${esc(noraAdvice.title)}</div>
+          <div style="color:var(--text-body);margin-top:2px;">${esc(noraAdvice.reason)}</div>
+          <div style="font-size:0.73rem;color:var(--text-muted);margin-top:3px;">💡 ${esc(noraAdvice.alternative)}</div>
+        </div>
       </div>
 
       <div style="margin:12px 0;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#fffbeb,#eff6ff);border:1.5px solid #f59e0b;color:#0f172a;">
@@ -4264,12 +4286,13 @@ function renderOverlays() {
       </div>
 
       <h3 style="margin:12px 0 8px;font-size:0.98rem;">🏛️ Alle 13 deutschen Gesellschaftsformen (mit allen Vor- &amp; Nachteilen)</h3>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(390px,1fr));gap:10px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:10px;">
         ${LEGAL_FORMS_CATALOG.map((lf) => {
           const isCur = g.legalForm === lf.id;
-          return `<div class="legal-card ${isCur ? 'current' : ''}">
+          const isRec = noraAdvice.recommendedId === lf.id;
+          return `<div class="legal-card ${isCur ? 'current' : ''}" style="${isRec && !isCur ? 'border:2px solid #6366f1;background:#f5f3ff;' : ''}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-              <strong>${lf.emoji} ${esc(lf.name)}</strong>
+              <strong>${lf.emoji} ${esc(lf.name)} ${isRec ? '<span class="rank-badge" style="background:#4f46e5;color:#fff;">⭐ NORAS TIPP</span>' : ''}</strong>
               ${isCur ? '<span class="focus-badge" style="background:#d1fae5;color:#065f46;">AKTIV</span>' : `<button type="button" class="btn-soft" style="padding:4px 9px;font-size:0.74rem;" data-action="switch-legal-form" data-form="${lf.id}">Wechseln (-${formatCompactEUR(lf.setupFee)})</button>`}
             </div>
             <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px;">

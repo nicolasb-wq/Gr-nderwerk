@@ -246,12 +246,12 @@ export const ASSISTANT_TASKS = [
   {
     id: 'autoCare',
     name: '💚 Personal-Fürsorge & Burnout-Schutz',
-    desc: 'Nova führt automatisch fällige 1-on-1-Gespräche und gönnt erschöpften Mitarbeitenden (Stress > 75 %) rechtzeitig Erholung.'
+    desc: 'Nora führt automatisch fällige 1-on-1-Gespräche und gönnt erschöpften Mitarbeitenden (Stress > 75 %) rechtzeitig Erholung.'
   },
   {
     id: 'autoTrainPromo',
     name: '🎓 Akademie- & Beförderungs-Begleitung',
-    desc: 'Bei Kassenpuffer > 35.000 € bucht Nova sinnvoll Weiterbildungen und meldet/vollzieht verdiente Beförderungen.'
+    desc: 'Bei Kassenpuffer > 35.000 € bucht Nora sinnvoll Weiterbildungen und meldet/vollzieht verdiente Beförderungen.'
   },
   {
     id: 'autoTaxGrants',
@@ -323,7 +323,7 @@ export function createInitialMarketingState() {
 
 export function createInitialAssistantState() {
   return {
-    name: 'Nova',
+    name: 'Nora',
     level: 1, // Stufe 1..4 (höhere Stufe = mehr gleichzeitige Autopiloten + stärkere Sofort-Aufgabe)
     directTaskUsedMonth: 0,
     autopilots: {
@@ -334,7 +334,7 @@ export function createInitialAssistantState() {
       autoSublease: true
     },
     recentActions: [
-      '👋 Hallo! Ich bin Nova, deine Stabschefin. Ich behalte Steuern, Team, Marketing und deine Work-Life-Balance im Blick!'
+      '👋 Hallo! Ich bin Nora, deine Stabschefin. Ich behalte Steuern, Team, Marketing und deine Work-Life-Balance im Blick!'
     ]
   };
 }

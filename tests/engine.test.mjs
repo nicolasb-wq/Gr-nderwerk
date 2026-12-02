@@ -515,7 +515,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '19.0.0');
+  assert.equal(info.currentVersion, '20.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1005,7 +1005,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '19.0.0');
+  assert.equal(CURRENT_APP_VERSION, '20.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1435,5 +1435,31 @@ test('v19.0 Alternder Avatar, echtes Jahres-Vorspulen (2J/5J), Meister-/Studienp
   assert.ok(lb.myRank >= 1 && lb.myRank <= lb.totalPlayers, 'Exakter Platz #X berechnet');
   assert.equal(lb.myEntry.username, 'NicoPro', 'Eigener Spielername gelistet');
 });
+
+test('v20.0 Assistentin Nora, situative Rechtsform-Empfehlung & BitLife/Auswandern-Absturz-Schutz', async () => {
+  const { getNoraLegalFormAdvice } = await import('../public/js/legal_and_tax.js');
+
+  const g = createNewGame({ mode: 'ceo', founderName: 'NoraTest', companyName: 'Testwerk', ideaId: 'ecom-marke', archetypeId: 'serien-profi' });
+  assert.equal(g.assistant.name, 'Nora', 'Assistentin heißt jetzt Nora');
+
+  // Situative Empfehlungen prüfen
+  g.cash = 1000;
+  assert.equal(getNoraLegalFormAdvice(g, { valuation: 10000, impactMultiplier: 1 }).recommendedId, 'einzel');
+  g.cash = 12000;
+  assert.equal(getNoraLegalFormAdvice(g, { valuation: 50000, impactMultiplier: 1 }).recommendedId, 'ug');
+  g.cash = 40000;
+  assert.equal(getNoraLegalFormAdvice(g, { valuation: 150000, impactMultiplier: 1 }).recommendedId, 'gmbh');
+  g.cash = 220000;
+  assert.equal(getNoraLegalFormAdvice(g, { valuation: 800000, impactMultiplier: 1 }).recommendedId, 'holding');
+
+  const gImmo = createNewGame({ mode: 'ceo', founderName: 'ImmoNora', companyName: 'Immo GmbH', ideaId: 'immo-bestand', archetypeId: 'serien-profi' });
+  gImmo.cash = 50000;
+  assert.equal(getNoraLegalFormAdvice(gImmo, { valuation: 100000, impactMultiplier: 1 }).recommendedId, 'vvgmbh');
+
+  // Regressionsschutz: renderPrivateDeepSubTab definiert m = computeMetrics(g) (kein Absturz bei BitLife & Auswandern!)
+  const appSrc = await readFile(new URL('../public/js/app.js', import.meta.url), 'utf8');
+  assert.ok(appSrc.includes('function renderPrivateDeepSubTab(g, tab) {\n  const d = ensurePrivateDeep(g);\n  const life = g.privateLife;\n  const m = computeMetrics(g);'));
+});
+
 
 

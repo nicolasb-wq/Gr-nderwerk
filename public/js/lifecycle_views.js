@@ -46,9 +46,9 @@ export function renderFloatingControlDock(g, m) {
     <div class="floating-control-dock" role="region" aria-label="Monats-Steuerung">
       ${
         showNova
-          ? `<button type="button" class="dock-nova-btn" data-action="open-nova" title="Assistentin Nova öffnen">
+          ? `<button type="button" class="dock-nova-btn" data-action="open-nova" title="Assistentin Nora öffnen">
               ${g.assistant.directTaskUsedMonth !== g.month ? '<span class="nova-pulse"></span>' : ''}
-              <span>🤖 Nova</span>
+              <span>🤖 Nora</span>
             </button>`
           : ''
       }
@@ -721,7 +721,7 @@ export function renderCareerAndEduView(g, m, renderTopGameBar) {
               <div class="white-panel" style="border:2px solid #10b981;background:linear-gradient(135deg,#ecfdf5,#ffffff);">
                 <h3>🏛️ Großes GründerWerk-Unternehmen gründen (ab 18)</h3>
                 <p style="font-size:0.79rem;color:var(--text-body);margin-top:0;">
-                  Schalte den kompletten GründerWerk-Tower frei (Team, Steuern, Immobilien-Portfolio, 5-Phasen-Bauträger, Börsengang &amp; Nova)! Deine erlernten Berufs-Perks werden automatisch übernommen!
+                  Schalte den kompletten GründerWerk-Tower frei (Team, Steuern, Immobilien-Portfolio, 5-Phasen-Bauträger, Börsengang &amp; Nora)! Deine erlernten Berufs-Perks werden automatisch übernommen!
                 </p>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
                   ${STARTUP_IDEAS.map((idea) => {

@@ -1,7 +1,16 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '19.0.0';
+export const CURRENT_APP_VERSION = '20.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '20.0.0',
+    title: 'Assistentin Nora, situative Rechtsform-Empfehlung, Vollbild-Layout & BitLife/Auswandern-Fix',
+    highlights: [
+      '🐛 Absturz beim Öffnen von „Auswandern, BitLife & Lizenzen“ behoben (fehlende Metrik-Referenz) — Auswandern, Wegzugssteuer & Familienrat funktionieren jetzt wieder 100 % stabil!',
+      '🤖 Assistentin heißt jetzt Nora und gibt dir bei jeder Rechtsform-Wahl (Notariat & alle 13 Gesellschaftsformen) eine konkrete Empfehlung passend zu Kapital, Branche & Gemeinwohl!',
+      '🖥️ Vollbild-Responsivität: Der Spielbereich, die Topbar, alle Räume & das Dock passen sich jetzt dynamisch an jede Bildschirmgröße an!'
+    ]
+  },
   {
     version: '19.0.0',
     title: 'Alternder Avatar, echtes Jahres-Vorspulen, Meister-/Studienpflicht, Umschulung & Live-Bestenliste',
