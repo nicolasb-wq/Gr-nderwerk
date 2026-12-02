@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
-import { readFile, writeFile, mkdir, stat, readdir } from 'node:fs/promises';
+import { readFile, writeFile, appendFile, mkdir, stat, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, join, normalize, relative, resolve } from 'node:path';
@@ -12,6 +12,29 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = join(__dirname, 'public');
 const DATA_DIR = join(__dirname, 'data');
 const LEADERBOARD_FILE = join(DATA_DIR, 'leaderboard.json');
+const CRASH_LOG_FILE = join(DATA_DIR, 'crash-reports.log');
+
+async function logCrashEntry(entry) {
+  try {
+    await mkdir(DATA_DIR, { recursive: true });
+    await appendFile(CRASH_LOG_FILE, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`, 'utf8');
+  } catch {
+    // ignore
+  }
+}
+
+// Verhindert, dass ein einzelner Netzwerk- oder Dateifehler den gesamten Server beendet!
+if (!process.__gwCrashGuardInstalled) {
+  process.__gwCrashGuardInstalled = true;
+  process.on('uncaughtException', (err) => {
+    console.error('[GründerWerk Server-Schutz] uncaughtException:', err?.message || err);
+    logCrashEntry({ kind: 'server-uncaught', message: err?.message || String(err), stack: err?.stack || '' });
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[GründerWerk Server-Schutz] unhandledRejection:', reason?.message || reason);
+    logCrashEntry({ kind: 'server-rejection', message: reason?.message || String(reason), stack: reason?.stack || '' });
+  });
+}
 const mpStore = createMultiplayerStore(join(DATA_DIR, 'multiplayer.json'));
 const PORT = Number(process.env.PORT || 4173);
 
@@ -316,6 +339,29 @@ const server = createServer(async (req, res) => {
         'Cache-Control': 'no-cache'
       });
       res.end(data);
+      return;
+    }
+
+    if (url.pathname === '/api/crash-report' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) { body += chunk; if (body.length > 16_000) break; }
+      let payload = {};
+      try { payload = JSON.parse(body || '{}'); } catch {}
+      await logCrashEntry(payload);
+      res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (url.pathname === '/api/crash-report' && req.method === 'GET') {
+      let lines = [];
+      try {
+        if (existsSync(CRASH_LOG_FILE)) {
+          lines = (await readFile(CRASH_LOG_FILE, 'utf8')).trim().split('\n').filter(Boolean).slice(-20).map((l) => { try { return JSON.parse(l); } catch { return { message: l }; } });
+        }
+      } catch {}
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, reports: lines.reverse() }));
       return;
     }
 

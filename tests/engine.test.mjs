@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '13.0.0');
+  assert.equal(info.currentVersion, '13.1.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,7 +1000,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '13.0.0');
+  assert.equal(CURRENT_APP_VERSION, '13.1.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1059,4 +1059,12 @@ test('v13.0 45er-Masterplan komplett & Offline/Lokal-Multiplayer-Fallback', asyn
   assert.equal(rMsg.ok, true);
   const rList = localMpRequest('/messages?channel=global', { method: 'GET', token: rReg.token }, st);
   assert.equal(rList.messages.length, 1);
+});
+
+test('v13.1 CrashGuard: Fehlerbericht aufzeichnen & formatieren', async () => {
+  const { recordCrashReport, formatCrashReportForChat } = await import('../public/js/crashguard.js');
+  const rep = recordCrashReport({ kind: 'test-crash', version: '13.1.0', screen: 'play', view: 'tower', message: 'Testfehler' });
+  assert.equal(rep.kind, 'test-crash');
+  const txt = formatCrashReportForChat(rep);
+  assert.ok(txt.includes('Testfehler') && txt.includes('v13.1.0'));
 });

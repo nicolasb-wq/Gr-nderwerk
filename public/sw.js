@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v13.0';
+const CACHE_NAME = 'gruenderwerk-app-v13.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -28,10 +28,13 @@ const CORE_ASSETS = [
   './js/expansions.js',
   './js/changelog.js',
   './js/masterplan.js',
+  './js/crashguard.js',
   './js/changelog.js',
   './js/masterplan.js',
+  './js/crashguard.js',
   './js/changelog.js',
-  './js/masterplan.js'
+  './js/masterplan.js',
+  './js/crashguard.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -59,8 +62,9 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.includes('/api/')) return;
 
   // Network-first mit Offline-Cache-Fallback (so bleiben Updates immer frisch, und offline läuft die App weiter!)
+  const fetchReq = url.pathname.endsWith('.js') ? new Request(req, { cache: 'no-store' }) : req;
   event.respondWith(
-    fetch(req)
+    fetch(fetchReq)
       .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const copy = res.clone();

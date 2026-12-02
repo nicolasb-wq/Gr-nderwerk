@@ -1,7 +1,17 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '13.0.0';
+export const CURRENT_APP_VERSION = '13.1.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '13.1.0',
+    title: 'Absturz-Schutz, Selbstheilung & Freeze-Watchdog',
+    highlights: [
+      '🛡️ Render- & Klick-Error-Boundary: Einzelne Fehler frieren das Spiel nicht mehr ein — Notfall-Wiederherstellung rettet deinen Spielstand',
+      '🖥️ Server-Crash-Schutz (uncaughtException/unhandledRejection): Der lokale Server bricht bei Netzwerk-/Dateifehlern nicht mehr ab',
+      '🔄 Service-Worker JS-Fix (no-store): Verhindert Modul-Konflikte & Weißbildschirme nach Updates',
+      '🚨 Automatischer Freeze-Watchdog & Crash-Protokoll (/api/crash-report + 1-Klick-Fehlerbericht im Update-Center)'
+    ]
+  },
   {
     version: '13.0.0',
     title: '45er-Suchtfaktor-Masterplan komplett & Online/Lokal-Multiplayer',
