@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=13.1.2';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -333,8 +333,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '13.1.1',
-    latestVersion: '13.1.1',
+    currentVersion: '13.1.2',
+    latestVersion: '13.1.2',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -3980,6 +3980,7 @@ function render() {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
         <button type="button" class="btn-primary" data-action="recover-safe">🔄 Sicher wiederherstellen</button>
         <button type="button" class="btn-soft" data-action="copy-crash-report">📋 Fehlerbericht kopieren</button>
+        <button type="button" class="btn-soft" data-action="hard-reload">🧹 Cache leeren &amp; neu laden</button>
       </div>
     </div>`;
   }
@@ -5508,6 +5509,19 @@ document.addEventListener('click', async (e) => {
       showToast('📋 Fehlerbericht kopiert — füge ihn direkt im Chat ein!');
       break;
     }
+    case 'hard-reload':
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch {}
+      location.reload();
+      break;
     case 'dismiss-crash':
       ui.lastCrash = null;
       render();

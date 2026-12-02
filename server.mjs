@@ -336,7 +336,7 @@ const server = createServer(async (req, res) => {
       const ext = extname(resolvedFile).toLowerCase();
       res.writeHead(200, {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'Cache-Control': 'no-cache'
+        'Cache-Control': 'no-store, no-cache, must-revalidate'
       });
       res.end(data);
       return;
@@ -448,7 +448,7 @@ const server = createServer(async (req, res) => {
     const ext = extname(filePath).toLowerCase();
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-cache'
+      'Cache-Control': 'no-store, no-cache, must-revalidate'
     });
     res.end(content);
   } catch (err) {
