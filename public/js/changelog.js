@@ -1,9 +1,9 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '14.0.0';
+export const CURRENT_APP_VERSION = '14.0.1';
 
 export const RELEASE_NOTES = [
   {
-    version: '14.0.0',
+    version: '14.0.1',
     title: 'Tiefes Privatleben: Familie, Alltag, Hobbys, Reisen & ETF-Vorsorge',
     highlights: [
       '🏡 Aufgeräumte 4-Tab-Struktur im Privatleben (Zuhause & Haushalt · Familie & Haustiere · Alltag, Hobbys & Reisen · Privat-Finanzen & Erbe)',

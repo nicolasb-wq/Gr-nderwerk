@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=14.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=14.0.1';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -350,8 +350,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '14.0.0',
-    latestVersion: '14.0.0',
+    currentVersion: '14.0.1',
+    latestVersion: '14.0.1',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
