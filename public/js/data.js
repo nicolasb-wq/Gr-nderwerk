@@ -544,7 +544,7 @@ export const EMPLOYEE_GOALS = [
 
 export const EMPLOYEE_WISHES = [
   { id: 'wish_remote', text: 'Wünscht sich Flexibilität (Hybrid oder Remote)', check: (e) => e.workModel === 'hybrid' || e.workModel === 'remote' || e.workModel === 'fourday' },
-  { id: 'wish_course', text: 'Möchte eine Weiterbildung absolvieren', check: (e) => e.coursesDone.length >= 1 },
+  { id: 'wish_course', text: 'Möchte eine Weiterbildung absolvieren', check: (e) => (e.coursesDone || []).length >= 1 },
   { id: 'wish_esop', text: 'Träumt von echter Mitarbeiterbeteiligung (ESOP)', check: (e) => e.esopShares > 0 },
   { id: 'wish_fourday', text: 'Wünscht sich 4-Tage-Fokuswoche für mehr Erholung', check: (e) => e.workModel === 'fourday' }
 ];
@@ -1031,7 +1031,7 @@ export const MILESTONES = [
   { id: 'm1krev', title: 'Erziele 1.000 € Monatsumsatz', targetRoom: 'hype', check: (s, m) => m.revenue >= 1000, rewardText: '+2.500 € Aufbauprämie', apply: (s) => { s.cash += 2500; } },
   { id: 'mhire1', title: 'Stelle deine erste Fachkraft persönlich ein', targetRoom: 'people', check: (s) => s.employees.length >= 1, rewardText: '+2.500 € Einstellungszuschuss', apply: (s) => { s.cash += 2500; } },
   { id: 'mlvl4', title: 'Entwickle dein Produkt auf Stufe 4', targetRoom: 'lab', check: (s) => s.productLevel >= 4, rewardText: '+10 Strahlkraft & +2 Wissen', apply: (s) => { s.hype = Math.min(100, s.hype + 10); s.knowledge += 2; } },
-  { id: 'mpromo1', title: 'Bilde jemanden weiter oder sprich eine Beförderung aus', targetRoom: 'people', check: (s) => s.employees.some((e) => e.coursesDone.length > 0 || e.seniority >= 1), rewardText: '+8 Strahlkraft & Top-Arbeitgeber-Ruf', apply: (s) => { s.hype = Math.min(100, s.hype + 8); } },
+  { id: 'mpromo1', title: 'Bilde jemanden weiter oder sprich eine Beförderung aus', targetRoom: 'people', check: (s) => s.employees.some((e) => (e.coursesDone || []).length > 0 || e.seniority >= 1), rewardText: '+8 Strahlkraft & Top-Arbeitgeber-Ruf', apply: (s) => { s.hype = Math.min(100, s.hype + 8); } },
   { id: 'mprop', title: 'Beziehe ein größeres Büro oder kaufe eine Immobilie', targetRoom: 'bank', check: (s) => s.realEstate.hqId !== 'coworking' || s.realEstate.investmentProps.length > 0, rewardText: '+5.000 € Standort-Bonus', apply: (s) => { s.cash += 5000; } },
   { id: 'mimpact2', title: 'Erreiche mindestens 1,80x Gemeinwohl-Faktor', targetRoom: 'impact', check: (s, m) => m.impactMultiplier >= 1.8, rewardText: '+12 Strahlkraft', apply: (s) => { s.hype = Math.min(100, s.hype + 12); } },
   { id: 'mmvp', title: 'Erreiche Marktreife-Vorstufe (Produkt Stufe 11)', targetRoom: 'lab', check: (s) => s.productLevel >= 11, rewardText: '+12.000 € Innovationspreis', apply: (s) => { s.cash += 12000; } },
