@@ -3390,13 +3390,14 @@ function renderWorld3DView(g, m) {
        </div>`
     : '';
 
+  const season = getSeasonTheme(g.month);
   return `
     <div class="game-shell world3d-shell">
       ${renderTopGameBar(g, m)}
       <div class="world3d-stage">
         <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
         <div class="world3d-top-hint">
-          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1–5 · Begehbare Welt &amp; Eigene 3D-Modelle)</span>
+          <span>🌍 <strong>GründerKiez 3D</strong> · ${esc(season.label)}</span>
           <span>🖱️ Klick auf Möbel/Boden = Hinlaufen &amp; Benutzen · Ziehen = Kamera · WASD = Laufen</span>
         </div>
         <div id="world3d-hover-tip" class="world3d-hover-tip" style="display:none;"></div>

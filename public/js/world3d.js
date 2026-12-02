@@ -4,6 +4,7 @@ import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { OBJLoader } from '../vendor/three/OBJLoader.js';
 import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
+import { getSeasonTheme } from './scenes.js';
 
 export const WORLD_LOCATIONS = [
   {
@@ -220,18 +221,24 @@ function makeSignTexture(text, bg = '#1e1b4b', fg = '#fef08a') {
   });
 }
 
-function createProceduralTextures(isWinter, isAutumn) {
+function createProceduralTextures(seasonId) {
+  const isWinter = seasonId === 'winter';
+  const isAutumn = seasonId === 'autumn';
+  const isSpring = seasonId === 'spring';
+
   const grass = makeCanvasTex(256, 256, (ctx, s) => {
-    ctx.fillStyle = isWinter ? '#dbeafe' : isAutumn ? '#84cc16' : '#4ade80';
+    ctx.fillStyle = isWinter ? '#e2e8f0' : isAutumn ? '#84cc16' : isSpring ? '#4ade80' : '#22c55e';
     ctx.fillRect(0, 0, s, s);
     for (let i = 0; i < 1600; i++) {
       const x = (i * 73) % s;
       const y = (i * 137) % s;
       ctx.fillStyle = isWinter
-        ? i % 2 === 0 ? '#f1f5f9' : '#cbd5e1'
+        ? i % 2 === 0 ? '#f8fafc' : '#cbd5e1'
         : isAutumn
           ? i % 3 === 0 ? '#d97706' : '#65a30d'
-          : i % 2 === 0 ? '#22c55e' : '#86efac';
+          : isSpring
+            ? i % 15 === 0 ? '#f472b6' : i % 2 === 0 ? '#22c55e' : '#86efac'
+            : i % 2 === 0 ? '#16a34a' : '#4ade80';
       ctx.fillRect(x, y, 3, 5);
     }
   }, 18, 18);
@@ -889,16 +896,26 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
 
   let currentState = state;
   const isNight = Boolean(state?.smartphone?.nightMode);
-  const monthInYear = ((state?.month || 1) - 1) % 12;
-  const isWinter = monthInYear === 11 || monthInYear <= 1;
-  const isAutumn = monthInYear >= 8 && monthInYear <= 10;
+  const seasonTheme = getSeasonTheme(state?.month || 1);
+  const seasonId = seasonTheme.id; // 'autumn' | 'winter' | 'spring' | 'summer'
+  const isWinter = seasonId === 'winter';
+  const isAutumn = seasonId === 'autumn';
+  const isSpring = seasonId === 'spring';
 
-  const textures = createProceduralTextures(isWinter, isAutumn);
+  const textures = createProceduralTextures(seasonId);
 
   const scene = new THREE.Scene();
-  const skyColor = isNight ? 0x0f172a : isAutumn ? 0xfde68a : isWinter ? 0xe0f2fe : 0xcfe8ff;
+  const skyColor = isNight
+    ? 0x0f172a
+    : isAutumn
+      ? 0xfde68a
+      : isWinter
+        ? 0xdbeafe
+        : isSpring
+          ? 0xe0f2fe
+          : 0xbae6fd;
   scene.background = new THREE.Color(skyColor);
-  scene.fog = new THREE.FogExp2(skyColor, 0.0042);
+  scene.fog = new THREE.FogExp2(skyColor, isWinter ? 0.0055 : 0.004);
 
   const width = Math.max(320, containerEl.clientWidth || 960);
   const height = Math.max(360, containerEl.clientHeight || 560);
@@ -912,7 +929,7 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = isNight ? 0.94 : 1.08;
+  renderer.toneMappingExposure = isNight ? 0.94 : isWinter ? 1.02 : 1.1;
   containerEl.innerHTML = '';
   containerEl.appendChild(renderer.domElement);
 
@@ -929,14 +946,16 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   controls.maxDistance = 95;
 
   const hemi = new THREE.HemisphereLight(
-    isNight ? 0x6366f1 : 0xfffbeb,
-    isNight ? 0x1e293b : 0x4ade80,
-    isNight ? 0.65 : 0.95
+    isNight ? 0x6366f1 : isAutumn ? 0xfef3c7 : 0xfffbeb,
+    isNight ? 0x1e293b : isWinter ? 0xcbd5e1 : 0x4ade80,
+    isNight ? 0.65 : isWinter ? 0.85 : 1.0
   );
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(isNight ? 0x93c5fd : 0xfff7ed, isNight ? 0.6 : 1.55);
-  sun.position.set(44, 66, 36);
+  const sunColor = isNight ? 0x93c5fd : isAutumn ? 0xfdba74 : isWinter ? 0xe0f2fe : isSpring ? 0xfef9c3 : 0xfff7ed;
+  const sunIntensity = isNight ? 0.6 : isAutumn ? 1.3 : isWinter ? 1.1 : isSpring ? 1.5 : 1.75;
+  const sun = new THREE.DirectionalLight(sunColor, sunIntensity);
+  sun.position.set(isAutumn ? 56 : 44, isWinter ? 46 : 66, 36);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 10;
@@ -965,8 +984,9 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   mainRoadV.receiveShadow = true;
   scene.add(mainRoadV);
 
-  for (const bz of [-6.3, 6.3]) addBox(scene, 156, 0.16, 0.6, 0xcbd5e1, 0, 0.08, bz, false);
-  for (const bx of [-6.3, 6.3]) addBox(scene, 0.6, 0.16, 156, 0xcbd5e1, bx, 0.08, 0, false);
+  const curbColor = isWinter ? 0xf8fafc : 0xcbd5e1;
+  for (const bz of [-6.3, 6.3]) addBox(scene, 156, 0.16, 0.6, curbColor, 0, 0.08, bz, false);
+  for (const bx of [-6.3, 6.3]) addBox(scene, 0.6, 0.16, 156, curbColor, bx, 0.08, 0, false);
   for (let i = -2; i <= 2; i++) addBox(scene, 1.1, 0.1, 4.2, 0xf8fafc, i * 2.1, 0.05, 8.2, false);
 
   const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.2, 0.7, 24), mat(0xe2e8f0, 0.65));
@@ -974,22 +994,28 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   fountainBase.receiveShadow = true;
   scene.add(fountainBase);
 
-  const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.3, 0.52, 24), mat(0x38bdf8, 0.1, 0.45));
+  const fountainWater = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.3, 3.3, 0.52, 24),
+    mat(isWinter ? 0xe0f2fe : 0x38bdf8, isWinter ? 0.18 : 0.1, isWinter ? 0.2 : 0.45)
+  );
   fountainWater.position.set(-14, 0.52, 8);
   scene.add(fountainWater);
 
-  // Animierte Wasserfontäne + saisonale Partikel
+  // Animierte Wasserfontäne (außer im Winter!) + saisonale Partikel (Schnee / Herbstlaub / Frühlingsblüten)
   const particles = [];
-  for (let i = 0; i < 16; i++) {
-    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), mat(0xbae6fd, 0.1, 0.3));
-    drop.position.set(-14 + Math.cos(i) * 0.6, 1.0, 8 + Math.sin(i) * 0.6);
-    scene.add(drop);
-    particles.push({ mesh: drop, phase: i * 0.45, mode: 'fountain' });
+  if (!isWinter) {
+    for (let i = 0; i < 16; i++) {
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), mat(0xbae6fd, 0.1, 0.3));
+      drop.position.set(-14 + Math.cos(i) * 0.6, 1.0, 8 + Math.sin(i) * 0.6);
+      scene.add(drop);
+      particles.push({ mesh: drop, phase: i * 0.45, mode: 'fountain' });
+    }
   }
-  if (isWinter || isAutumn) {
-    const pCol = isWinter ? 0xffffff : 0xf59e0b;
-    for (let i = 0; i < 45; i++) {
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), mat(pCol, 0.8));
+  if (isWinter || isAutumn || isSpring) {
+    const pCol = isWinter ? 0xffffff : isAutumn ? 0xf59e0b : 0xf472b6;
+    const count = isWinter ? 55 : isAutumn ? 40 : 28;
+    for (let i = 0; i < count; i++) {
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(isWinter ? 0.14 : 0.12, 6, 6), mat(pCol, 0.8));
       fl.position.set((Math.random() - 0.5) * 90, 4 + Math.random() * 18, (Math.random() - 0.5) * 90);
       scene.add(fl);
       particles.push({ mesh: fl, phase: Math.random() * 6, mode: 'fall' });
