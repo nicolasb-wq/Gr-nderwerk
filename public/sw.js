@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v8-3d';
+const CACHE_NAME = 'gruenderwerk-app-v8.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,9 @@ const CORE_ASSETS = [
   './vendor/three/three.core.js',
   './vendor/three/three.module.js',
   './vendor/three/OrbitControls.js',
+  './vendor/three/GLTFLoader.js',
+  './vendor/three/BufferGeometryUtils.js',
+  './vendor/three/SkeletonUtils.js',
   './js/world3d.js',
   './js/app.js',
   './js/engine.js',

@@ -234,8 +234,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '8.0.0',
-    latestVersion: '8.0.0',
+    currentVersion: '8.1.0',
+    latestVersion: '8.1.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -353,7 +353,9 @@ async function applyAppUpdate() {
         return;
       }
       ui.update.applying = false;
-      ui.update.statusMessage = data.message || '❌ Update fehlgeschlagen — nutze bitte den Terminal-Befehl unten.';
+      ui.update.statusMessage = data.output
+        ? `${data.message || '❌ Update fehlgeschlagen.'} (${String(data.output).slice(0, 220)})`
+        : data.message || '❌ Update fehlgeschlagen — nutze bitte den Terminal-Befehl unten.';
       render();
       return;
     } catch {
@@ -3296,9 +3298,10 @@ function renderWorld3DView(g, m) {
       <div class="world3d-stage">
         <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
         <div class="world3d-top-hint">
-          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1–3 · Begehbare Innenräume)</span>
-          <span>🖱️ Klick auf Boden/Ins Haus = Hinlaufen · Ziehen = Kamera · Scroll = Zoom · WASD = Laufen</span>
+          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1–4 · Interaktive Objekte &amp; Realismus)</span>
+          <span>🖱️ Klick auf Möbel/Boden = Hinlaufen &amp; Benutzen · Ziehen = Kamera · WASD = Laufen</span>
         </div>
+        <div id="world3d-hover-tip" class="world3d-hover-tip" style="display:none;"></div>
         <div id="world3d-near-slot">${nearHtml}</div>
         <div class="world3d-quickbar">
           <button type="button" class="icon-pill-btn" data-action="world3d-center">🎯 Figur</button>
@@ -3309,6 +3312,24 @@ function renderWorld3DView(g, m) {
       </div>
     </div>
   `;
+}
+
+function openWorldLocationView(locId) {
+  if (!ui.game) return;
+  const loc = WORLD_LOCATIONS.find((l) => l.id === locId);
+  if (!loc) return;
+  const isLc = Boolean(ui.game.lifecycle?.enabled);
+  let target = isLc ? loc.view : loc.classicView;
+  if (target === 'school' && isLc && !ui.game.lifecycle.school?.inSchool) target = 'education';
+  if (target === 'tower' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'life-hub';
+  if (target === 'immo-hub' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'privatelife';
+  if (target.startsWith('room:')) {
+    const roomId = target.split(':')[1];
+    ui.game.view = isLc && !ui.game.lifecycle.hasBigCompany ? 'life-hub' : roomId;
+  } else {
+    ui.game.view = target;
+  }
+  render();
 }
 
 function render() {
@@ -3365,6 +3386,40 @@ function render() {
     const host = document.getElementById('world3d-canvas-host');
     if (host) {
       activeWorld3D = mountWorld3D(host, ui.game, {
+        onHoverInteractive(meta) {
+          const tip = document.getElementById('world3d-hover-tip');
+          if (!tip) return;
+          if (meta) {
+            tip.textContent = meta.label;
+            tip.style.display = 'block';
+          } else {
+            tip.style.display = 'none';
+          }
+        },
+        onInteractObject(meta) {
+          if (!ui.game || !meta) return;
+          playTone('action');
+          if (meta.actionType === 'open-phone-app') {
+            if (!ui.game.smartphone?.isOpen) toggleSmartphoneOpen(ui.game);
+            switchSmartphoneApp(ui.game, meta.phoneApp || 'home');
+            saveGame();
+            render();
+          } else if (meta.actionType === 'open-phone-chat') {
+            if (!ui.game.smartphone?.isOpen) toggleSmartphoneOpen(ui.game);
+            switchSmartphoneApp(ui.game, 'chat', meta.contactId || 'parents');
+            saveGame();
+            render();
+          } else if (meta.actionType === 'open-view') {
+            const isLc = Boolean(ui.game.lifecycle?.enabled);
+            let tv = meta.targetView;
+            if (tv === 'school' && isLc && !ui.game.lifecycle.school?.inSchool) tv = 'education';
+            if (tv === 'life-hub' && !isLc) tv = 'privatelife';
+            ui.game.view = tv;
+            render();
+          } else if (meta.actionType === 'open-location') {
+            openWorldLocationView(meta.locId);
+          }
+        },
         onNearLocationChange(loc) {
           nearWorldLocation = loc;
           const slot = document.getElementById('world3d-near-slot');

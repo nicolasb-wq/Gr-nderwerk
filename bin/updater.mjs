@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -142,9 +142,16 @@ export async function applyUpdateNow() {
     if (local.installMode === 'git') {
       res = await runExec('git', ['pull', '--ff-only', 'origin', 'main']);
     } else {
-      const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      const nodeDir = dirname(process.execPath);
+      const winNpm = join(nodeDir, 'npm.cmd');
+      const npmBin = process.platform === 'win32' ? (existsSync(winNpm) ? winNpm : 'npm.cmd') : 'npm';
+      const extraWinPaths =
+        process.platform === 'win32'
+          ? `${nodeDir};${process.env.APPDATA ? join(process.env.APPDATA, 'npm') : ''};C:\\Program Files\\nodejs;${process.env.PATH || process.env.Path || ''}`
+          : process.env.PATH;
       res = await runExec(npmBin, ['install', '-g', GITHUB_TARBALL_URL, '--force'], {
-        shell: process.platform === 'win32'
+        shell: process.platform === 'win32',
+        env: { ...process.env, PATH: extraWinPaths }
       });
     }
 
