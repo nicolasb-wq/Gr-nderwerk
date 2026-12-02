@@ -8,7 +8,7 @@ import { maybeTriggerSeasonEvent } from './dynasty.js';
 export const ONBOARDING_STEPS = [
   { id: 'month', icon: '🗓️', label: 'Schließe deinen ersten Monat ab', reward: 500 },
   { id: 'phone', icon: '📱', label: 'Öffne dein GründerPhone', reward: 300 },
-  { id: 'world3d', icon: '🌍', label: 'Erkunde die 3D-Welt', reward: 300 }
+  { id: 'strategy', icon: '🃏', label: 'Öffne dein Strategie-Deck', reward: 300 }
 ];
 
 const GOAL_DEADLINE_MONTHS = 4;

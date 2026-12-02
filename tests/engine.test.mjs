@@ -94,7 +94,6 @@ test('Keinerlei Namens-Hinweise auf die Referenz-Webseite in allen Modulen (inkl
     'public/js/sector_profiles.js',
     'public/js/operations_and_growth.js',
     'public/js/scenes.js',
-    'public/js/world3d.js',
     'public/js/engine.js',
     'public/js/app.js',
     'public/js/avatars.js',
@@ -511,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '9.0.0');
+  assert.equal(info.currentVersion, '10.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -629,7 +628,7 @@ test('Engagement: Ziele, Serie, Onboarding und Ticker', async () => {
   assert.ok(markEngagementFlag(g, 'phone'));
   assert.equal(markEngagementFlag(g, 'phone'), null);
   assert.equal(g.cash, cashBefore + 300);
-  markEngagementFlag(g, 'world3d');
+  markEngagementFlag(g, 'strategy');
   assert.ok(isOnboardingDone(g));
 
   const b2 = snapshotForEngagement(g);

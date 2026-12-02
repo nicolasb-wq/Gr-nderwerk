@@ -179,8 +179,8 @@ import {
   processEngagementAfterMonth,
   markEngagementFlag,
   isOnboardingDone,
-  getLiveTicker,
-  getCharacterTicker
+  getCharacterTicker,
+  goalProgress
 } from './engagement.js';
 import { describeFx } from './drama.js';
 import {
@@ -207,25 +207,12 @@ import {
   buildShareSummaryText,
   renderCareerCardDataUrl
 } from './dynasty.js';
-import { WORLD_LOCATIONS, CUSTOM_MODEL_SLOTS, mountWorld3D } from './world3d.js';
-
-let activeWorld3D = null;
-let nearWorldLocation = null;
-
-const CUSTOM_MODELS_KEY = 'gruenderwerk_3d_bindings_v1';
-function getCustom3DBindings() {
-  try {
-    return JSON.parse(localStorage.getItem(CUSTOM_MODELS_KEY) || '{}') || {};
-  } catch {
-    return {};
-  }
+const THEME_KEY = 'gruenderwerk_theme_v1';
+function loadDarkMode() {
+  try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
 }
-function saveCustom3DBindings(bindings) {
-  try {
-    localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(bindings || {}));
-  } catch {
-    // ignore
-  }
+function saveDarkMode(val) {
+  try { localStorage.setItem(THEME_KEY, val ? 'dark' : 'light'); } catch {}
 }
 
 const STORAGE_KEY = 'gruenderwerk_save_v6';
@@ -280,6 +267,7 @@ const ui = {
   dynasty: loadDynasty(),
   welcomeBack: null,
   lastEarnedLegacy: 0,
+  darkMode: loadDarkMode(),
   deferredInstallPrompt: null,
   update: {
     checking: false,
@@ -288,8 +276,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '9.0.0',
-    latestVersion: '9.0.0',
+    currentVersion: '10.0.0',
+    latestVersion: '10.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -974,97 +962,64 @@ function renderTopGameBar(g, m) {
   const isLc = Boolean(lc?.enabled);
   const hasBigCo = !isLc || Boolean(lc.hasBigCompany);
   const ageLabel = isLc ? formatAgeLabel(lc.ageMonths) : '';
+  const netFlow = Math.round(m.netCashflow || 0);
+  const unreadPhone = g.smartphone?.unreadCount || 0;
+  const companyViews = new Set(['tower', 'immo-hub', 'costs', 'penthouse', 'chef', 'scale', 'studio', 'lab', 'hype', 'people', 'cafe', 'impact', 'bank']);
+  const lifeViews = new Set(['life-hub', 'school', 'education', 'privatelife', 'job']);
+  const inCompany = companyViews.has(g.view);
+  const inLife = lifeViews.has(g.view);
+
+  const subLinks = [];
+  if (hasBigCo && inCompany) {
+    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'tower' ? 'active' : ''}" data-action="open-view" data-view="tower">🏛️ Zentrale</button>`);
+    if (g.isRealEstateStartup || m.pf.buildingCount > 0 || g.realEstate.devProjects.length > 0) {
+      subLinks.push(`<button type="button" class="sub-pill ${g.view === 'immo-hub' ? 'active' : ''}" data-action="open-immo-hub">🏘️ Portfolio (${m.pf.totalUnits})</button>`);
+    }
+    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'costs' ? 'active' : ''}" data-action="open-view" data-view="costs">💸 Kosten</button>`);
+    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'people' ? 'active' : ''}" data-action="quick-nav" data-room="people">👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})</button>`);
+    subLinks.push(`<button type="button" class="sub-pill" data-action="quick-bank-tab" data-tab="taxes">🧾 Steuern (${(m.effectiveTaxRate * 100).toFixed(0)}%)</button>`);
+    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'penthouse' ? 'active' : ''}" data-action="open-view" data-view="penthouse">🏙️ Imperium</button>`);
+  } else if (inLife) {
+    if (isLc) {
+      subLinks.push(`<button type="button" class="sub-pill ${g.view === 'life-hub' ? 'active' : ''}" data-action="open-view" data-view="life-hub">🌱 Übersicht</button>`);
+      if (lc.school.inSchool) subLinks.push(`<button type="button" class="sub-pill ${g.view === 'school' ? 'active' : ''}" data-action="open-view" data-view="school">🎒 Schule (Ø ${computeGpa(lc.school.grades).toFixed(1)})</button>`);
+      subLinks.push(`<button type="button" class="sub-pill ${g.view === 'education' ? 'active' : ''}" data-action="open-view" data-view="education">🎓 Karriere &amp; Gründung</button>`);
+    }
+    if (g.job.employed) subLinks.push(`<button type="button" class="sub-pill ${g.view === 'job' ? 'active' : ''}" data-action="open-view" data-view="job">💼 Beruf</button>`);
+    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'privatelife' ? 'active' : ''}" data-action="open-view" data-view="privatelife">🏡 Privat (${formatCompactEUR(g.privateLife.savings)})</button>`);
+  }
 
   return `
-    <header class="game-topbar">
-      <div class="topbar-left">
-        <button type="button" class="mini-rocket" style="border:none;" data-action="back-to-tower" title="${hasBigCo ? 'Zum Hauptquartier' : 'Zur Lebens-Zentrale'}">${hasBigCo ? '🏛️' : '🌱'}</button>
-        <strong style="font-size:1.02rem;">GründerWerk</strong>
-        <span style="color:var(--text-body);font-weight:600;font-size:0.88rem;">
-          ${
-            isLc
-              ? `🎂 ${ageLabel}${hasBigCo ? ` · ${idea.emoji} ${esc(g.companyName)} ${formatLegalFormBadge(g)}` : ` · ${esc(g.founderName)}`} · Monat ${g.month}`
-              : `${idea.emoji} ${esc(g.companyName)} ${formatLegalFormBadge(g)} · Monat ${g.month}`
-          }
-        </span>
+    <header class="game-topbar modern-topbar">
+      <div class="topbar-brand">
+        <button type="button" class="mini-rocket" style="border:none;" data-action="back-to-tower" title="Zur Übersicht">${hasBigCo ? idea.emoji : '🌱'}</button>
+        <div>
+          <div class="topbar-title">${esc(hasBigCo ? g.companyName : g.founderName)} <span class="topbar-meta">${isLc ? `🎂 ${ageLabel} · ` : ''}Monat ${g.month}</span></div>
+          <div class="topbar-kpis">
+            <span class="kpi-cash">💶 ${formatCompactEUR(hasBigCo ? g.cash : g.privateLife.savings)}</span>
+            ${hasBigCo ? `<span class="kpi-flow ${netFlow >= 0 ? 'pos' : 'neg'}">${netFlow >= 0 ? '+' : ''}${formatCompactEUR(netFlow)}/M.</span>` : ''}
+          </div>
+        </div>
       </div>
 
-      <div class="topbar-icons">
-        <button type="button" class="icon-pill-btn ${g.view === 'world3d' ? 'highlight' : ''}" style="border-color:#0284c7;color:#0369a1;" data-action="open-view" data-view="world3d" title="Begehbarer 3D-GründerKiez (Phase 1 & 2)">
-          🌍 3D-Welt
+      <nav class="topbar-segments" aria-label="Hauptbereiche">
+        ${hasBigCo ? `<button type="button" class="seg-btn ${inCompany ? 'active' : ''}" data-action="open-view" data-view="tower">🏢 Firma</button>` : ''}
+        <button type="button" class="seg-btn ${inLife ? 'active' : ''}" data-action="open-view" data-view="${isLc ? 'life-hub' : 'privatelife'}">🌱 Leben</button>
+        <button type="button" class="seg-btn ${ui.modal === 'strategy' ? 'active' : ''}" data-action="open-modal" data-modal="strategy">🃏 Strategie</button>
+        <button type="button" class="seg-btn ${ui.modal === 'dynasty' ? 'active' : ''}" data-action="open-modal" data-modal="dynasty">🏛️ Dynastie</button>
+      </nav>
+
+      <div class="topbar-utils">
+        <button type="button" class="util-btn ${g.smartphone?.isOpen ? 'active' : ''}" data-action="toggle-phone" title="GründerPhone öffnen">
+          📱${unreadPhone > 0 ? `<span class="util-dot">${unreadPhone}</span>` : ''}
         </button>
-        ${
-          isLc
-            ? `<button type="button" class="icon-pill-btn ${g.view === 'life-hub' ? 'highlight' : ''}" style="border-color:#059669;color:#047857;" data-action="open-view" data-view="life-hub">
-                🌱 Leben
-              </button>`
-            : ''
-        }
-        ${
-          isLc && hasBigCo
-            ? `<button type="button" class="icon-pill-btn ${g.view === 'tower' ? 'highlight' : ''}" data-action="open-view" data-view="tower">
-                🏛️ Firmen-HQ
-              </button>`
-            : ''
-        }
-        ${
-          isLc && lc.school.inSchool
-            ? `<button type="button" class="icon-pill-btn ${g.view === 'school' ? 'highlight' : ''}" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="open-view" data-view="school">
-                🎒 Schule (${lc.school.gradeClass}. Kl. · Ø ${computeGpa(lc.school.grades).toFixed(1)})
-              </button>`
-            : g.job.employed
-              ? `<button type="button" class="icon-pill-btn ${g.view === 'job' ? 'highlight' : ''}" data-action="open-view" data-view="job">
-                  💼 Hauptberuf (${g.job.hoursPct}%)
-                </button>`
-              : ''
-        }
-        ${
-          isLc
-            ? `<button type="button" class="icon-pill-btn ${g.view === 'education' ? 'highlight' : ''}" data-action="open-view" data-view="education">
-                ${lc.education.active ? `🎓 Studium/Ausb. (${lc.education.monthsDone}/${lc.education.monthsTotal})` : '🎯 Berufe & Gründung'}
-              </button>`
-            : ''
-        }
-        ${
-          hasBigCo
-            ? g.isRealEstateStartup || m.pf.buildingCount > 0 || g.realEstate.devProjects.length > 0
-              ? `<button type="button" class="icon-pill-btn ${g.view === 'immo-hub' ? 'highlight' : ''}" style="border-color:#059669;color:#047857;" data-action="open-immo-hub">
-                  🏘️ Portfolio &amp; Bau (${m.pf.totalUnits} WE · ${g.realEstate.devProjects.length} Bau)
-                </button>`
-              : `<button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="realestate">
-                  🏢 Büro (${m.usedDesks}/${m.hq.maxDesks})
-                </button>`
-            : ''
-        }
-        ${
-          hasBigCo
-            ? `<button type="button" class="icon-pill-btn ${g.view === 'costs' ? 'highlight' : ''}" style="border-color:#e11d48;color:#be123c;" data-action="open-view" data-view="costs" title="Monatskosten exakt aufschlüsseln & direkt senken">
-                💸 Kosten (${formatCompactEUR(m.totalCashOutflow)})
-              </button>`
-            : ''
-        }
-        <button type="button" class="icon-pill-btn ${g.view === 'privatelife' ? 'highlight' : ''}" data-action="open-view" data-view="privatelife">
-          🏡 Privatleben (${formatCompactEUR(g.privateLife.savings)})
-        </button>
-        ${
-          hasBigCo
-            ? `<button type="button" class="icon-pill-btn" data-action="quick-nav" data-room="people">
-                👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})
-              </button>
-              <button type="button" class="icon-pill-btn" data-action="quick-bank-tab" data-tab="taxes">
-                🧾 Steuern (${(m.effectiveTaxRate * 100).toFixed(1)}%)
-              </button>
-              <button type="button" class="icon-pill-btn highlight" data-action="open-view" data-view="penthouse">
-                🏙️ Imperium
-              </button>`
-            : ''
-        }
-        <button type="button" class="icon-pill-btn ${ui.update.updateAvailable ? 'highlight' : ''}" style="${ui.update.updateAvailable ? 'border-color:#059669;color:#047857;' : ''}" data-action="open-update-modal" title="${ui.update.updateAvailable ? `Update verfügbar (v${ui.update.latestVersion})` : `Updates prüfen (v${ui.update.currentVersion})`}">${ui.update.updateAvailable ? '⬆️ Update' : '🔄'}</button>
-        <button type="button" class="icon-pill-btn" data-action="toggle-sound">${isSoundEnabled() ? '🔊' : '🔇'}</button>
-        <button type="button" class="icon-pill-btn" data-action="open-lex" data-key="${g.isRealEstateStartup ? 'vvgmbh' : 'startup'}">📖</button>
-        <button type="button" class="icon-pill-btn" data-action="go-home">🏠</button>
+        <button type="button" class="util-btn" data-action="toggle-theme" title="Hell / Dunkel umschalten">${ui.darkMode ? '☀️' : '🌙'}</button>
+        <button type="button" class="util-btn" data-action="toggle-sound" title="Ton an/aus">${isSoundEnabled() ? '🔊' : '🔇'}</button>
+        <button type="button" class="util-btn ${ui.update.updateAvailable ? 'update-ready' : ''}" data-action="open-update-modal" title="${ui.update.updateAvailable ? `Update v${ui.update.latestVersion} verfügbar` : `Version ${ui.update.currentVersion}`}">${ui.update.updateAvailable ? '⬆️' : '🔄'}</button>
+        <button type="button" class="util-btn" data-action="go-home" title="Startbildschirm">🏠</button>
       </div>
     </header>
+    ${subLinks.length > 1 ? `<div class="sub-nav-bar">${subLinks.join('')}</div>` : ''}
     ${renderEngagementStrip(g)}
   `;
 }
@@ -1072,39 +1027,53 @@ function renderTopGameBar(g, m) {
 function renderEngagementStrip(g) {
   const e = g.engagement;
   if (!e) return '';
-  const ticker = getLiveTicker(g);
-  const onboarding = !isOnboardingDone(g)
-    ? `<div class="eng-onboarding" aria-label="Startziele">
-        <strong>🚀 Deine ersten Ziele</strong>
-        ${ONBOARDING_STEPS.map((s) => {
-          const done = e.onboardingDone.includes(s.id);
-          return `<span class="eng-step ${done ? 'done' : ''}">${done ? '✅' : s.icon} ${esc(s.label)} <em>+${s.reward} €</em></span>`;
-        }).join('')}
-      </div>`
-    : '';
-  const chips = ticker
-    .map((t) => `<span class="eng-chip eng-${t.tone}">${t.icon} ${esc(t.text)}</span>`)
-    .join('');
-  const charChips = getCharacterTicker(g)
-    .map((t) => `<span class="eng-chip eng-${t.tone}">${t.icon} ${esc(t.text)}</span>`)
-    .join('');
-  const rv = e.lastReview;
-  const review = rv
-    ? `<details class="eng-review"><summary>📊 Warum? Monat ${rv.month}: <strong class="${rv.cashDelta >= 0 ? 'pos' : 'neg'}">${rv.cashDelta >= 0 ? '+' : ''}${formatNumber(rv.cashDelta)} €</strong></summary>
-        <div>Einnahmen ${formatEUR(rv.income)} · Ausgaben ${formatEUR(rv.outflow)}</div>
-        <ul>${rv.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
-      </details>`
-    : '';
-  if (!onboarding && !chips && !charChips) return '';
-  const phase = COMPANY_PHASES[e.phaseIdx || 0] || COMPANY_PHASES[0];
-  const synCount = getActiveSynergies(g).length;
-  const perkCount = (e.perks || []).length;
   const welcomeHtml = ui.welcomeBack
     ? `<div class="welcome-banner"><span><strong>${esc(ui.welcomeBack.title)}</strong> ${esc(ui.welcomeBack.detail)}</span><button type="button" class="btn-soft" style="padding:2px 8px;font-size:0.75rem;" data-action="dismiss-welcome">OK</button></div>`
     : '';
-  const albumSt = getAlbumStats(ui.dynasty);
-  const stratBtn = `<button type="button" class="eng-strat-btn" data-action="open-modal" data-modal="strategy" title="Mentor, Unternehmensphase & Perk-Synergien öffnen">${phase.icon} ${phase.name} · 🃏 ${perkCount} · ⚡ ${synCount} · 🏆 ${e.fame}</button><button type="button" class="eng-album-btn" data-action="open-modal" data-modal="dynasty" title="Dynastie, Hall of Fame & Sammelalbum öffnen">🏛️ ${albumSt.done}/${albumSt.total}</button>`;
-  return `<div class="eng-strip">${welcomeHtml}${onboarding}<div class="eng-ticker">${chips}${stratBtn}</div><div class="eng-ticker">${charChips}${review}</div></div>`;
+
+  // Genau 1 klares Hauptziel (Progressive Disclosure: erst Onboarding, dann aktuelles Ziel)
+  let focusHtml = '';
+  const nextStep = ONBOARDING_STEPS.find((step) => !e.onboardingDone.includes(step.id));
+  if (nextStep) {
+    const doneCnt = e.onboardingDone.length;
+    focusHtml = `<div class="focus-goal">
+      <span class="focus-badge">START ${doneCnt}/${ONBOARDING_STEPS.length}</span>
+      <span>${nextStep.icon} <strong>${esc(nextStep.label)}</strong> <em>(+${nextStep.reward} €)</em></span>
+    </div>`;
+  } else if (e.goals?.[0]) {
+    const goal = e.goals[0];
+    const prog = goalProgress(g, goal);
+    const pct = Math.min(100, Math.round((prog / Math.max(1, goal.target)) * 100));
+    const left = Math.max(0, goal.deadline - g.month);
+    focusHtml = `<div class="focus-goal">
+      <span class="focus-badge ${left <= 1 ? 'urgent' : ''}">ZIEL · ${left} M.</span>
+      <span class="focus-text">${esc(goal.label)}</span>
+      <div class="focus-bar"><div class="focus-bar-fill" style="width:${pct}%;"></div></div>
+      <span class="focus-pct">${pct}%</span>
+    </div>`;
+  }
+
+  const rv = e.lastReview;
+  const reviewHtml = rv
+    ? `<details class="eng-review"><summary>📊 ${rv.cashDelta >= 0 ? '+' : ''}${formatCompactEUR(rv.cashDelta)}</summary>
+        <div class="review-pop">
+          <div><strong>Monat ${rv.month}</strong> · Einnahmen ${formatEUR(rv.income)} · Ausgaben ${formatEUR(rv.outflow)}</div>
+          <ul>${rv.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+        </div>
+      </details>`
+    : '';
+
+  const phase = COMPANY_PHASES[e.phaseIdx || 0] || COMPANY_PHASES[0];
+  const synCount = getActiveSynergies(g).length;
+  const statusPills = [
+    e.streak >= 2 ? `<span class="mini-stat streak" title="Monate in Folge im Plus">🔥 ${e.streak}</span>` : '',
+    g.month >= 3 ? `<button type="button" class="mini-stat strat" data-action="open-modal" data-modal="strategy" title="Phase, Mentor & Synergien">${phase.icon} ${phase.name}${synCount ? ` · ⚡${synCount}` : ''}</button>` : '',
+    `<span class="mini-stat fame" title="Ruhmpunkte für Perks">🏆 ${e.fame}</span>`,
+    reviewHtml
+  ].filter(Boolean).join('');
+
+  if (!welcomeHtml && !focusHtml && !statusPills) return '';
+  return `<div class="focus-strip">${welcomeHtml}<div class="focus-row">${focusHtml}<div class="focus-right">${statusPills}</div></div></div>`;
 }
 
 function spawnFloatText(text, kind = 'gain') {
@@ -3517,6 +3486,10 @@ function renderOverlays() {
 
       <div class="strat-phases">${COMPANY_PHASES.map((ph, i) => `<div class="strat-phase ${i === phaseIdx ? 'active' : i < phaseIdx ? 'done' : ''}"><span>${ph.icon} ${esc(ph.name)}</span></div>`).join('')}</div>
 
+      ${(() => {
+        const ct = getCharacterTicker(g);
+        return ct.length ? `<div class="strat-status-row">${ct.map((t) => `<span class="eng-chip eng-${t.tone}">${t.icon} ${esc(t.text)}</span>`).join('')}</div>` : '';
+      })()}
       <div class="mentor-card mentor-${advice.tone}">
         <div class="mentor-head"><strong>🧓 ${esc(e.mentor?.name || 'Katja Bergmann')}</strong> <span>${esc(e.mentor?.role || 'Mentor')} · Vertrauen ${e.mentor?.trust ?? 50}%</span></div>
         <p style="margin:4px 0 0;font-size:0.86rem;">„${esc(advice.text)}“</p>
@@ -3611,131 +3584,12 @@ function renderOverlays() {
     `;
   }
 
-  if (ui.modal === 'custom-models') {
-    const cm = ui.customModels;
-    const bindings = getCustom3DBindings();
-    return `
-      <div class="overlay-backdrop" role="dialog" aria-modal="true">
-        <div class="modal-box" style="max-width:680px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-            <div>
-              <span class="rank-badge">📦 Eigene 3D-Vorlagen (.glb / .gltf / .obj / .zip)</span>
-              <h2 style="margin:4px 0 0;">Lokale 3D-Modelle zuweisen</h2>
-            </div>
-            <button type="button" class="btn-soft" data-action="close-modal">✕</button>
-          </div>
-          <p style="font-size:0.84rem;color:var(--text-body);margin-top:8px;">
-            Ordner auf deinem PC: <code>${esc(cm.dir)}</code> — ZIP-Archive werden beim Scannen automatisch entpackt!
-          </p>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 14px;">
-            <button type="button" class="btn-primary btn-sm" data-action="scan-custom-models" ${cm.scanning ? 'disabled' : ''}>
-              ${cm.scanning ? '⏳ Entpacke & scanne...' : '🔄 Ordner scannen & ZIPs entpacken'}
-            </button>
-            <span style="font-size:0.8rem;font-weight:700;color:${cm.models.length ? '#047857' : 'var(--text-muted)'};">
-              ${cm.error ? esc(cm.error) : cm.exists ? `${cm.models.length} 3D-Modelle gefunden${cm.zipsExtracted ? ` (${cm.zipsExtracted} ZIPs neu entpackt!)` : ''}` : 'Ordner noch nicht gescannt oder nicht gefunden.'}
-            </span>
-          </div>
-          <div style="display:grid;gap:8px;max-height:320px;overflow-y:auto;padding-right:4px;">
-            ${CUSTOM_MODEL_SLOTS.map((slot) => {
-              const curUrl = bindings[slot.id]?.url || '';
-              return `
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
-                  <strong style="font-size:0.83rem;">${esc(slot.label)}</strong>
-                  <select class="sel-custom-model" data-slot="${slot.id}" style="max-width:300px;padding:6px 8px;border-radius:9px;border:1px solid var(--border-light);font-size:0.8rem;">
-                    <option value="">✨ Eingebautes 3D-Clay-Modell</option>
-                    ${cm.models
-                      .map(
-                        (m) => `<option value="${esc(m.url)}" ${curUrl === m.url ? 'selected' : ''}>${esc(m.relPath)} (${m.sizeKb} KB)</option>`
-                      )
-                      .join('')}
-                  </select>
-                </div>
-              `;
-            }).join('')}
-          </div>
-          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
-            <button type="button" class="btn-soft" data-action="reset-custom-models">↺ Alle zurücksetzen</button>
-            <button type="button" class="btn-primary" data-action="save-custom-models">✅ Speichern &amp; in 3D laden</button>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   return '';
-}
-
-function renderWorld3DView(g, m) {
-  const isLc = Boolean(g.lifecycle?.enabled);
-  const nearHtml = nearWorldLocation
-    ? `<div class="world3d-near-banner">
-         <div>
-           <strong>${nearWorldLocation.emoji} ${esc(nearWorldLocation.name)}</strong>
-           <span style="display:block;font-size:0.78rem;color:var(--text-muted);">${esc(nearWorldLocation.desc)}</span>
-         </div>
-         <button type="button" class="btn-primary btn-sm" data-action="world3d-enter" data-loc="${nearWorldLocation.id}">🚪 Betreten &amp; Öffnen</button>
-       </div>`
-    : '';
-
-  const season = getSeasonTheme(g.month);
-  return `
-    <div class="game-shell world3d-shell">
-      ${renderTopGameBar(g, m)}
-      <div class="world3d-stage">
-        <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
-        ${(() => {
-          const ph = COMPANY_PHASES[g.engagement?.phaseIdx || 0] || COMPANY_PHASES[0];
-          const syns = getActiveSynergies(g);
-          const buzz = syns.length > 0
-            ? `💬 Passant: „Alle reden über ${g.companyName} — eure ${syns[0].name}-Strategie ist genial!“`
-            : g.engagement?.rivalLeading
-              ? `💬 Passant: „Respekt! ${g.companyName} hat ${g.rival?.name || 'die Konkurrenz'} abgehängt.“`
-              : `💬 Passant: „Schau mal, das HQ von ${g.companyName} (${ph.icon} ${ph.name}) im ${season.label}!“`;
-          return `<div class="world3d-top-hint">
-            <span>🌍 <strong>GründerKiez 3D</strong> · ${esc(season.label)} · ${ph.icon} ${ph.name} · <span id="world3d-kit-status">⏳ Prüfe 3D-Modelle...</span></span>
-            <span>${esc(buzz)}</span>
-          </div>`;
-        })()}
-        <div id="world3d-hover-tip" class="world3d-hover-tip" style="display:none;"></div>
-        <div id="world3d-near-slot">${nearHtml}</div>
-        <div class="world3d-quickbar">
-          <button type="button" class="icon-pill-btn" data-action="world3d-center">🎯 Figur</button>
-          <button type="button" class="icon-pill-btn" style="border-color:#d97706;color:#b45309;" data-action="open-custom-models">📦 Eigene 3D-Modelle</button>
-          ${WORLD_LOCATIONS.map(
-            (loc) => `<button type="button" class="icon-pill-btn" data-action="world3d-walk" data-loc="${loc.id}" title="${esc(loc.desc)}">${loc.emoji} ${esc(loc.name.split('&')[0].trim())}</button>`
-          ).join('')}
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function openWorldLocationView(locId) {
-  if (!ui.game) return;
-  const loc = WORLD_LOCATIONS.find((l) => l.id === locId);
-  if (!loc) return;
-  const isLc = Boolean(ui.game.lifecycle?.enabled);
-  let target = isLc ? loc.view : loc.classicView;
-  if (target === 'school' && isLc && !ui.game.lifecycle.school?.inSchool) target = 'education';
-  if (target === 'tower' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'life-hub';
-  if (target === 'immo-hub' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'privatelife';
-  if (target.startsWith('room:')) {
-    const roomId = target.split(':')[1];
-    ui.game.view = isLc && !ui.game.lifecycle.hasBigCompany ? 'life-hub' : roomId;
-  } else {
-    ui.game.view = target;
-  }
-  render();
 }
 
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
-
-  if (activeWorld3D) {
-    activeWorld3D.destroy();
-    activeWorld3D = null;
-  }
 
   let html = '';
   let playMetrics = null;
@@ -3747,8 +3601,8 @@ function render() {
     initEngagement(ui.game);
     const m = computeMetrics(ui.game);
     playMetrics = m;
-    if (ui.game.view === 'world3d') html = renderWorld3DView(ui.game, m);
-    else if (ui.game.view === 'life-hub' && ui.game.lifecycle?.enabled) html = renderLifeHubView(ui.game, m, renderTopGameBar);
+    if (ui.game.view === 'world3d') ui.game.view = ui.game.lifecycle?.enabled && !ui.game.lifecycle.hasBigCompany ? 'life-hub' : 'tower';
+    if (ui.game.view === 'life-hub' && ui.game.lifecycle?.enabled) html = renderLifeHubView(ui.game, m, renderTopGameBar);
     else if (ui.game.view === 'school' && ui.game.lifecycle?.enabled) html = renderSchoolAndJobsView(ui.game, m, renderTopGameBar);
     else if (ui.game.view === 'education' && ui.game.lifecycle?.enabled) html = renderCareerAndEduView(ui.game, m, renderTopGameBar);
     else if (ui.game.view === 'tower') html = renderTowerOverview(ui.game, m);
@@ -3771,6 +3625,7 @@ function render() {
     delete document.body.dataset.season;
     document.body.classList.remove('night-atmosphere');
   }
+  document.body.classList.toggle('dark-mode', Boolean(ui.darkMode));
 
   // Dauerhaftes GründerPhone rechts am Rand + Schwebende Monats-Kontrollleiste unten rechts!
   const phoneDrawerHtml = ui.screen === 'play' && ui.game && playMetrics ? renderSmartphoneDrawer(ui.game, playMetrics) : '';
@@ -3778,81 +3633,6 @@ function render() {
 
   const toastHtml = ui.toast ? `<div class="floating-toast" role="status">${esc(ui.toast)}</div>` : '';
   root.innerHTML = `${html}${phoneDrawerHtml}${floatingDockHtml}${renderOverlays()}${toastHtml}`;
-
-  if (ui.screen === 'play' && ui.game?.view === 'world3d') {
-    const host = document.getElementById('world3d-canvas-host');
-    if (host) {
-      activeWorld3D = mountWorld3D(host, ui.game, {
-        customBindings: getCustom3DBindings(),
-        onKitStatus(msg) {
-          const el = document.getElementById('world3d-kit-status');
-          if (el) el.textContent = msg;
-        },
-        onHoverInteractive(meta) {
-          const tip = document.getElementById('world3d-hover-tip');
-          if (!tip) return;
-          if (meta) {
-            tip.textContent = meta.label;
-            tip.style.display = 'block';
-          } else {
-            tip.style.display = 'none';
-          }
-        },
-        onInteractObject(meta) {
-          if (!ui.game || !meta) return;
-          playTone('action');
-          if (meta.actionType === 'open-phone-app') {
-            if (!ui.game.smartphone?.isOpen) toggleSmartphoneOpen(ui.game);
-            switchSmartphoneApp(ui.game, meta.phoneApp || 'home');
-            saveGame();
-            render();
-          } else if (meta.actionType === 'open-phone-chat') {
-            if (!ui.game.smartphone?.isOpen) toggleSmartphoneOpen(ui.game);
-            switchSmartphoneApp(ui.game, 'chat', meta.contactId || 'parents');
-            saveGame();
-            render();
-          } else if (meta.actionType === 'open-view') {
-            const isLc = Boolean(ui.game.lifecycle?.enabled);
-            let tv = meta.targetView;
-            if (tv === 'school' && isLc && !ui.game.lifecycle.school?.inSchool) tv = 'education';
-            if (tv === 'life-hub' && !isLc) tv = 'privatelife';
-            ui.game.view = tv;
-            render();
-          } else if (meta.actionType === 'open-location') {
-            openWorldLocationView(meta.locId);
-          }
-        },
-        onNearLocationChange(loc) {
-          nearWorldLocation = loc;
-          const slot = document.getElementById('world3d-near-slot');
-          if (slot) {
-            slot.innerHTML = loc
-              ? `<div class="world3d-near-banner">
-                   <div>
-                     <strong>${loc.emoji} ${esc(loc.name)}</strong>
-                     <span style="display:block;font-size:0.78rem;color:var(--text-muted);">${esc(loc.desc)}</span>
-                   </div>
-                   <button type="button" class="btn-primary btn-sm" data-action="world3d-enter" data-loc="${loc.id}">🚪 Betreten &amp; Öffnen</button>
-                 </div>`
-              : '';
-          }
-        },
-        onArriveLocation(loc) {
-          nearWorldLocation = loc;
-          const slot = document.getElementById('world3d-near-slot');
-          if (slot && loc) {
-            slot.innerHTML = `<div class="world3d-near-banner">
-              <div>
-                <strong>${loc.emoji} ${esc(loc.name)}</strong>
-                <span style="display:block;font-size:0.78rem;color:var(--text-muted);">${esc(loc.desc)}</span>
-              </div>
-              <button type="button" class="btn-primary btn-sm" data-action="world3d-enter" data-loc="${loc.id}">🚪 Betreten &amp; Öffnen</button>
-            </div>`;
-          }
-        }
-      });
-    }
-  }
 
   bindDynamicInputs();
 }
@@ -4319,73 +4099,14 @@ document.addEventListener('click', async (e) => {
       if (ui.game) {
         playTone('click');
         ui.game.view = el.dataset.view;
-        if (ui.game.view === 'world3d' && markEngagementFlag(ui.game, 'world3d')) {
-          spawnFloatText('🌍 Startziel geschafft! +300 €', 'goal');
-          saveGame();
-        }
         render();
       }
       break;
-    case 'world3d-walk':
-      if (activeWorld3D && el.dataset.loc) {
-        playTone('click');
-        activeWorld3D.focusLocation(el.dataset.loc);
-      }
-      break;
-    case 'world3d-center':
-      if (activeWorld3D) {
-        playTone('click');
-        activeWorld3D.centerOnPlayer();
-      }
-      break;
-    case 'open-custom-models':
+    case 'toggle-theme':
+      ui.darkMode = !ui.darkMode;
+      saveDarkMode(ui.darkMode);
       playTone('click');
-      ui.modal = 'custom-models';
       render();
-      scanCustom3DModels();
-      break;
-    case 'scan-custom-models':
-      playTone('click');
-      await scanCustom3DModels();
-      break;
-    case 'save-custom-models': {
-      const next = {};
-      document.querySelectorAll('.sel-custom-model').forEach((sel) => {
-        if (sel.value) next[sel.dataset.slot] = { url: sel.value };
-      });
-      saveCustom3DBindings(next);
-      ui.modal = null;
-      playTone('win');
-      showToast('📦 Eigene 3D-Modelle gespeichert & geladen!');
-      render();
-      break;
-    }
-    case 'reset-custom-models':
-      saveCustom3DBindings({});
-      ui.modal = null;
-      playTone('click');
-      showToast('↺ Standard-3D-Clay-Modelle wiederhergestellt!');
-      render();
-      break;
-    case 'world3d-enter':
-      if (ui.game && el.dataset.loc) {
-        playTone('click');
-        const loc = WORLD_LOCATIONS.find((l) => l.id === el.dataset.loc);
-        if (loc) {
-          const isLc = Boolean(ui.game.lifecycle?.enabled);
-          let target = isLc ? loc.view : loc.classicView;
-          if (target === 'school' && isLc && !ui.game.lifecycle.school?.inSchool) target = 'education';
-          if (target === 'tower' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'life-hub';
-          if (target === 'immo-hub' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'privatelife';
-          if (target.startsWith('room:')) {
-            const roomId = target.split(':')[1];
-            ui.game.view = isLc && !ui.game.lifecycle.hasBigCompany ? 'life-hub' : roomId;
-          } else {
-            ui.game.view = target;
-          }
-          render();
-        }
-      }
       break;
     case 'quick-nav':
       if (ui.game) {
@@ -5331,6 +5052,10 @@ document.addEventListener('click', async (e) => {
       break;
     case 'open-modal':
       ui.modal = el.dataset.modal;
+      if (ui.modal === 'strategy' && ui.game && markEngagementFlag(ui.game, 'strategy')) {
+        spawnFloatText('🃏 Startziel geschafft! +300 €', 'goal');
+        saveGame();
+      }
       render();
       break;
     case 'dismiss-welcome':
@@ -5594,3 +5319,18 @@ document.addEventListener('keydown', (e) => {
 });
 
 render();
+
+// ==================== TASTATUR-SHORTCUTS (FLOW) ====================
+document.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'Escape') {
+    if (ui.modal) { ui.modal = null; render(); }
+    else if (ui.showNovaModal) { ui.showNovaModal = false; render(); }
+    else if (ui.game?.smartphone?.isOpen) { toggleSmartphoneOpen(ui.game); saveGame(); render(); }
+  } else if (e.key === ' ' && ui.screen === 'play' && ui.game && !ui.modal && !ui.showNovaModal && !ui.game.pendingEventModal && !ui.game.pendingInvestorModal) {
+    e.preventDefault();
+    const btn = document.querySelector('[data-action="end-month"]');
+    if (btn) btn.click();
+  }
+});

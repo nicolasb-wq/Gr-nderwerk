@@ -40,8 +40,8 @@ export function renderSmartphoneDrawer(g, m) {
   const ageYears = isLc ? getAgeYears(g.lifecycle.ageMonths) : 28;
   const unread = ph.unreadCount || 0;
 
-  // 1) Schmale, lebendige Lasche rechts mittig am Bildschirmrand (immer erreichbar!)
-  const edgeTabHtml = `
+  // 1) Lasche nur noch anzeigen, wenn das Handy ausgeklappt ist (geöffnet wird per Topbar-Icon 📱)
+  const edgeTabHtml = !ph.isOpen ? '' : `
     <button
       type="button"
       class="phone-edge-tab ${ph.isOpen ? 'open' : ''}"

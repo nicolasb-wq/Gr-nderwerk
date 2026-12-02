@@ -1,19 +1,10 @@
-const CACHE_NAME = 'gruenderwerk-app-v9.0';
+const CACHE_NAME = 'gruenderwerk-app-v10.0';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles/main.css',
   './manifest.webmanifest',
   './assets/app-icon.svg',
-  './vendor/three/three.core.js',
-  './vendor/three/three.module.js',
-  './vendor/three/OrbitControls.js',
-  './vendor/three/GLTFLoader.js',
-  './vendor/three/OBJLoader.js',
-  './vendor/three/RoomEnvironment.js',
-  './vendor/three/BufferGeometryUtils.js',
-  './vendor/three/SkeletonUtils.js',
-  './js/world3d.js',
   './js/app.js',
   './js/engine.js',
   './js/data.js',
