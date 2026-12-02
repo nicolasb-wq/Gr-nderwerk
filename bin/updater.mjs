@@ -1,7 +1,8 @@
-// GründerWerk — Integrierter Auto-Updater (Git & globales npm-Paket, Windows/macOS/Linux)
+// GründerWerk — Integrierter Auto-Updater (Git & direktes Tarball-In-Place-Update, Windows/macOS/Linux)
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
