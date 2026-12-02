@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '14.0.1');
+  assert.equal(info.currentVersion, '15.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,7 +1000,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '14.0.1');
+  assert.equal(CURRENT_APP_VERSION, '15.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1114,4 +1114,65 @@ test('v14.0 Tiefes Privatleben: Haushalt, Partner, Kinder-Erziehung, Routinen, H
 
   const heir = getHeirInheritanceBonuses(g);
   assert.ok(heir.extraKnowledge >= 1, 'Kinder-Förderung wird an Generation 2 vererbt');
+});
+
+test('v15.0 Global Empire: Billiarden-Formatierung, Weltkarte (7 Aktionen), M&A-Fusion, 5 Zukunfts-Branchen & Familien-Interaktionen', async () => {
+  const { formatCompactEUR, formatEUR } = await import('../public/js/prng.js');
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth } = await import('../public/js/engagement.js');
+  const { buyWorldProperty, manageWorldProperty, investInCompany, mergeCompany, fundMegaProject, performFamilyInteraction } = await import('../public/js/global_empire.js');
+
+  // 1) Kontostand bis Billiarde (Brd.)
+  assert.ok(formatCompactEUR(2_500_000_000).includes('Mrd. €'));
+  assert.ok(formatCompactEUR(3_400_000_000_000).includes('Bio. €'));
+  assert.ok(formatCompactEUR(1_250_000_000_000_000).includes('Brd. €'));
+  assert.ok(formatEUR(2_000_000_000_000_000).includes('Brd. €'));
+
+  // 2) 5 neue Zukunfts-Branchen vorhanden (insgesamt 21)
+  assert.ok(STARTUP_IDEAS.length >= 21);
+  for (const id of ['orbital-space', 'ev-gigafactory', 'neuro-link', 'tunnel-mobility', 'humanoid-ai']) {
+    assert.ok(STARTUP_IDEAS.some((i) => i.id === id), `Branche ${id} vorhanden`);
+  }
+
+  // 3) Weltweite Immobilien: Kaufen, Sanieren, Abreißen, Neubauen, Übertragen, Verkaufen
+  const g = createNewGame({ mode: 'ceo', founderName: 'Nova', companyName: 'AetherOrbit AG', ideaId: 'orbital-space', archetypeId: 'visionary', groupCode: 'V15' });
+  g.cash = 50_000_000;
+  g.privateLife.savings = 50000;
+  g.privateLife.relationshipStage = 2;
+  g.privateLife.children = 1;
+  initEngagement(g);
+
+  assert.equal(buyWorldProperty(g, 'eu', 'house', 'company').ok, true);
+  const uid = g.globalEmpire.worldProps[0].uid;
+  assert.equal(manageWorldProperty(g, uid, 'renovate').ok, true);
+  assert.equal(manageWorldProperty(g, uid, 'transfer').ok, true);
+  assert.equal(g.globalEmpire.worldProps[0].owner, 'private');
+  assert.equal(manageWorldProperty(g, uid, 'transfer').ok, true);
+  assert.equal(manageWorldProperty(g, uid, 'demolish').ok, true);
+  assert.equal(g.globalEmpire.worldProps[0].typeId, 'plot');
+  assert.equal(manageWorldProperty(g, uid, 'rebuild', 'mfh').ok, true);
+  assert.equal(manageWorldProperty(g, uid, 'sell').ok, true);
+  assert.equal(g.globalEmpire.worldProps.length, 0);
+
+  // 4) M&A: Investieren, 100 % Aufkaufen, Fusionieren & Mega-Projekt
+  assert.equal(investInCompany(g, 'tc_app', 25).ok, true);
+  assert.equal(investInCompany(g, 'tc_app', 100).ok, true);
+  assert.equal(mergeCompany(g, 'tc_app').ok, true);
+  assert.ok(g.globalEmpire.mergeMultiplier > 1.4);
+  assert.equal(fundMegaProject(g, 'mp_satnet').ok, true);
+
+  // 5) Erweiterte Familien- & Vorherige-Generation-Interaktionen
+  const dyn = { familyTree: [{ generation: 1, founderName: 'Opa Karl' }] };
+  assert.equal(performFamilyInteraction(g, 'talk-partner', dyn).ok, true);
+  assert.equal(performFamilyInteraction(g, 'edu-partner', dyn).ok, true);
+  assert.equal(performFamilyInteraction(g, 'edu-self', dyn).ok, true);
+  assert.equal(performFamilyInteraction(g, 'edu-child', dyn).ok, true);
+  assert.equal(performFamilyInteraction(g, 'family-vacation', dyn).ok, true);
+  assert.equal(performFamilyInteraction(g, 'visit-prev-gen', dyn).ok, true);
+  assert.equal(performFamilyInteraction(g, 'advice-prev-gen', dyn).ok, true);
+  assert.equal(performFamilyInteraction(g, 'trip-prev-gen', dyn).ok, true);
+
+  const b = snapshotForEngagement(g);
+  advanceMonth(g);
+  const rep = processEngagementAfterMonth(g, b);
+  assert.ok(rep.globalCash > 1_000_000, 'Mega-Projekt & M&A liefern Millionen-Cashflow');
 });

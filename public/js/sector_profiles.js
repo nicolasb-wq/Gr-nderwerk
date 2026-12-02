@@ -7,7 +7,7 @@ export function getSectorType(ideaId) {
   if (ideaId === 'proptech-living') return 'immo_operator';
   if (ideaId === 'logistik-spedition') return 'logistics';
   if (ideaId === 'bitcoin-mining') return 'bitcoin_mining';
-  if (['energie-netz', 'mehrweg-netz', 'kultur-food', 'pflege-sensorik'].includes(ideaId)) {
+  if (['energie-netz', 'mehrweg-netz', 'kultur-food', 'pflege-sensorik', 'orbital-space', 'ev-gigafactory', 'neuro-link', 'tunnel-mobility', 'humanoid-ai'].includes(ideaId)) {
     return 'hardware_green';
   }
   return 'software_saas';

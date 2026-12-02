@@ -20,26 +20,37 @@ export function createRng(seedInput) {
   };
 }
 
-export function formatEUR(value) {
-  const rounded = Math.round(Number(value) || 0);
-  return new Intl.NumberFormat('de-DE', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 0
-  }).format(rounded);
-}
-
 export function formatCompactEUR(value) {
   const num = Number(value) || 0;
   const abs = Math.abs(num);
   const sign = num < 0 ? '-' : '';
+  if (abs >= 1e15) {
+    return `${sign}${(abs / 1e15).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Brd. €`;
+  }
+  if (abs >= 1e12) {
+    return `${sign}${(abs / 1e12).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Bio. €`;
+  }
+  if (abs >= 1e9) {
+    return `${sign}${(abs / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mrd. €`;
+  }
   if (abs >= 1_000_000) {
     return `${sign}${(abs / 1_000_000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. €`;
   }
   if (abs >= 10_000) {
     return `${sign}${Math.round(abs / 1_000).toLocaleString('de-DE')} Tsd. €`;
   }
-  return formatEUR(num);
+  const rounded = Math.round(num);
+  return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(rounded);
+}
+
+export function formatEUR(value) {
+  const num = Number(value) || 0;
+  if (Math.abs(num) >= 1e12) return formatCompactEUR(num);
+  return new Intl.NumberFormat('de-DE', {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 0
+  }).format(Math.round(num));
 }
 
 export function formatNumber(value) {

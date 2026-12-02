@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=14.0.1';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=15.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -265,6 +265,19 @@ import {
   getHeirInheritanceBonuses,
   performPrivateDeepAction
 } from './privatelife_deep.js';
+import {
+  WORLD_REGIONS,
+  WORLD_PROP_TYPES,
+  TARGET_COMPANIES,
+  MEGA_PROJECTS,
+  ensureGlobalEmpire,
+  buyWorldProperty,
+  manageWorldProperty,
+  investInCompany,
+  mergeCompany,
+  fundMegaProject,
+  performFamilyInteraction
+} from './global_empire.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -330,6 +343,8 @@ const ui = {
   lbFilter: 'global',
   lastCrash: null,
   privTab: 'home',
+  worldTab: 'map',
+  worldRegion: 'eu',
   mp: {
     token: (() => { try { return localStorage.getItem('gruenderwerk_mp_token_v1') || ''; } catch { return ''; } })(),
     user: null,
@@ -350,8 +365,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '14.0.1',
-    latestVersion: '14.0.1',
+    currentVersion: '15.0.0',
+    latestVersion: '15.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1132,6 +1147,7 @@ function renderTopGameBar(g, m) {
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'costs' ? 'active' : ''}" data-action="open-view" data-view="costs">💸 Kosten</button>`);
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'people' ? 'active' : ''}" data-action="quick-nav" data-room="people">👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})</button>`);
     subLinks.push(`<button type="button" class="sub-pill" data-action="quick-bank-tab" data-tab="taxes">🧾 Steuern (${(m.effectiveTaxRate * 100).toFixed(0)}%)</button>`);
+    subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'world-empire' ? 'active' : ''}" data-action="open-modal" data-modal="world-empire">🌍 Weltkarte &amp; M&amp;A</button>`);
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'penthouse' ? 'active' : ''}" data-action="open-view" data-view="penthouse">🏙️ Imperium</button>`);
   } else if (inLife) {
     if (isLc) {
@@ -1847,9 +1863,11 @@ function renderPrivateDeepSubTab(g, tab) {
                 <span>📑 <strong>${d.prenup ? 'Ehevertrag' : 'Zugewinn'}</strong></span>
               </div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn-primary" data-action="priv-deep" data-op="quality-time" ${d.lastQualityMonth === g.month ? 'disabled' : ''}>❤️ Date-Night / Qualitätszeit (0 € · +12 Nähe)</button>
-              <button type="button" class="btn-soft" data-action="priv-deep" data-op="toggle-prenup">📑 ${d.prenup ? 'Auf Zugewinn wechseln' : 'Ehevertrag vereinbaren'}</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn-primary" data-action="priv-deep" data-op="quality-time" ${d.lastQualityMonth === g.month ? 'disabled' : ''}>❤️ Date-Night (0 €)</button>
+              <button type="button" class="btn-soft" data-action="family-act" data-op="talk-partner">💬 Gespräch (+8 Nähe)</button>
+              <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="family-act" data-op="edu-partner">🎓 Weiterbildung Partner:in (-1.500 € · +600 €/M.)</button>
+              <button type="button" class="btn-soft" data-action="priv-deep" data-op="toggle-prenup">📑 ${d.prenup ? 'Auf Zugewinn' : 'Ehevertrag'}</button>
             </div>`
           : `<p style="font-size:0.84rem;color:var(--text-muted);">Starte im Tab „Zuhause &amp; Haushalt“ eine Beziehung, dann zieht dein:e Partner:in mit eigenem Beruf und Persönlichkeit ein!</p>`}
 
@@ -1863,7 +1881,29 @@ function renderPrivateDeepSubTab(g, tab) {
           <button type="button" class="btn-soft" data-action="priv-deep" data-op="foster-child" data-arg="music_school" ${life.children < 1 ? 'disabled' : ''}>🎹 Musikschule (-180 €)</button>
           <button type="button" class="btn-soft" data-action="priv-deep" data-op="foster-child" data-arg="coding_camp" ${life.children < 1 ? 'disabled' : ''}>💻 Coding-Camp (-280 €)</button>
           <button type="button" class="btn-soft" data-action="priv-deep" data-op="foster-child" data-arg="exchange_year" ${life.children < 1 ? 'disabled' : ''}>🌍 Auslandsjahr (-1.200 €)</button>
+          <button type="button" class="btn-soft" data-action="family-act" data-op="play-child" ${life.children < 1 ? 'disabled' : ''}>🧸 Spielen &amp; Vorlesen (0 €)</button>
+          <button type="button" class="btn-soft" style="border-color:#4f46e5;color:#3730a3;" data-action="family-act" data-op="edu-child" ${life.children < 1 ? 'disabled' : ''}>🎓 Kinder-Weiterbildung (-800 €)</button>
         </div>
+
+        <h3 style="margin:16px 0 8px;">✈️ Familienurlaub, eigene Weiterbildung &amp; Vorherige Generation</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="btn-soft" style="border-color:#0284c7;color:#0369a1;" data-action="family-act" data-op="family-vacation">✈️ Familienurlaub (-1.400 €)</button>
+          <button type="button" class="btn-soft" style="border-color:#7c3aed;color:#5b21b6;" data-action="family-act" data-op="edu-self">🎓 Eigene Weiterbildung (-1.200 € · +4 Wissen)</button>
+        </div>
+        ${(() => {
+          const prevGen = ui.dynasty?.familyTree?.length ? ui.dynasty.familyTree[ui.dynasty.familyTree.length - 1] : null;
+          const prevLabel = prevGen ? `${prevGen.founderName} (Gen. ${prevGen.generation})` : 'Deine Eltern';
+          const ge = ensureGlobalEmpire(g);
+          return `<div style="padding:9px 11px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+            <div style="font-size:0.8rem;font-weight:700;margin-bottom:6px;">👵👴 Vorherige Generation: ${esc(prevLabel)}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn-soft" data-action="family-act" data-op="visit-prev-gen">🏡 Besuchen (0 €)</button>
+              <button type="button" class="btn-soft" data-action="family-act" data-op="advice-prev-gen">🧠 Rat einholen (+2 Wissen)</button>
+              <button type="button" class="btn-soft" data-action="family-act" data-op="trip-prev-gen">✈️ Generationen-Urlaub (-900 €)</button>
+            </div>
+            ${ge.familyLog.length ? `<div style="margin-top:8px;font-size:0.74rem;color:var(--text-muted);">${ge.familyLog.slice(0, 3).map((l) => `<div>• Mon. ${l.month}: ${esc(l.text)}</div>`).join('')}</div>` : ''}
+          </div>`;
+        })()}
       </div>
 
       <div class="white-panel">
@@ -3827,6 +3867,111 @@ function renderOverlays() {
     const m = computeMetrics(g);
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏁 Marktrennen gegen ${esc(g.rival.name)}</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${RIVAL_RACES.map((r) => { const st = g.raceResults[r.id]; const myV = r.metric === 'valuation' ? m.valuation : g[r.metric]; const rv = g.rival.active ? g.rival[r.metric] : 0; return `<div style="padding:10px 13px;background:var(--surface-soft);border-radius:12px;display:flex;justify-content:space-between;"><div><strong>${esc(r.label)}</strong> (+${formatEUR(r.rewardCash)})<div style="font-size:0.75rem;color:var(--text-muted);">Du: ${formatNumber(myV)} · Rivale: ${formatNumber(rv)} / ${formatNumber(r.goal)}</div></div><strong>${st === 'won' ? '🏆 Sieg' : st === 'lost' ? '😤 Zweiter' : '⏳ Offen'}</strong></div>`; }).join('')}</div></div></div>`;
   }
+  if (ui.modal === 'world-empire' && g) {
+    const ge = ensureGlobalEmpire(g);
+    const wTab = ui.worldTab || 'map';
+    const selReg = WORLD_REGIONS.find((r) => r.id === ui.worldRegion) || WORLD_REGIONS[0];
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:860px;max-height:90vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;">🌍 Welt-Imperium: Immobilien-Weltkarte, M&amp;A &amp; Mega-Projekte</h2>
+          <span style="font-size:0.8rem;color:var(--text-muted);">Firma: <strong>${formatCompactEUR(g.cash)}</strong> · Privat: <strong>${formatCompactEUR(g.privateLife.savings)}</strong> · Konzern-Multiplikator: <strong>${ge.mergeMultiplier.toFixed(2)}x</strong></span>
+        </div>
+        <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+      </div>
+
+      <div class="priv-tabs" style="margin-top:10px;">
+        <button type="button" class="seg-btn ${wTab === 'map' ? 'active' : ''}" data-action="world-tab" data-tab="map">🗺️ Weltkarte &amp; Immobilien (${ge.worldProps.length})</button>
+        <button type="button" class="seg-btn ${wTab === 'ma' ? 'active' : ''}" data-action="world-tab" data-tab="ma">🤝 Investieren, Aufkaufen &amp; Fusion</button>
+        <button type="button" class="seg-btn ${wTab === 'mega' ? 'active' : ''}" data-action="world-tab" data-tab="mega">🚀 Mega-Projekte (${ge.megaProjects.length}/${MEGA_PROJECTS.length})</button>
+      </div>
+
+      ${wTab === 'map' ? `
+        <div class="world-map-box">
+          <svg viewBox="0 0 100 54" class="world-map-svg" aria-label="Weltkarte">
+            <rect width="100" height="54" rx="4" fill="#0f172a"/>
+            <path d="M8,12 L28,10 L32,26 L22,30 L12,24 Z M26,34 L38,34 L40,50 L28,48 Z M46,10 L62,10 L64,24 L46,24 Z M48,26 L64,26 L62,46 L50,44 Z M66,12 L90,14 L92,32 L72,34 L66,24 Z M78,38 L92,38 L92,48 L78,48 Z" fill="#1e293b" stroke="#334155" stroke-width="0.5"/>
+          </svg>
+          ${WORLD_REGIONS.map((r) => {
+            const cnt = ge.worldProps.filter((p) => p.regionId === r.id).length;
+            return `<button type="button" class="map-pin ${r.id === selReg.id ? 'active' : ''}" style="left:${r.x}%;top:${Math.min(86, r.y)}%;" data-action="world-region" data-region="${r.id}">${r.emoji}${cnt ? ` <b>${cnt}</b>` : ''}</button>`;
+          }).join('')}
+        </div>
+        <div style="margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <div style="font-weight:800;margin-bottom:6px;">${selReg.emoji} ${esc(selReg.name)} · Preis-Faktor ${selReg.priceMult}x · Miet-Faktor ${selReg.rentMult}x</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;">
+            ${WORLD_PROP_TYPES.map((t) => {
+              const pr = Math.round(t.basePrice * selReg.priceMult);
+              const rt = Math.round(t.baseRent * selReg.rentMult);
+              return `<div style="padding:8px;border-radius:10px;background:#fff;border:1px solid var(--border-light);font-size:0.78rem;color:#0f172a;">
+                <strong>${t.emoji} ${esc(t.name)}</strong>
+                <div style="color:#475569;margin:2px 0 6px;">Preis: <strong>${formatCompactEUR(pr)}</strong>${rt ? ` · Miete +${formatCompactEUR(rt)}/M.` : ' · Frei bebaubar'}</div>
+                <div style="display:flex;gap:4px;">
+                  <button type="button" class="btn-soft" style="flex:1;padding:4px 6px;font-size:0.72rem;" data-action="world-buy" data-region="${selReg.id}" data-type="${t.id}" data-owner="company">🏢 Firma</button>
+                  <button type="button" class="btn-soft" style="flex:1;padding:4px 6px;font-size:0.72rem;" data-action="world-buy" data-region="${selReg.id}" data-type="${t.id}" data-owner="private">🏡 Privat</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+        <h3 style="margin:12px 0 6px;font-size:0.95rem;">🏗️ Dein globales Immobilien-Portfolio (${ge.worldProps.length})</h3>
+        ${ge.worldProps.length === 0
+          ? `<p style="font-size:0.82rem;color:var(--text-muted);">Wähle oben eine Welt-Region und kaufe dein erstes Grundstück oder Gebäude!</p>`
+          : `<div style="display:flex;flex-direction:column;gap:8px;">${ge.worldProps.map((p) => `<div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+                <strong>${p.regionEmoji} ${p.emoji} ${esc(p.name)} <span class="focus-badge">${p.owner === 'private' ? '🏡 Privat' : '🏢 Firma'}</span> ${p.renovated ? '<span class="focus-badge">A+</span>' : ''}</strong>
+                <span style="font-size:0.8rem;">Wert: <strong>${formatCompactEUR(p.value)}</strong> · Miete: <strong>${p.rented ? `+${formatCompactEUR(p.monthlyRent)}/M.` : 'Leer'}</strong></span>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${p.typeId === 'plot'
+                  ? `<button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="rebuild" data-build="mfh">🏗️ Neubau MFH</button>
+                     <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="rebuild" data-build="office">🏙️ Neubau Wolkenkratzer</button>
+                     <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="rebuild" data-build="datacenter">⚡ Neubau Rechenzentrum</button>`
+                  : `<button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="toggle-rent">${p.rented ? '🚪 Vermietung stoppen' : '🔑 Vermieten'}</button>
+                     <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="renovate" ${p.renovated ? 'disabled' : ''}>🔧 Sanieren</button>
+                     <button type="button" class="btn-soft" style="border-color:#dc2626;color:#b91c1c;" data-action="world-manage" data-uid="${p.uid}" data-op="demolish">💥 Abreißen</button>`}
+                <button type="button" class="btn-soft" data-action="world-manage" data-uid="${p.uid}" data-op="transfer">${p.owner === 'private' ? '🏢 In Firma übertragen' : '🏡 Ins Private übertragen'}</button>
+                <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="world-manage" data-uid="${p.uid}" data-op="sell">💶 Verkaufen (${formatCompactEUR(Math.round(p.value * 0.96))})</button>
+              </div>
+            </div>`).join('')}</div>`}
+      ` : wTab === 'ma' ? `
+        <p style="font-size:0.82rem;color:var(--text-muted);margin:6px 0 10px;">Investiere in andere Unternehmen für laufende Dividenden, kaufe sie zu 100 % auf oder <strong>fusioniere</strong> sie für einen dauerhaften Konzern-Multiplikator!</p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${TARGET_COMPANIES.map((tc) => {
+            const rec = ge.investments[tc.id] || { stakePct: 0, merged: false };
+            return `<div style="padding:11px 13px;border-radius:12px;background:${rec.merged ? '#ecfdf5' : 'var(--surface-soft)'};border:1.5px solid ${rec.merged ? '#10b981' : 'var(--border-light)'};">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+                <strong>${tc.emoji} ${esc(tc.name)} <span style="font-size:0.75rem;color:var(--text-muted);">(${esc(tc.sector)})</span></strong>
+                <span style="font-size:0.8rem;">Wert: <strong>${formatCompactEUR(tc.baseVal)}</strong> · Gewinn: <strong>+${formatCompactEUR(tc.baseProfit)}/M.</strong> · Dein Anteil: <strong>${rec.stakePct}%</strong></span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${rec.merged
+                  ? '<span class="perk-owned-badge">⚡ Erfolgreich mit deinem Konzern fusioniert (+0,45x Multiplikator)</span>'
+                  : `${rec.stakePct < 100 ? `<button type="button" class="btn-soft" data-action="ma-invest" data-id="${tc.id}" data-pct="10">📈 +10 % (${formatCompactEUR(Math.round(tc.baseVal * 0.1))})</button>
+                     <button type="button" class="btn-soft" data-action="ma-invest" data-id="${tc.id}" data-pct="25">📈 +25 % (${formatCompactEUR(Math.round(tc.baseVal * 0.25))})</button>
+                     <button type="button" class="btn-soft" style="border-color:#4f46e5;color:#3730a3;" data-action="ma-invest" data-id="${tc.id}" data-pct="100">🏛️ Komplett aufkaufen (${formatCompactEUR(Math.round(tc.baseVal * ((100 - rec.stakePct) / 100)))})</button>` : `<button type="button" class="btn-primary" data-action="ma-merge" data-id="${tc.id}">⚡ Jetzt mit Konzern fusionieren (+0,45x Multiplikator!)</button>`}`}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      ` : `
+        <p style="font-size:0.82rem;color:var(--text-muted);margin:6px 0 10px;">Visionäre Zukunfts-Projekte katapultieren deinen Konzern von Millionen über Milliarden und Billionen bis in die <strong>Billiarde</strong>!</p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${MEGA_PROJECTS.map((mp) => {
+            const done = ge.megaProjects.includes(mp.id);
+            return `<div style="padding:11px 13px;border-radius:12px;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};border:1.5px solid ${done ? '#10b981' : '#a5b4fc'};display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong>${mp.emoji} ${esc(mp.name)}</strong>
+                <div style="font-size:0.78rem;color:var(--text-muted);">${esc(mp.desc)}</div>
+                <div style="font-size:0.78rem;margin-top:3px;">Ertrag: <strong style="color:#059669;">+${formatCompactEUR(mp.monthlyIncome)}/M.</strong> · Multiplikator: <strong>+${mp.multAdd}x</strong></div>
+              </div>
+              ${done ? '<span class="perk-owned-badge">✅ Aktiv im Betrieb</span>' : `<button type="button" class="btn-primary" data-action="mega-fund" data-id="${mp.id}">🚀 Bauen (${formatCompactEUR(mp.cost)})</button>`}
+            </div>`;
+          }).join('')}
+        </div>
+      `}
+    </div></div>`;
+  }
   if (ui.modal === 'changelog') {
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:660px;max-height:86vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -5667,6 +5812,58 @@ document.addEventListener('click', async (e) => {
         saveGame();
       }
       render();
+      break;
+    case 'world-tab':
+      ui.worldTab = el.dataset.tab || 'map';
+      playTone('click');
+      render();
+      break;
+    case 'world-region':
+      ui.worldRegion = el.dataset.region || 'eu';
+      playTone('click');
+      render();
+      break;
+    case 'world-buy':
+      if (ui.game) {
+        const res = buyWorldProperty(ui.game, el.dataset.region, el.dataset.type, el.dataset.owner);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action'); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'world-manage':
+      if (ui.game) {
+        const res = manageWorldProperty(ui.game, el.dataset.uid, el.dataset.op, el.dataset.build);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action'); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'ma-invest':
+      if (ui.game) {
+        const res = investInCompany(ui.game, el.dataset.id, Number(el.dataset.pct || 10));
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action'); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'ma-merge':
+      if (ui.game) {
+        const res = mergeCompany(ui.game, el.dataset.id);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { playTone('win'); spawnConfetti(); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'mega-fund':
+      if (ui.game) {
+        const res = fundMegaProject(ui.game, el.dataset.id);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { playTone('win'); spawnConfetti(); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'family-act':
+      if (ui.game) {
+        const res = performFamilyInteraction(ui.game, el.dataset.op, ui.dynasty);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action'); saveGame(); showToast(res.message); render(); }
+      }
       break;
     case 'priv-tab':
       ui.privTab = el.dataset.tab || 'home';

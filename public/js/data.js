@@ -309,6 +309,76 @@ export const STARTUP_IDEAS = [
     multiple: 8.5,
     ratings: { kosten: 3, wachstum: 5, impact: 3, risiko: 4 },
     desc: 'Eigene PC- & Konsolenspiele ohne Pay-to-Win: Steam-Wishlist, Community-Hype und Erweiterungen.'
+  },
+  {
+    id: 'orbital-space',
+    name: 'Raumfahrt & Satelliten-Netz',
+    defaultCompany: 'AetherOrbit AG',
+    emoji: '🚀',
+    rivalName: 'VektorAero Corp',
+    rivalBoss: 'Dr. Konrad Start',
+    fairPrice: 240,
+    varCostPct: 0.30,
+    fixedBase: 2600,
+    multiple: 14.0,
+    ratings: { kosten: 5, wachstum: 5, impact: 4, risiko: 5 },
+    desc: 'Wiederverwendbare Raketen-Booster, weltweites Satelliten-Internet im Orbit und Mond-/Mars-Fracht.'
+  },
+  {
+    id: 'ev-gigafactory',
+    name: 'E-Mobilität & Gigafabrik',
+    defaultCompany: 'VoltDrive Werke',
+    emoji: '⚡',
+    rivalName: 'Verbrenner Union AG',
+    rivalBoss: 'Bernd Kolben',
+    fairPrice: 175,
+    varCostPct: 0.32,
+    fixedBase: 2200,
+    multiple: 12.0,
+    ratings: { kosten: 5, wachstum: 5, impact: 5, risiko: 4 },
+    desc: 'Hochautomatisierte E-Auto-Gigafabriken, Batterie-Megapacks, Solardächer und autonome Robotaxi-Flotten.'
+  },
+  {
+    id: 'neuro-link',
+    name: 'Neuro-Interface & BioTech',
+    defaultCompany: 'Synapsis MedTech',
+    emoji: '🧠',
+    rivalName: 'BioSignal Labs',
+    rivalBoss: 'Prof. Helena Cortex',
+    fairPrice: 210,
+    varCostPct: 0.22,
+    fixedBase: 2400,
+    multiple: 15.0,
+    ratings: { kosten: 5, wachstum: 5, impact: 5, risiko: 5 },
+    desc: 'Medizinische Hirn-Computer-Schnittstellen für gelähmte Menschen, Sensorik und Neuro-Rehabilitation.'
+  },
+  {
+    id: 'tunnel-mobility',
+    name: 'Untergrund-Tunnel & Hyperloop',
+    defaultCompany: 'TiefenBahn Infrastruktur',
+    emoji: '🚇',
+    rivalName: 'StauRing Bau AG',
+    rivalBoss: 'Lothar Asphalt',
+    fairPrice: 155,
+    varCostPct: 0.31,
+    fixedBase: 1950,
+    multiple: 10.5,
+    ratings: { kosten: 4, wachstum: 4, impact: 4, risiko: 4 },
+    desc: 'Schnelle Elektro-Tunnelbohrer gegen Megacity-Staus, unterirdische Fracht- und Hochgeschwindigkeitsröhren.'
+  },
+  {
+    id: 'humanoid-ai',
+    name: 'Humanoide Roboter & KI-Cluster',
+    defaultCompany: 'Kinetik AI Labs',
+    emoji: '🤖',
+    rivalName: 'OmniCore Systems',
+    rivalBoss: 'Victor Matrix',
+    fairPrice: 225,
+    varCostPct: 0.24,
+    fixedBase: 2500,
+    multiple: 16.0,
+    ratings: { kosten: 5, wachstum: 5, impact: 4, risiko: 5 },
+    desc: 'Allgemeine humanoide Arbeits- und Haushaltsroboter gekoppelt mit gigantischen KI-Supercomputern.'
   }
 ];
 

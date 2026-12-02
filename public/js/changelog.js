@@ -1,7 +1,18 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '14.0.1';
+export const CURRENT_APP_VERSION = '15.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '15.0.0',
+    title: 'Weltkarte, M&A-Fusionen, 5 Zukunfts-Branchen, Billiarden-Skala & Familien-Interaktionen',
+    highlights: [
+      '🗺️ Interaktive Immobilien-Weltkarte (6 Kontinente, 7 Objekttypen): Grundstücke & Gebäude kaufen, sanieren, vermieten, abreißen, neubauen, verkaufen & zwischen Privat/Firma übertragen',
+      '🤝 M&A- & Beteiligungs-Markt: In andere Unternehmen investieren (10 % / 25 %), 100 % aufkaufen & zu Megakonzernen fusionieren',
+      '🚀 5 visionäre Zukunfts-Branchen (Raumfahrt & Satelliten, E-Mobilität & Gigafabrik, Neuro-Interface, Untergrund-Tunnel, Humanoide Roboter & KI) + 5 Mega-Projekte bis zur Mars-Kolonie',
+      '💶 Kontostand-Skalierung bis Billiarde (Tsd. → Mio. → Mrd. → Bio. → Brd. €)',
+      '👨‍👩‍👧‍👦 Erweiterte Familie: Gespräche, Familienurlaube, Weiterbildungen für dich, Partner:in & Kinder sowie Interaktion mit der vorherigen Generation (Eltern/Ahnen)'
+    ]
+  },
   {
     version: '14.0.1',
     title: 'Tiefes Privatleben: Familie, Alltag, Hobbys, Reisen & ETF-Vorsorge',
