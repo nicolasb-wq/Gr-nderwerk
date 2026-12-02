@@ -996,18 +996,21 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
     }
   }
 
-  scene.add(buildParkBench(-14, 14.5, 0, textures.wood));
-  scene.add(buildParkBench(-19.5, 8, Math.PI / 2, textures.wood));
-  scene.add(buildFlowerPlanter(-9, 10));
-  scene.add(buildFlowerPlanter(-19, 12));
-  scene.add(buildFlowerPlanter(10, -10));
+  const fallbackPropsGroup = new THREE.Group();
+  fallbackPropsGroup.add(buildParkBench(-14, 14.5, 0, textures.wood));
+  fallbackPropsGroup.add(buildParkBench(-19.5, 8, Math.PI / 2, textures.wood));
+  fallbackPropsGroup.add(buildFlowerPlanter(-9, 10));
+  fallbackPropsGroup.add(buildFlowerPlanter(-19, 12));
+  fallbackPropsGroup.add(buildFlowerPlanter(10, -10));
 
   for (const [tx, tz, sc] of [
     [-21, 12, 1.1], [-18, -10, 0.95], [18, 11, 1.15], [20, -10, 1.0],
     [-52, 10, 1.2], [52, -10, 1.1], [-16, 42, 1.05], [16, -42, 1.25]
   ]) {
-    scene.add(buildClayTree(tx, tz, sc, isWinter, isAutumn));
+    fallbackPropsGroup.add(buildClayTree(tx, tz, sc, isWinter, isAutumn));
   }
+  scene.add(fallbackPropsGroup);
+
   for (const [lx, lz] of [[-12, 7], [12, 7], [-12, -7], [12, -7], [-32, 7], [32, -7]]) {
     scene.add(buildStreetLamp(lx, lz, isNight));
   }
@@ -1070,9 +1073,10 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   function applyKenneyKits(kits, customBindings = {}) {
     if (!kits?.hasKenneyKits) return;
 
-    // Alte prozedurale Gebäude & Auto komplett ausblenden -> nur noch die neuen 3D-Modelle!
+    // Alte prozedurale Gebäude, Natur, Bänke & Auto komplett ausblenden -> nur noch die neuen 3D-Modelle!
     for (const r of buildingRootMap.values()) r.visible = false;
     fallbackCarGroup.visible = false;
+    fallbackPropsGroup.visible = false;
     buildingCutaways.length = 0;
 
     // Kollisionen sauber auf Außenmaße der Kenney-Gebäude setzen
@@ -1086,7 +1090,7 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       });
     }
 
-    // 1. Die 6 Hauptgebäude aus Kenney Commercial & Industrial
+    // 1. Die 6 Hauptgebäude aus Kenney Suburban, Commercial & Industrial
     for (const loc of WORLD_LOCATIONS) {
       const boundUrl = customBindings[loc.id]?.url || kits.buildings?.[loc.id];
       if (!boundUrl) continue;
@@ -1111,30 +1115,80 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
         .catch(() => {});
     }
 
-    // 2. Detail-Props: Café-Schirme, HQ-Solar & Windrad, Baustellen-Bagger & Container
+    // 2. Detail-Props: Café-Terrasse (Möbel + Schirme), Arcade-Ecke, HQ-Solar & Windrad, Baustelle, Natur & Winter-Special!
     const props = kits.props || {};
+    const nat = kits.nature || {};
+    const furn = kits.furniture || {};
+    const arc = kits.arcade || {};
+    const hol = kits.holiday || {};
+
+    const treePrimary = isWinter
+      ? hol.treeSnow || nat.treePine
+      : isAutumn
+        ? nat.treeOakFall || nat.treeOak
+        : nat.treeOak || nat.treeDetailed;
+    const treeSecondary = isWinter
+      ? hol.treeDecorated || hol.treeSnow || nat.treePine
+      : isAutumn
+        ? nat.treePine || nat.treeOakFall
+        : nat.treeDetailed || nat.treePine;
+
     const propPlacements = [
+      // Café-Terrasse mit echten Kenney-Möbeln & Schirmen
       { url: props.parasolA, size: 3.2, pos: [-3.2, 0, -17.5], rot: 0 },
       { url: props.parasolB, size: 3.2, pos: [3.2, 0, -17.5], rot: 0.4 },
+      { url: furn.tableRound, size: 1.6, pos: [-3.2, 0, -17.5], rot: 0 },
+      { url: furn.tableRound, size: 1.6, pos: [3.2, 0, -17.5], rot: 0 },
+      { url: furn.chair, size: 1.3, pos: [-4.2, 0, -17.5], rot: Math.PI / 2 },
+      { url: furn.chair, size: 1.3, pos: [4.2, 0, -17.5], rot: -Math.PI / 2 },
+      { url: furn.bench, size: 2.5, pos: [-14, 0, 14.5], rot: 0 },
+      { url: furn.bench, size: 2.5, pos: [-19.5, 0, 8], rot: Math.PI / 2 },
+      { url: furn.trashcan, size: 0.9, pos: [-11.5, 0, 14.5], rot: 0 },
+      // Mini-Arcade & Snackautomat vor Schule / Café
+      { url: arc.vending, size: 2.3, pos: [-26, 0, -18], rot: 0 },
+      { url: arc.arcade, size: 2.1, pos: [7.5, 0, -18], rot: 0 },
+      // HQ-Solar & Windrad
       { url: props.solarGroup, size: 7.5, pos: [47, 0, -28], rot: 0 },
       { url: props.windmill, size: 14, pos: [52, 0, -18], rot: -0.4 },
       { url: props.waterTower, size: 11, pos: [-54, 0, -26], rot: 0 },
+      // Baustelle
       { url: props.excavator, size: 5.5, pos: [29, 0, 20], rot: 0.9 },
       { url: props.containerA, size: 6.5, pos: [43, 0, 21], rot: 0.2 },
       { url: props.containerB, size: 6.5, pos: [44, 0, 28], rot: -0.1 },
       { url: props.cone, size: 1.0, pos: [26, 0, 17], rot: 0 },
-      { url: props.cone, size: 1.0, pos: [31, 0, 16.5], rot: 0 }
+      { url: props.cone, size: 1.0, pos: [31, 0, 16.5], rot: 0 },
+      // Bäume & Natur-Kit im Kiez
+      { url: treePrimary, size: 6.5, pos: [-21, 0, 12], rot: 0.2 },
+      { url: treeSecondary, size: 6.0, pos: [-18, 0, -10], rot: 1.1 },
+      { url: treePrimary, size: 6.8, pos: [18, 0, 11], rot: 2.0 },
+      { url: treeSecondary, size: 6.2, pos: [20, 0, -10], rot: 0.5 },
+      { url: treePrimary, size: 7.2, pos: [-52, 0, 10], rot: 1.5 },
+      { url: treeSecondary, size: 6.5, pos: [52, 0, -10], rot: 2.4 },
+      { url: nat.bush, size: 2.0, pos: [-9, 0, 10], rot: 0 },
+      { url: nat.bush, size: 2.0, pos: [-19, 0, 12], rot: 0.8 },
+      { url: nat.flowerRed, size: 1.0, pos: [-10, 0, 11.5], rot: 0 },
+      { url: nat.flowerYellow, size: 1.0, pos: [-18, 0, 11], rot: 0 },
+      { url: nat.flowerPurple, size: 1.0, pos: [10, 0, -10], rot: 0 }
     ];
-    // Umgebungs-Skyline mit weiteren Kenney-Gebäuden
+
+    if (isWinter) {
+      propPlacements.push(
+        { url: hol.snowman, size: 2.2, pos: [-11, 0, 12], rot: -0.4 },
+        { url: hol.lantern, size: 1.6, pos: [-32, 0, 17], rot: 0 }
+      );
+    }
+
+    // Umgebungs-Skyline mit Suburban-Häusern & Commercial-Gebäuden
     const decorSpots = [
-      [-58, 28, 15, Math.PI],
+      [-58, 28, 14, Math.PI],
       [-58, -28, 16, 0],
       [58, -28, 20, 0],
       [58, 28, 15, Math.PI],
       [-18, -46, 15, 0],
-      [18, 46, 15, Math.PI]
+      [18, 46, 14, Math.PI]
     ];
-    (props.decors || []).forEach((url, idx) => {
+    const combinedDecors = [...(kits.suburbanHouses || []).slice(0, 2), ...(props.decors || [])];
+    combinedDecors.forEach((url, idx) => {
       const sp = decorSpots[idx];
       if (sp && url) propPlacements.push({ url, size: sp[2], pos: [sp[0], 0, sp[1]], rot: sp[3] });
     });
@@ -1181,14 +1235,15 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
         .catch(() => {});
     }
 
-    // 5. Lebendige Kiez-NPCs (Eltern & Freunde direkt in 3D ansprechbar!)
+    // 5. Lebendige Kiez-NPCs (Eltern, Freunde & Arcade-Gamer direkt in 3D ansprechbar!)
     const npcList = [
       { url: chars.femaleD, pos: [-33, 0, 18], rot: Math.PI, label: '🏡 Mama: Mit Eltern chatten', contactId: 'parents' },
       { url: chars.maleD, pos: [-39, 0, 18], rot: Math.PI, label: '🏡 Papa: Mit Eltern chatten', contactId: 'parents' },
       { url: chars.maleB, pos: [-33, 0, -16], rot: 0.2, label: '💻 Tariq: Coding & KI-Chat', contactId: 'tariq' },
       { url: chars.femaleB, pos: [2.5, 0, -16], rot: -0.3, label: '🎬 Zoey: Creator-Chat', contactId: 'zoey' },
       { url: chars.worker, pos: [33, 0, 17], rot: Math.PI, label: '🛠️ Lukas: Bau- & Immo-Chat', contactId: 'lukas' },
-      { url: chars.femaleC, pos: [3.2, 0, 17], rot: Math.PI, label: '📊 Elena: Finanzen-Chat', contactId: 'elena' }
+      { url: chars.femaleC, pos: [3.2, 0, 17], rot: Math.PI, label: '📊 Elena: Finanzen-Chat', contactId: 'elena' },
+      { url: arc.gamer || chars.maleC, pos: [6.3, 0, -18], rot: 0.4, label: '🕹️ Kiez-Gamer: ClipStrom-Tipps', contactId: 'zoey' }
     ];
     for (const npc of npcList) {
       if (!npc.url) continue;

@@ -144,12 +144,49 @@ async function scanUser3DModels(autoExtract = true) {
   const kits = {
     hasKenneyKits: glbs.length > 0,
     buildings: {
-      elternhaus: findGlb('commercial', 'building-a.glb') || findGlb('commercial', 'building-b.glb'),
+      elternhaus: findGlb('suburban', 'building-type-a.glb') || findGlb('commercial', 'building-a.glb'),
       schule: findGlb('commercial', 'building-m.glb') || findGlb('commercial', 'building-l.glb'),
       cafe: findGlb('commercial', 'building-d.glb') || findGlb('commercial', 'building-c.glb'),
-      wohnungen: findGlb('commercial', 'building-h.glb') || findGlb('commercial', 'building-i.glb'),
+      wohnungen: findGlb('suburban', 'building-type-k.glb') || findGlb('commercial', 'building-h.glb'),
       hq: findGlb('commercial', 'building-skyscraper-c.glb') || findGlb('commercial', 'building-skyscraper-a.glb'),
       baustelle: findGlb('industrial', 'building-f.glb') || findGlb('industrial', 'building-a.glb')
+    },
+    suburbanHouses: [
+      findGlb('suburban', 'building-type-b.glb'),
+      findGlb('suburban', 'building-type-d.glb'),
+      findGlb('suburban', 'building-type-f.glb'),
+      findGlb('suburban', 'building-type-m.glb'),
+      findGlb('suburban', 'planter.glb')
+    ].filter(Boolean),
+    nature: {
+      treeOak: findGlb('nature-kit', 'tree_oak.glb'),
+      treeOakFall: findGlb('nature-kit', 'tree_oak_fall.glb'),
+      treeDetailed: findGlb('nature-kit', 'tree_detailed.glb'),
+      treePine: findGlb('nature-kit', 'tree_pineTallA.glb'),
+      bush: findGlb('nature-kit', 'plant_bushDetailed.glb'),
+      flowerRed: findGlb('nature-kit', 'flower_redA.glb'),
+      flowerYellow: findGlb('nature-kit', 'flower_yellowA.glb'),
+      flowerPurple: findGlb('nature-kit', 'flower_purpleA.glb'),
+      rock: findGlb('nature-kit', 'rock_largeA.glb')
+    },
+    holiday: {
+      treeSnow: findGlb('holiday-kit', 'tree-snow-a.glb'),
+      treeDecorated: findGlb('holiday-kit', 'tree-decorated.glb'),
+      snowman: findGlb('holiday-kit', 'snowman.glb'),
+      lantern: findGlb('holiday-kit', 'lantern.glb')
+    },
+    arcade: {
+      vending: findGlb('mini-arcade', 'vending-machine.glb'),
+      arcade: findGlb('mini-arcade', 'arcade-machine.glb'),
+      gamer: findGlb('mini-arcade', 'character-gamer.glb'),
+      employee: findGlb('mini-arcade', 'character-employee.glb')
+    },
+    furniture: {
+      bench: findGlb('furniture-kit', 'bench.glb'),
+      tableRound: findGlb('furniture-kit', 'tableRound.glb'),
+      chair: findGlb('furniture-kit', 'chair.glb'),
+      pottedPlant: findGlb('furniture-kit', 'pottedPlant.glb'),
+      trashcan: findGlb('furniture-kit', 'trashcan.glb')
     },
     props: {
       awningWide: findGlb('commercial', 'detail-awning-wide.glb'),
