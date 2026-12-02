@@ -48,7 +48,7 @@ export function compareSemver(a = '0.0.0', b = '0.0.0') {
 }
 
 export async function getLocalVersionInfo() {
-  let currentVersion = '8.0.0';
+  let currentVersion = '8.2.0';
   try {
     const raw = await readFile(join(ROOT_DIR, 'package.json'), 'utf8');
     const pkg = JSON.parse(raw);
@@ -62,6 +62,15 @@ export async function getLocalVersionInfo() {
   if (isGitRepo) {
     const res = await runExec('git', ['rev-parse', '--short', 'HEAD'], { timeout: 5000 });
     if (res.ok && res.stdout) localSha = res.stdout.slice(0, 12);
+  } else {
+    try {
+      const shaPath = join(ROOT_DIR, '.update-sha');
+      if (existsSync(shaPath)) {
+        localSha = (await readFile(shaPath, 'utf8')).trim().slice(0, 12) || null;
+      }
+    } catch {
+      // ignore
+    }
   }
 
   const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -141,18 +150,16 @@ export async function applyUpdateNow() {
     let res;
     if (local.installMode === 'git') {
       res = await runExec('git', ['pull', '--ff-only', 'origin', 'main']);
-    } else {
+    } else if (process.platform === 'win32') {
       const nodeDir = dirname(process.execPath);
       const winNpm = join(nodeDir, 'npm.cmd');
-      const npmBin = process.platform === 'win32' ? (existsSync(winNpm) ? winNpm : 'npm.cmd') : 'npm';
-      const extraWinPaths =
-        process.platform === 'win32'
-          ? `${nodeDir};${process.env.APPDATA ? join(process.env.APPDATA, 'npm') : ''};C:\\Program Files\\nodejs;${process.env.PATH || process.env.Path || ''}`
-          : process.env.PATH;
-      res = await runExec(npmBin, ['install', '-g', GITHUB_TARBALL_URL, '--force'], {
-        shell: process.platform === 'win32',
+      const npmExe = existsSync(winNpm) ? `"${winNpm}"` : 'npm.cmd';
+      const extraWinPaths = `${nodeDir};${process.env.APPDATA ? join(process.env.APPDATA, 'npm') : ''};C:\\Program Files\\nodejs;${process.env.PATH || process.env.Path || ''}`;
+      res = await runExec('cmd.exe', ['/d', '/s', '/c', `${npmExe} install -g ${GITHUB_TARBALL_URL} --force`], {
         env: { ...process.env, PATH: extraWinPaths }
       });
+    } else {
+      res = await runExec('npm', ['install', '-g', GITHUB_TARBALL_URL, '--force']);
     }
 
     if (!res.ok) {
@@ -160,7 +167,7 @@ export async function applyUpdateNow() {
         ok: false,
         installMode: local.installMode,
         command: local.updateCommand,
-        message: `Automatisches Update fehlgeschlagen. Führe im Terminal aus: ${local.updateCommand}`,
+        message: `Automatisches Update fehlgeschlagen. Führe in PowerShell aus: ${local.updateCommand}`,
         output: [res.stdout, res.stderr, res.error].filter(Boolean).join('\n').slice(0, 1200)
       };
     }

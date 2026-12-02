@@ -250,13 +250,13 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '8.1.0',
-    latestVersion: '8.1.0',
+    currentVersion: '8.2.0',
+    latestVersion: '8.2.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
     updateAvailable: false,
-    updateCommand: 'npm install -g github:nicolasb-wq/Gr-nderwerk',
+    updateCommand: 'npm.cmd install -g https://github.com/nicolasb-wq/Gr-nderwerk/archive/refs/heads/main.tar.gz --force',
     statusMessage: null
   },
   customModels: {
