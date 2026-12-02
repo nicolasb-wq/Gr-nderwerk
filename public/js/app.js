@@ -242,6 +242,13 @@ import {
   claimWeeklyMission,
   localMpRequest
 } from './masterplan.js';
+import {
+  installCrashGuard,
+  recordCrashReport,
+  getCrashLog,
+  clearCrashLog,
+  formatCrashReportForChat
+} from './crashguard.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -305,6 +312,7 @@ const ui = {
   lastEarnedLegacy: 0,
   darkMode: loadDarkMode(),
   lbFilter: 'global',
+  lastCrash: null,
   mp: {
     token: (() => { try { return localStorage.getItem('gruenderwerk_mp_token_v1') || ''; } catch { return ''; } })(),
     user: null,
@@ -325,8 +333,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '13.0.0',
-    latestVersion: '13.0.0',
+    currentVersion: '13.1.0',
+    latestVersion: '13.1.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -541,6 +549,14 @@ async function loadMpMessages(channel = ui.mp.activeChannel || 'global') {
     render();
   }
 }
+
+installCrashGuard({
+  getContext: () => ({ version: CURRENT_APP_VERSION, screen: ui.screen, view: ui.game?.view || '' }),
+  onCrash: (rep) => {
+    ui.lastCrash = rep;
+    try { showToast(`🚨 Fehler abgefangen: ${rep.message.slice(0, 70)}`); } catch {}
+  }
+});
 
 window.addEventListener('load', () => {
   checkForAppUpdates(true);
@@ -3945,7 +3961,31 @@ function renderOverlays() {
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
+  try {
+    renderInner(root);
+  } catch (err) {
+    const rep = recordCrashReport({
+      kind: 'render-crash',
+      version: CURRENT_APP_VERSION,
+      screen: ui.screen,
+      view: ui.game?.view || '',
+      message: err?.message || String(err),
+      stack: err?.stack || ''
+    });
+    ui.lastCrash = rep;
+    root.innerHTML = `<div style="max-width:620px;margin:48px auto;padding:22px;border-radius:18px;background:#fff;border:2px solid #ef4444;color:#0f172a;font-family:system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.12);">
+      <h2 style="margin:0 0 8px;color:#b91c1c;">🛡️ GründerWerk hat einen Absturz abgefangen</h2>
+      <p style="font-size:0.9rem;color:#334155;">Dein Spielstand ist sicher. Der Fehler wurde automatisch im Server-Log (<code>data/crash-reports.log</code>) protokolliert:</p>
+      <pre style="background:#fef2f2;padding:10px;border-radius:10px;font-size:0.78rem;overflow:auto;color:#991b1b;">${esc(rep.message)}</pre>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+        <button type="button" class="btn-primary" data-action="recover-safe">🔄 Sicher wiederherstellen</button>
+        <button type="button" class="btn-soft" data-action="copy-crash-report">📋 Fehlerbericht kopieren</button>
+      </div>
+    </div>`;
+  }
+}
 
+function renderInner(root) {
   let html = '';
   let playMetrics = null;
   if (ui.screen === 'start') html = renderStartScreen();
@@ -3986,8 +4026,11 @@ function render() {
   const phoneDrawerHtml = ui.screen === 'play' && ui.game && playMetrics ? renderSmartphoneDrawer(ui.game, playMetrics, ui.mp) : '';
   const floatingDockHtml = ui.screen === 'play' && ui.game && playMetrics ? renderFloatingControlDock(ui.game, playMetrics) : '';
 
+  const crashBanner = ui.lastCrash
+    ? `<div class="crash-banner" role="alert"><span>🚨 <strong>Fehler/Hänger erkannt:</strong> ${esc(ui.lastCrash.message.slice(0, 90))}</span><span style="display:flex;gap:6px;"><button type="button" class="btn-soft" style="padding:3px 9px;font-size:0.75rem;" data-action="copy-crash-report">📋 Bericht kopieren</button><button type="button" class="btn-soft" style="padding:3px 9px;font-size:0.75rem;" data-action="dismiss-crash">OK</button></span></div>`
+    : '';
   const toastHtml = ui.toast ? `<div class="floating-toast" role="status">${esc(ui.toast)}</div>` : '';
-  root.innerHTML = `${html}${phoneDrawerHtml}${floatingDockHtml}${renderOverlays()}${toastHtml}`;
+  root.innerHTML = `${crashBanner}${html}${phoneDrawerHtml}${floatingDockHtml}${renderOverlays()}${toastHtml}`;
 
   bindDynamicInputs();
 }
@@ -4083,7 +4126,7 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const act = el.dataset.action;
-
+  try {
   switch (act) {
     case 'install-pwa':
       if (ui.deferredInstallPrompt) {
@@ -5442,6 +5485,39 @@ document.addEventListener('click', async (e) => {
         }
       }
       break;
+    case 'recover-safe':
+      ui.modal = null;
+      ui.showNovaModal = false;
+      ui.lastCrash = null;
+      if (ui.game) {
+        ui.game.pendingEventModal = null;
+        ui.game.pendingInvestorModal = null;
+        ui.game.view = ui.game.lifecycle?.enabled && !ui.game.lifecycle.hasBigCompany ? 'life-hub' : 'tower';
+        ui.screen = 'play';
+        saveGame();
+      } else {
+        ui.screen = 'start';
+      }
+      showToast('🛡️ Sicher wiederhergestellt!');
+      render();
+      break;
+    case 'copy-crash-report': {
+      const rep = ui.lastCrash || getCrashLog()[0];
+      const txt = formatCrashReportForChat(rep);
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+      showToast('📋 Fehlerbericht kopiert — füge ihn direkt im Chat ein!');
+      break;
+    }
+    case 'dismiss-crash':
+      ui.lastCrash = null;
+      render();
+      break;
+    case 'clear-crash-log':
+      clearCrashLog();
+      ui.lastCrash = null;
+      showToast('🧹 Fehlerprotokoll geleert.');
+      render();
+      break;
     case 'dismiss-welcome':
       ui.welcomeBack = null;
       render();
@@ -5900,6 +5976,20 @@ document.addEventListener('click', async (e) => {
       render();
       break;
   }
+  } catch (err) {
+    const rep = recordCrashReport({
+      kind: 'action-crash',
+      version: CURRENT_APP_VERSION,
+      screen: ui.screen,
+      view: ui.game?.view || '',
+      action: act,
+      message: err?.message || String(err),
+      stack: err?.stack || ''
+    });
+    ui.lastCrash = rep;
+    showToast(`🛡️ Aktion „${act}“ abgefangen — Bericht protokolliert.`);
+    try { render(); } catch {}
+  }
 });
 
 document.addEventListener('keydown', (e) => {
@@ -5928,15 +6018,7 @@ render();
 document.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-  if (e.key === 'Escape') {
-    if (ui.modal) { ui.modal = null; render(); }
-    else if (ui.showNovaModal) { ui.showNovaModal = false; render(); }
-    else if (ui.game?.smartphone?.isOpen) { toggleSmartphoneOpen(ui.game); saveGame(); render(); }
-  } else if (e.key === ' ' && ui.screen === 'play' && ui.game && !ui.modal && !ui.showNovaModal && !ui.game.pendingEventModal && !ui.game.pendingInvestorModal) {
-    e.preventDefault();
-    const btn = document.querySelector('[data-action="end-month"]');
-    if (btn) btn.click();
-  } else if (['1', '2', '3', '4'].includes(e.key) && ui.screen === 'play' && ui.game && !ui.modal && !ui.game.pendingEventModal) {
+  if (['1', '2', '3', '4'].includes(e.key) && ui.screen === 'play' && ui.game && !ui.modal && !ui.game.pendingEventModal) {
     const btns = document.querySelectorAll('.topbar-segments .seg-btn');
     const target = btns[Number(e.key) - 1];
     if (target) target.click();
