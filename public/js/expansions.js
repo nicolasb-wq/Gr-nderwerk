@@ -1,0 +1,251 @@
+// v11.0 Erweiterungen: Jahrhundert-Dynastie & Epochen, wählbare Sieg-Ziele,
+// sowie echte Spezial-Mechaniken für Logistik & Bitcoin-Mining.
+import { computeMetrics, nextRandom, pushNews } from './engine.js';
+
+// ==================== 1. JAHRHUNDERT-DYNASTIE & EPOCHEN ====================
+export const ERAS = [
+  { minYear: 2026, id: 'ai_energy', icon: '⚡', name: 'KI- & Energiewende-Ära', bonus: 'Tech & erneuerbare Energien boomen.' },
+  { minYear: 2050, id: 'autonomous', icon: '🤖', name: 'Autonome Metropolen', bonus: 'E-Logistik, Robotik & Smart-Immobilien dominieren.' },
+  { minYear: 2090, id: 'circular', icon: '🌍', name: 'Globale Kreislauf-Ära', bonus: 'Gemeinwohl & Abwärme-Rechenzentren geben den Ton an.' },
+  { minYear: 2150, id: 'fusion', icon: '🛰️', name: 'Fusions- & Orbital-Zeitalter', bonus: 'Ultra-günstige Energie und globale Konzerne.' },
+  { minYear: 2220, id: 'interplanetary', icon: '🌌', name: 'Interplanetare Dynastie-Ära', bonus: 'Legendäre Jahrhundert-Familien prägen die Zukunft.' }
+];
+
+export function getCalendarYear(state) {
+  const startYear = state?.engagement?.startYear || 2026;
+  return startYear + Math.floor(((state?.month || 1) - 1) / 12);
+}
+
+export function getCurrentEra(year) {
+  let era = ERAS[0];
+  for (const e of ERAS) {
+    if (year >= e.minYear) era = e;
+  }
+  return era;
+}
+
+export function recordFamilyTreeMember(state, dyn, storage, saveDynFn) {
+  if (!state || !dyn) return;
+  dyn.familyTree ||= [];
+  const startYear = state.engagement?.startYear || 2026;
+  const endYear = getCalendarYear(state);
+  const gen = state.lifecycle?.generation || (dyn.familyTree.length + 1);
+  const m = computeMetrics(state);
+  const era = getCurrentEra(endYear);
+  const key = `${gen}-${state.founderName}-${startYear}`;
+  if (dyn.familyTree.some((f) => f.key === key)) return;
+  dyn.familyTree.push({
+    key,
+    generation: gen,
+    founderName: state.founderName || 'Gründer:in',
+    companyName: state.companyName || 'GründerWerk',
+    ideaId: state.ideaId,
+    years: `${startYear}–${endYear}`,
+    endYear,
+    eraIcon: era.icon,
+    eraName: era.name,
+    wealth: Math.round(m.totalFounderWealth || 0)
+  });
+  dyn.familyTree = dyn.familyTree.slice(-30);
+  if (saveDynFn) saveDynFn(dyn, storage);
+}
+
+// ==================== 2. WÄHLBARE SIEG-ZIELE / SPIEL-MODI ====================
+export const VICTORY_GOALS = [
+  { id: 'sandbox', icon: '♾️', name: 'Endlos-Sandbox', desc: 'Kein festes Ende — spiele frei über Jahrhunderte.' },
+  { id: 'billionaire', icon: '💎', name: '10-Mio.-Imperium', desc: 'Erreiche 10.000.000 € Gesamtvermögen.' },
+  { id: 'century', icon: '🏛️', name: '100-Jahre-Dynastie', desc: 'Führe deine Familie bis ins Jahr 2126 (100 Jahre).' },
+  { id: 'market_king', icon: '👑', name: 'Marktführer-Sprint', desc: 'Erreiche Phase 4 (Konzern) & überhole deinen Rivalen.' }
+];
+
+export function evaluateVictoryGoal(state) {
+  const goalId = state?.engagement?.victoryGoal || 'sandbox';
+  const def = VICTORY_GOALS.find((g) => g.id === goalId) || VICTORY_GOALS[0];
+  if (goalId === 'sandbox') return { def, pct: 0, achieved: false, statusText: 'Freies Spiel' };
+  const m = computeMetrics(state);
+  if (goalId === 'billionaire') {
+    const w = Math.max(0, m.totalFounderWealth || 0);
+    const pct = Math.min(100, Math.round((w / 10000000) * 100));
+    return { def, pct, achieved: w >= 10000000, statusText: `${Math.round(w / 1000).toLocaleString('de-DE')}k / 10.000k €` };
+  }
+  if (goalId === 'century') {
+    const year = getCalendarYear(state);
+    const doneYears = Math.max(0, year - 2026);
+    const pct = Math.min(100, Math.round((doneYears / 100) * 100));
+    return { def, pct, achieved: year >= 2126, statusText: `Jahr ${year} / 2126` };
+  }
+  if (goalId === 'market_king') {
+    const phaseIdx = state.engagement?.phaseIdx || 0;
+    const ahead = !state.rival?.active || (state.customers || 0) > (state.rival.customers || 0);
+    const pct = Math.min(100, Math.round((phaseIdx / 3) * 75 + (ahead ? 25 : 0)));
+    return { def, pct, achieved: phaseIdx >= 3 && ahead, statusText: `Phase ${phaseIdx + 1}/4 · ${ahead ? 'Vor Rivale' : 'Rivale voraus'}` };
+  }
+  return { def, pct: 0, achieved: false, statusText: '' };
+}
+
+// ==================== 3. SPEZIAL-MECHANIKEN: LOGISTIK & BITCOIN-MINING ====================
+export function ensureSectorOps(state) {
+  if (!state) return null;
+  state.sectorOps ||= {};
+  if (state.ideaId === 'logistik-spedition' && !state.sectorOps.logistics) {
+    state.sectorOps.logistics = {
+      dieselTrucks: 2,
+      eTrucks: 0,
+      hubs: 1,
+      routeTech: 1,
+      lastNetIncome: 0
+    };
+  }
+  if (state.ideaId === 'bitcoin-mining' && !state.sectorOps.mining) {
+    state.sectorOps.mining = {
+      racks: 3,
+      ctPerKwh: 12,
+      heatNetwork: false,
+      btcPrice: 68000,
+      btcBalance: 0.08,
+      halvingIn: 24,
+      halvings: 0,
+      lastMinedBtc: 0,
+      lastPowerCost: 0
+    };
+  }
+  return state.sectorOps;
+}
+
+export function computeLogisticsMonthly(log) {
+  if (!log) return { gross: 0, maut: 0, net: 0, eSharePct: 0, totalTrucks: 0 };
+  const totalTrucks = (log.dieselTrucks || 0) + (log.eTrucks || 0);
+  const hubMult = 1 + Math.max(0, (log.hubs || 1) - 1) * 0.18;
+  const routeMult = 1 + Math.max(0, (log.routeTech || 1) - 1) * 0.12;
+  const gross = Math.round(((log.dieselTrucks || 0) * 2350 + (log.eTrucks || 0) * 2650) * hubMult * routeMult);
+  const maut = (log.dieselTrucks || 0) * 700 + (log.eTrucks || 0) * 200; // E-LKW zahlen 0 € CO2-Maut, nur Ladestrom
+  return {
+    gross,
+    maut,
+    net: gross - maut,
+    totalTrucks,
+    eSharePct: totalTrucks > 0 ? Math.round(((log.eTrucks || 0) / totalTrucks) * 100) : 0
+  };
+}
+
+export function computeMiningMonthly(min) {
+  if (!min) return { hashrateTh: 0, minedBtc: 0, powerCost: 0, heatIncome: 0, treasuryEur: 0 };
+  const hashrateTh = (min.racks || 0) * 120;
+  const halvingDiv = Math.pow(2, min.halvings || 0);
+  const minedBtc = +((min.racks || 0) * 0.018 / halvingDiv).toFixed(4);
+  const powerCost = Math.round((min.racks || 0) * (min.ctPerKwh || 12) * 48);
+  const heatIncome = min.heatNetwork ? 1800 : 0;
+  const treasuryEur = Math.round((min.btcBalance || 0) * (min.btcPrice || 68000));
+  return { hashrateTh, minedBtc, powerCost, heatIncome, treasuryEur };
+}
+
+export function processSectorOpsMonth(state, report) {
+  const lc = state.lifecycle;
+  if (lc?.enabled && !lc.hasBigCompany) return;
+  const ops = ensureSectorOps(state);
+  if (!ops) return;
+
+  if (state.ideaId === 'logistik-spedition' && ops.logistics) {
+    const res = computeLogisticsMonthly(ops.logistics);
+    state.cash += res.net;
+    ops.logistics.lastNetIncome = res.net;
+    if (report) report.sectorCash = res.net;
+  }
+
+  if (state.ideaId === 'bitcoin-mining' && ops.mining) {
+    const min = ops.mining;
+    // Realistischer BTC-Kurs-Zyklus (schwankt monatlich ±11 %, Halving-Rückenwind)
+    const swing = (nextRandom(state) - 0.485) * 0.22;
+    min.btcPrice = Math.max(28000, Math.min(240000, Math.round(min.btcPrice * (1 + swing))));
+
+    min.halvingIn -= 1;
+    if (min.halvingIn <= 0) {
+      min.halvings += 1;
+      min.halvingIn = 36;
+      min.btcPrice = Math.min(240000, Math.round(min.btcPrice * 1.28));
+      pushNews(state, 'Bitcoin-Halving ₿', `Halving #${min.halvings} erreicht! Block-Ertrag halbiert, BTC-Kurs springt auf ${min.btcPrice.toLocaleString('de-DE')} €!`);
+    }
+
+    const res = computeMiningMonthly(min);
+    min.btcBalance = +(min.btcBalance + res.minedBtc).toFixed(4);
+    min.lastMinedBtc = res.minedBtc;
+    min.lastPowerCost = res.powerCost;
+    const netEur = res.heatIncome - res.powerCost;
+    state.cash += netEur;
+    if (report) report.sectorCash = netEur;
+  }
+}
+
+export function performSectorOpAction(state, action) {
+  const ops = ensureSectorOps(state);
+  if (!ops) return { ok: false, message: 'Keine Branchen-Aktion verfügbar.' };
+
+  // LOGISTIK
+  if (state.ideaId === 'logistik-spedition' && ops.logistics) {
+    const log = ops.logistics;
+    if (action === 'buy_diesel') {
+      if (state.cash < 22000) return { ok: false, message: 'Du brauchst 22.000 € für einen Diesel-LKW.' };
+      state.cash -= 22000;
+      log.dieselTrucks += 1;
+      return { ok: true, message: `🚛 Neuer Diesel-LKW im Fuhrpark (${log.dieselTrucks + log.eTrucks} Fahrzeuge)!` };
+    }
+    if (action === 'buy_etruck') {
+      if (state.cash < 36000) return { ok: false, message: 'Du brauchst 36.000 € für einen E-LKW inkl. Ladesäule.' };
+      state.cash -= 36000;
+      log.eTrucks += 1;
+      state.extraImpact = +((state.extraImpact || 0) + 0.05).toFixed(2);
+      return { ok: true, confetti: true, message: `⚡ Neuer E-LKW im Fuhrpark! 0 € CO₂-Maut & +0,05 Gemeinwohl!` };
+    }
+    if (action === 'build_hub') {
+      if (state.cash < 65000) return { ok: false, message: 'Du brauchst 65.000 € für einen neuen Autobahn-Hub.' };
+      state.cash -= 65000;
+      log.hubs += 1;
+      state.customers += 8;
+      return { ok: true, confetti: true, message: `🏗️ Autobahn-Hub #${log.hubs} eröffnet (+18 % Flotten-Ertrag & +8 Frachtkunden)!` };
+    }
+    if (action === 'upgrade_route') {
+      if (state.cash < 14000) return { ok: false, message: 'Du brauchst 14.000 € für das KI-Routen-Update.' };
+      state.cash -= 14000;
+      log.routeTech += 1;
+      state.knowledge = (state.knowledge || 0) + 1;
+      return { ok: true, message: `🗺️ KI-Routen-Optimierung Stufe ${log.routeTech}: Weniger Leerfahrten (+12 % Flotten-Ertrag)!` };
+    }
+  }
+
+  // BITCOIN-MINING
+  if (state.ideaId === 'bitcoin-mining' && ops.mining) {
+    const min = ops.mining;
+    if (action === 'buy_rack') {
+      if (state.cash < 24000) return { ok: false, message: 'Du brauchst 24.000 € für ein neues ASIC-Rack.' };
+      state.cash -= 24000;
+      min.racks += 1;
+      return { ok: true, message: `⚡ ASIC-Rack #${min.racks} online (+120 TH/s Hashrate)!` };
+    }
+    if (action === 'sign_ppa') {
+      if (min.ctPerKwh <= 4) return { ok: false, message: 'Du hast bereits den günstigsten Direkt-Stromtarif (4 ct/kWh)!' };
+      if (state.cash < 28000) return { ok: false, message: 'Du brauchst 28.000 € für den Wind-/Wasser-Stromvertrag (PPA).' };
+      state.cash -= 28000;
+      min.ctPerKwh = Math.max(4, min.ctPerKwh - 2);
+      state.extraImpact = +((state.extraImpact || 0) + 0.06).toFixed(2);
+      return { ok: true, confetti: true, message: `🌬️ Ökostrom-PPA unterzeichnet! Strompreis sinkt auf ${min.ctPerKwh} ct/kWh!` };
+    }
+    if (action === 'build_heat') {
+      if (min.heatNetwork) return { ok: false, message: 'Fernwärme-Anschluss ist bereits aktiv!' };
+      if (state.cash < 35000) return { ok: false, message: 'Du brauchst 35.000 € für den Abwärme-Anschluss.' };
+      state.cash -= 35000;
+      min.heatNetwork = true;
+      state.extraImpact = +((state.extraImpact || 0) + 0.15).toFixed(2);
+      return { ok: true, confetti: true, message: '🌿 Abwärme-Fernwärmenetz aktiv! +1.800 €/Mon. stabile Einnahmen & +0,15 Gemeinwohl!' };
+    }
+    if (action === 'sell_btc_half' || action === 'sell_btc_all') {
+      if (min.btcBalance <= 0.0005) return { ok: false, message: 'Keine BTC im Treasury zum Verkaufen.' };
+      const sellAmt = action === 'sell_btc_all' ? min.btcBalance : +(min.btcBalance * 0.5).toFixed(4);
+      const eurOut = Math.round(sellAmt * min.btcPrice);
+      min.btcBalance = Math.max(0, +(min.btcBalance - sellAmt).toFixed(4));
+      state.cash += eurOut;
+      return { ok: true, confetti: eurOut >= 10000, message: `💶 ${sellAmt.toFixed(4)} BTC zum Kurs von ${min.btcPrice.toLocaleString('de-DE')} € verkauft → +${eurOut.toLocaleString('de-DE')} €!` };
+    }
+  }
+
+  return { ok: false, message: 'Aktion nicht verfügbar.' };
+}

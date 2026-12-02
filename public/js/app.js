@@ -197,6 +197,7 @@ import {
   LEGACY_UPGRADES,
   ALBUM_TROPHIES,
   loadDynasty,
+  saveDynasty,
   buyLegacyUpgrade,
   applyDynastyBonusesToNewGame,
   recordRunInHallOfFame,
@@ -207,6 +208,17 @@ import {
   buildShareSummaryText,
   renderCareerCardDataUrl
 } from './dynasty.js';
+import {
+  VICTORY_GOALS,
+  getCalendarYear,
+  getCurrentEra,
+  recordFamilyTreeMember,
+  evaluateVictoryGoal,
+  ensureSectorOps,
+  computeLogisticsMonthly,
+  computeMiningMonthly,
+  performSectorOpAction
+} from './expansions.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -246,6 +258,7 @@ const ui = {
       bpChurnBonus: 0,
       sixMonthGoal: 45
     },
+    victoryGoal: 'sandbox',
     planGrade: 'A',
     bankGrant: 12000
   },
@@ -276,8 +289,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '10.2.0',
-    latestVersion: '10.2.0',
+    currentVersion: '11.0.0',
+    latestVersion: '11.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -679,6 +692,11 @@ function renderStartScreen() {
           <div class="step-label"><span class="step-num">1</span> Dein Name:</div>
           <input id="inp-boss-name" class="clean-input" value="${esc(ui.setup.founderName)}" maxlength="26" />
 
+          <div class="step-label" style="margin-top:10px;"><span class="step-num">🎯</span> Spielziel wählen:</div>
+          <div class="victory-grid">
+            ${VICTORY_GOALS.map((vg) => `<button type="button" class="victory-chip ${ui.setup.victoryGoal === vg.id ? 'active' : ''}" data-action="select-victory-goal" data-goal="${vg.id}" title="${esc(vg.desc)}">${vg.icon} ${esc(vg.name)}</button>`).join('')}
+          </div>
+
           <div class="step-label"><span class="step-num">2</span> Deine Gründer-Persönlichkeit (${ui.archIndex + 1}/9):</div>
           <div class="carousel-row">
             <button type="button" class="carousel-nav" data-action="prev-arch" aria-label="Vorherige Persönlichkeit">‹</button>
@@ -994,7 +1012,11 @@ function renderTopGameBar(g, m) {
       <div class="topbar-brand">
         <button type="button" class="mini-rocket" style="border:none;" data-action="back-to-tower" title="Zur Übersicht">${hasBigCo ? idea.emoji : '🌱'}</button>
         <div>
-          <div class="topbar-title">${esc(hasBigCo ? g.companyName : g.founderName)} <span class="topbar-meta">${isLc ? `🎂 ${ageLabel} · ` : ''}Monat ${g.month}</span></div>
+          ${(() => {
+            const yr = getCalendarYear(g);
+            const era = getCurrentEra(yr);
+            return `<div class="topbar-title">${esc(hasBigCo ? g.companyName : g.founderName)} <span class="topbar-meta" title="${esc(era.name)}: ${esc(era.bonus)}">${era.icon} ${yr} · ${isLc ? `🎂 ${ageLabel} · ` : ''}Mon. ${g.month}</span></div>`;
+          })()}
           <div class="topbar-kpis">
             <span class="kpi-cash">💶 ${formatCompactEUR(hasBigCo ? g.cash : g.privateLife.savings)}</span>
             ${hasBigCo ? `<span class="kpi-flow ${netFlow >= 0 ? 'pos' : 'neg'}">${netFlow >= 0 ? '+' : ''}${formatCompactEUR(netFlow)}/M.</span>` : ''}
@@ -1065,7 +1087,12 @@ function renderEngagementStrip(g) {
 
   const phase = COMPANY_PHASES[e.phaseIdx || 0] || COMPANY_PHASES[0];
   const synCount = getActiveSynergies(g).length;
+  const vic = evaluateVictoryGoal(g);
+  const vicPill = vic.def.id !== 'sandbox'
+    ? `<span class="mini-stat ${e.victoryAchieved ? 'streak' : 'strat'}" title="${esc(vic.def.name)}: ${esc(vic.statusText)}">${vic.def.icon} ${e.victoryAchieved ? 'Geschafft!' : `${vic.pct}%`}</span>`
+    : '';
   const statusPills = [
+    vicPill,
     e.streak >= 2 ? `<span class="mini-stat streak" title="Monate in Folge im Plus">🔥 ${e.streak}</span>` : '',
     g.month >= 3 ? `<button type="button" class="mini-stat strat" data-action="open-modal" data-modal="strategy" title="Phase, Mentor & Synergien">${phase.icon} ${phase.name}${synCount ? ` · ⚡${synCount}` : ''}</button>` : '',
     `<span class="mini-stat fame" title="Ruhmpunkte für Perks">🏆 ${e.fame}</span>`,
@@ -1137,6 +1164,14 @@ function applyEngagementEffects(report) {
     playTone('win');
     parts.push(`${report.phaseUp.icon} Phase ${report.phaseUp.name}`);
   }
+  if (report.victory) {
+    ui.dynasty.legacyPoints = (ui.dynasty.legacyPoints || 0) + 50;
+    saveDynasty(ui.dynasty);
+    spawnFloatText(`🏆 SPIELZIEL ERREICHT: ${report.victory.name}! +50 ✨`, 'goal');
+    spawnConfetti();
+    playTone('win');
+    parts.push(`🏆 Sieg: ${report.victory.name} (+50 ✨)`);
+  }
   if (report.drama) setTimeout(() => playTone(report.drama === 'crisis' || report.drama === 'rival' ? 'warn' : 'action'), 400);
   report.onboarding.forEach((s) => {
     spawnFloatText(`${s.icon} Startziel geschafft! +${s.reward} €`, 'goal');
@@ -1185,6 +1220,56 @@ function renderRoomFooterHint(room, g, m, labels) {
     default:
       return '';
   }
+}
+
+function renderSectorOpsCard(g) {
+  const ops = ensureSectorOps(g);
+  if (g.ideaId === 'logistik-spedition' && ops?.logistics) {
+    const log = ops.logistics;
+    const stats = computeLogisticsMonthly(log);
+    return `<div class="sector-ops-card">
+      <div class="sector-ops-head">
+        <strong>🚚 Speditions-Leitstand · Fuhrpark &amp; Hubs</strong>
+        <span class="sector-ops-kpi">Netto: <strong class="${stats.net >= 0 ? 'pos' : 'neg'}">+${formatEUR(stats.net)}/M.</strong> · E-Quote ${stats.eSharePct}%</span>
+      </div>
+      <div class="sector-ops-metrics">
+        <span>🚛 Diesel-LKW: <strong>${log.dieselTrucks}</strong></span>
+        <span>⚡ E-LKW (0 € Maut): <strong>${log.eTrucks}</strong></span>
+        <span>🏗️ Hubs: <strong>${log.hubs}</strong></span>
+        <span>🗺️ KI-Routen: <strong>Stufe ${log.routeTech}</strong></span>
+      </div>
+      <div class="sector-ops-actions">
+        <button type="button" class="btn-soft" data-action="sector-op" data-op="buy_diesel">🚛 +Diesel-LKW (-22k €)</button>
+        <button type="button" class="btn-soft" style="border-color:#10b981;color:#047857;" data-action="sector-op" data-op="buy_etruck">⚡ +E-LKW (-36k €)</button>
+        <button type="button" class="btn-soft" data-action="sector-op" data-op="build_hub">🏗️ +Autobahn-Hub (-65k €)</button>
+        <button type="button" class="btn-soft" data-action="sector-op" data-op="upgrade_route">🗺️ KI-Route (-14k €)</button>
+      </div>
+    </div>`;
+  }
+  if (g.ideaId === 'bitcoin-mining' && ops?.mining) {
+    const min = ops.mining;
+    const stats = computeMiningMonthly(min);
+    return `<div class="sector-ops-card mining">
+      <div class="sector-ops-head">
+        <strong>₿ Mining-Rechenzentrum · ${stats.hashrateTh} TH/s</strong>
+        <span class="sector-ops-kpi">Kurs: <strong>${formatEUR(min.btcPrice)}/BTC</strong> · Halving in <strong>${min.halvingIn} M.</strong></span>
+      </div>
+      <div class="sector-ops-metrics">
+        <span>⚡ Racks: <strong>${min.racks}</strong></span>
+        <span>🔌 Strom: <strong>${min.ctPerKwh} ct/kWh</strong> (-${formatEUR(stats.powerCost)}/M.)</span>
+        <span>🌿 Fernwärme: <strong>${min.heatNetwork ? '+1.800 €/M.' : 'Aus'}</strong></span>
+        <span>🪙 Treasury: <strong>${min.btcBalance.toFixed(4)} BTC (${formatEUR(stats.treasuryEur)})</strong></span>
+      </div>
+      <div class="sector-ops-actions">
+        <button type="button" class="btn-soft" data-action="sector-op" data-op="buy_rack">⚡ +ASIC-Rack (-24k €)</button>
+        <button type="button" class="btn-soft" style="border-color:#0284c7;color:#0369a1;" data-action="sector-op" data-op="sign_ppa" ${min.ctPerKwh <= 4 ? 'disabled' : ''}>🌬️ Öko-PPA -2 ct (-28k €)</button>
+        <button type="button" class="btn-soft" style="border-color:#10b981;color:#047857;" data-action="sector-op" data-op="build_heat" ${min.heatNetwork ? 'disabled' : ''}>🌿 Fernwärme (-35k €)</button>
+        <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="sector-op" data-op="sell_btc_half" ${min.btcBalance <= 0.0005 ? 'disabled' : ''}>💶 50 % BTC verkaufen</button>
+        <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="sector-op" data-op="sell_btc_all" ${min.btcBalance <= 0.0005 ? 'disabled' : ''}>💰 Alle BTC verkaufen</button>
+      </div>
+    </div>`;
+  }
+  return '';
 }
 
 function renderTowerOverview(g, m) {
@@ -1315,6 +1400,7 @@ function renderTowerOverview(g, m) {
         </aside>
 
         <section class="building-exterior" aria-label="Unternehmenszentrale">
+          ${renderSectorOpsCard(g)}
           <div class="building-roof">
             <span class="roof-location-badge">
               ${m.hq.emoji} ${esc(m.hq.name)} (${g.realEstate.hqOwned ? 'Eigentum 🔑' : `${formatEUR(m.hqRent)}/Mon.`})
@@ -3006,6 +3092,7 @@ function renderGameOverScreen() {
   const m = computeMetrics(g);
   const dip = buildFounderDiploma(g);
   const rec = recordRunInHallOfFame(g, dip, ui.dynasty);
+  recordFamilyTreeMember(g, ui.dynasty, undefined, saveDynasty);
   if (rec.earnedPoints > 0) ui.lastEarnedLegacy = rec.earnedPoints;
   const isLc = Boolean(g.lifecycle?.enabled);
   return `
@@ -3460,6 +3547,11 @@ function renderOverlays() {
         ${STARTUP_IDEAS.map((id) => `<span class="album-pill ${gotIdeas.has(id.id) ? 'got' : 'locked'}">${gotIdeas.has(id.id) ? `${id.emoji} ${esc(id.name)}` : '🔒 ???'}</span>`).join('')}
       </div>
 
+      <h3 style="margin:16px 0 6px;font-size:0.95rem;">🌳 Familien-Stammbaum über Jahrhunderte (${(dyn.familyTree || []).length} Generationen)</h3>
+      ${(dyn.familyTree || []).length === 0
+        ? `<p style="font-size:0.82rem;color:var(--text-muted);">Starte im Ultimativen Lebensweg und gib dein Erbe an Generation 2, 3, 4… weiter — hier wächst deine Jahrhundert-Chronik von 2026 bis 2200+!</p>`
+        : `<div class="family-tree-list">${dyn.familyTree.map((ft) => `<div class="family-tree-item"><strong>Gen. ${ft.generation} · ${esc(ft.founderName)}</strong> <span class="ft-years">${ft.eraIcon} ${esc(ft.years)}</span><div style="font-size:0.78rem;color:var(--text-muted);">${esc(ft.companyName)} · ${esc(ft.eraName)} · Vermögen: <strong>${formatEUR(ft.wealth)}</strong></div></div>`).join('')}</div>`}
+
       <h3 style="margin:16px 0 6px;font-size:0.95rem;">🏅 Hall of Fame (${dyn.hallOfFame.length} abgeschlossene Leben)</h3>
       ${dyn.hallOfFame.length === 0
         ? `<p style="font-size:0.84rem;color:var(--text-muted);">Schließe dein erstes Leben ab (Exit, Rente oder Neubeginn), um dich hier zu verewigen und Vermächtnispunkte zu sammeln!</p>`
@@ -3715,6 +3807,7 @@ function startGameFromSetup(incorporateImmediate = false, turnaroundMode = false
   ui.lastEarnedLegacy = 0;
   ui.welcomeBack = null;
   initEngagement(ui.game);
+  ui.game.engagement.victoryGoal = ui.setup.victoryGoal || 'sandbox';
   applyDynastyBonusesToNewGame(ui.game, ui.dynasty);
   ui.elevatorFloor = 1;
   ui.scoreSubmitted = false;
@@ -4722,6 +4815,9 @@ document.addEventListener('click', async (e) => {
         const prev = ui.game;
         const mPrev = computeMetrics(prev);
         const nextGen = (prev.lifecycle.generation || 1) + 1;
+        recordFamilyTreeMember(prev, ui.dynasty, undefined, saveDynasty);
+        const nextStartYear = getCalendarYear(prev);
+        const prevVictoryGoal = prev.engagement?.victoryGoal || 'sandbox';
         const heirName = prev.lifecycle.childrenProfiles?.[0]?.name || `${prev.founderName} Jr.`;
         const heritageSavings = Math.min(2500, Math.max(250, Math.round(mPrev.totalFounderWealth * 0.002)));
         ui.game = createNewGame({
@@ -4735,11 +4831,15 @@ document.addEventListener('click', async (e) => {
           carryWealth: heritageSavings,
           familyLegacyNote: `Als Generation ${nextGen} startest du mit 14 Jahren im Familienerbe von ${prev.founderName} (+${heritageSavings.toLocaleString('de-DE')} € Jugend-Sparkonto)!`
         });
+        initEngagement(ui.game);
+        ui.game.engagement.startYear = nextStartYear;
+        ui.game.engagement.victoryGoal = prevVictoryGoal;
+        applyDynastyBonusesToNewGame(ui.game, ui.dynasty);
         ui.scoreSubmitted = false;
         ui.screen = 'play';
         saveGame();
         spawnConfetti();
-        showToast(`🔄 Generation ${nextGen} gestartet: ${heirName} startet mit 14 Jahren!`);
+        showToast(`🔄 Generation ${nextGen} (${nextStartYear}): ${heirName} übernimmt das Familienerbe!`);
         render();
       }
       break;
@@ -5057,6 +5157,25 @@ document.addEventListener('click', async (e) => {
         saveGame();
       }
       render();
+      break;
+    case 'select-victory-goal':
+      ui.setup.victoryGoal = el.dataset.goal || 'sandbox';
+      playTone('click');
+      render();
+      break;
+    case 'sector-op':
+      if (ui.game) {
+        const res = performSectorOpAction(ui.game, el.dataset.op);
+        if (!res.ok) {
+          playTone('warn');
+          showToast(res.message);
+        } else {
+          if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action');
+          saveGame();
+          showToast(res.message);
+          render();
+        }
+      }
       break;
     case 'dismiss-welcome':
       ui.welcomeBack = null;

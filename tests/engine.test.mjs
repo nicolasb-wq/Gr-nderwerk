@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '10.2.0');
+  assert.equal(info.currentVersion, '11.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -886,4 +886,58 @@ test('v10.2 Neue Branchen: Logistik & Spedition, Bitcoin-Mining, E-Commerce & Ga
   }
   assert.ok(getSectorLabels('logistik-spedition').rooms.chef.name.includes('Disposition'));
   assert.ok(getSectorLabels('bitcoin-mining').rooms.chef.name.includes('Hashrate'));
+});
+
+test('v11.0 Erweiterungen: Jahrhundert-Epochen, Stammbaum, Sieg-Ziele, Logistik- & Bitcoin-Mining-Mechaniken', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth } = await import('../public/js/engagement.js');
+  const {
+    getCalendarYear,
+    getCurrentEra,
+    recordFamilyTreeMember,
+    evaluateVictoryGoal,
+    performSectorOpAction
+  } = await import('../public/js/expansions.js');
+
+  // 1) Jahrhundert-Epochen & Stammbaum
+  const gLog = createNewGame({ mode: 'ceo', founderName: 'Hannah', companyName: 'NordFracht', ideaId: 'logistik-spedition', archetypeId: 'visionary', groupCode: 'EXP-LOG' });
+  initEngagement(gLog);
+  gLog.engagement.startYear = 2026;
+  assert.equal(getCalendarYear(gLog), 2026);
+  assert.equal(getCurrentEra(2026).id, 'ai_energy');
+  assert.equal(getCurrentEra(2160).id, 'fusion');
+
+  // 2) Logistik-Spezialaktionen (E-LKW, Hub, KI-Route)
+  gLog.cash = 200000;
+  assert.equal(performSectorOpAction(gLog, 'buy_etruck').ok, true);
+  assert.equal(performSectorOpAction(gLog, 'build_hub').ok, true);
+  assert.equal(performSectorOpAction(gLog, 'upgrade_route').ok, true);
+  assert.equal(gLog.sectorOps.logistics.eTrucks, 1);
+  assert.equal(gLog.sectorOps.logistics.hubs, 2);
+
+  // 3) Bitcoin-Mining-Spezialaktionen (Rack, PPA, Fernwärme, Halving, BTC-Verkauf)
+  const gBtc = createNewGame({ mode: 'ceo', founderName: 'Satoshi', companyName: 'HashKraft', ideaId: 'bitcoin-mining', archetypeId: 'visionary', groupCode: 'EXP-BTC' });
+  initEngagement(gBtc);
+  gBtc.cash = 200000;
+  assert.equal(performSectorOpAction(gBtc, 'buy_rack').ok, true);
+  assert.equal(performSectorOpAction(gBtc, 'sign_ppa').ok, true);
+  assert.equal(performSectorOpAction(gBtc, 'build_heat').ok, true);
+  assert.equal(gBtc.sectorOps.mining.ctPerKwh, 10);
+  assert.equal(gBtc.sectorOps.mining.heatNetwork, true);
+  gBtc.sectorOps.mining.halvingIn = 1;
+  const b = snapshotForEngagement(gBtc);
+  advanceMonth(gBtc);
+  processEngagementAfterMonth(gBtc, b);
+  assert.equal(gBtc.sectorOps.mining.halvings, 1, 'Halving ausgelöst');
+  assert.ok(gBtc.sectorOps.mining.btcBalance > 0.08, 'Neue BTC geschürft');
+  const cashBeforeSell = gBtc.cash;
+  assert.equal(performSectorOpAction(gBtc, 'sell_btc_all').ok, true);
+  assert.ok(gBtc.cash > cashBeforeSell, 'BTC erfolgreich in Euro verkauft');
+
+  // 4) Sieg-Ziel (100-Jahre-Dynastie) & Stammbaum-Eintrag
+  gLog.engagement.victoryGoal = 'century';
+  gLog.engagement.startYear = 2126;
+  assert.equal(evaluateVictoryGoal(gLog).achieved, true);
+  const dyn = { familyTree: [] };
+  recordFamilyTreeMember(gLog, dyn);
+  assert.equal(dyn.familyTree.length, 1);
 });

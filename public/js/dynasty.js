@@ -224,6 +224,7 @@ function defaultDynasty() {
     totalRuns: 0,
     unlockedUpgrades: [],
     hallOfFame: [],
+    familyTree: [],
     album: { trophies: [], perks: [], ideas: [] },
     lastSeenAt: null
   };
@@ -241,6 +242,7 @@ export function loadDynasty(storage = typeof localStorage !== 'undefined' ? loca
       ...parsed,
       unlockedUpgrades: Array.isArray(parsed.unlockedUpgrades) ? parsed.unlockedUpgrades : [],
       hallOfFame: Array.isArray(parsed.hallOfFame) ? parsed.hallOfFame : [],
+      familyTree: Array.isArray(parsed.familyTree) ? parsed.familyTree : [],
       album: {
         trophies: Array.isArray(parsed.album?.trophies) ? parsed.album.trophies : [],
         perks: Array.isArray(parsed.album?.perks) ? parsed.album.perks : [],

@@ -2783,3 +2783,36 @@ body.dark-mode .smartphone-shell .phone-screen-body {
   background: #0f172a !important;
   color: #f1f5f9 !important;
 }
+
+/* ===== v11.0: Sieg-Ziele, Stammbaum, Logistik & Bitcoin-Mining Cockpit ===== */
+.victory-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
+.victory-chip {
+  padding: 7px 10px; border-radius: 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  border: 1.5px solid #cbd5e1; background: #f8fafc; color: #334155; text-align: left;
+  transition: all 0.15s ease;
+}
+.victory-chip:hover { border-color: #818cf8; }
+.victory-chip.active { background: #eef2ff; border-color: #4f46e5; color: #3730a3; }
+
+.sector-ops-card {
+  margin-bottom: 12px; padding: 12px 14px; border-radius: 16px;
+  background: linear-gradient(135deg, rgba(238,242,255,0.95), rgba(236,253,245,0.95));
+  border: 1.5px solid #a5b4fc; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+.sector-ops-card.mining { background: linear-gradient(135deg, rgba(254,243,199,0.95), rgba(238,242,255,0.95)); border-color: #f59e0b; }
+.sector-ops-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.9rem; margin-bottom: 6px; }
+.sector-ops-kpi { font-size: 0.82rem; color: #334155; }
+.sector-ops-kpi .pos { color: #059669; }
+.sector-ops-kpi .neg { color: #dc2626; }
+.sector-ops-metrics { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.8rem; color: #334155; margin-bottom: 10px; }
+.sector-ops-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.family-tree-list { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid #6366f1; padding-left: 12px; }
+.family-tree-item { padding: 8px 11px; border-radius: 10px; background: var(--surface-soft); font-size: 0.82rem; }
+.ft-years { float: right; font-weight: 700; color: #4f46e5; font-size: 0.78rem; }
+
+body.dark-mode .victory-chip { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+body.dark-mode .victory-chip.active { background: #312e81; border-color: #6366f1; color: #e0e7ff; }
+body.dark-mode .sector-ops-card { background: linear-gradient(135deg, #1e293b, #0f172a); border-color: #4f46e5; color: #f8fafc; }
+body.dark-mode .sector-ops-card.mining { border-color: #d97706; }
+body.dark-mode .sector-ops-kpi, body.dark-mode .sector-ops-metrics { color: #cbd5e1; }
