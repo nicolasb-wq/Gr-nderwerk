@@ -6,36 +6,42 @@
 
 ---
 
-## 💻 Einfache 1-Zeilen-Installation als Desktop-App (Windows, macOS & Linux)
+## 💻 Vollautomatische 1-Zeilen-Installation (inkl. Node.js, Git & Desktop-App)
 
-Voraussetzung: **Node.js 18+** (https://nodejs.org/ — sonst keine Pakete nötig).  
+Der offizielle Installer prüft und installiert **alles, was GründerWerk braucht** (**Node.js LTS**, **Git** und das Spiel inkl. Desktop-Icon) automatisch in einem einzigen Schritt!
+
 🌐 **Oder direkt ohne Installation im Browser spielen:** https://nicolasb-wq.github.io/Gr-nderwerk/
 
-### ⚡ Universal-Befehl für alle Systeme (Windows, macOS & Linux)
-```bash
-npm install -g github:nicolasb-wq/Gr-nderwerk
-```
-**Was dabei automatisch passiert:**
-- 🪟 **Windows:** Erstellt das **Desktop-App-Icon `GründerWerk`** (mit eigenem Icon) & richtet den Terminal-Befehl `gruenderwerk` automatisch im `PATH` ein.
-- 🍎 **macOS:** Erstellt die native Desktop-App **`GründerWerk.app`** (inkl. App-Icon) direkt auf dem Schreibtisch (und in `~/Applications`).
-- 🐧 **Linux:** Erstellt das **Desktop-App-Icon `GründerWerk`** (unterstützt `~/Desktop` & `~/Schreibtisch`) sowie einen Eintrag im Anwendungsmenü.
+### ⚡ All-in-One-Befehl pro Betriebssystem (Empfohlen)
 
-Danach einfach **Doppelklick auf das Desktop-App-Icon** oder im Terminal **`gruenderwerk`** eingeben!  
-🔄 **Updates installieren:** Direkt über den **„🔄 Updates prüfen“**-Button im Spiel oder jederzeit im Terminal mit **`gruenderwerk update`** (bzw. `npm install -g github:nicolasb-wq/Gr-nderwerk`).  
-*(Deinstallieren jederzeit mit: `npm uninstall -g gruenderwerk-simulation`)*
-
-### 🖱️ Alternativ: 1-Zeilen-Web-Installer pro Betriebssystem
-
-| System | 1-Zeilen-Befehl im Terminal / PowerShell |
+| System | 1-Zeilen-Befehl im Terminal / PowerShell (installiert Node.js, Git & GründerWerk) |
 | :--- | :--- |
 | **🪟 Windows (PowerShell)** | `irm https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-windows.ps1 \| iex` |
 | **🍎 macOS (Terminal)** | `curl -fsSL https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-unix.sh \| bash` |
 | **🐧 Linux (Terminal)** | `curl -fsSL https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-unix.sh \| bash` |
 
-### 🚀 Einmalig ohne Installation testen (`npx`)
-```bash
-npx github:nicolasb-wq/Gr-nderwerk
+**Was dabei automatisch passiert:**
+- 📦 **Voraussetzungen automatisch eingerichtet:** Installiert fehlendes **Node.js (LTS)** und **Git** automatisch mit (unter Windows via `winget`, unter macOS via `brew`, unter Linux via `apt`/`dnf`/`pacman`).
+- 🪟 **Windows:** Nutzt automatisch `npm.cmd` (keine PowerShell-ExecutionPolicy-Probleme), erstellt das **Desktop-App-Icon `GründerWerk`** und richtet den Befehl `gruenderwerk.cmd` im `PATH` ein.
+- 🍎 **macOS:** Erstellt die native Desktop-App **`GründerWerk.app`** (inkl. App-Icon) direkt auf dem Schreibtisch (und in `~/Applications`).
+- 🐧 **Linux:** Erstellt das **Desktop-App-Icon `GründerWerk`** (unterstützt `~/Desktop` & `~/Schreibtisch`) sowie einen Eintrag im Anwendungsmenü.
+
+Danach einfach **Doppelklick auf das Desktop-App-Icon** oder im Terminal **`gruenderwerk`** (Windows PowerShell: **`gruenderwerk.cmd`**) eingeben!
+
+### 📦 Alternativ: Direkt per `npm` (funktioniert auch ohne Git!)
+Falls Node.js 18+ bereits installiert ist:
+```powershell
+# Windows PowerShell:
+npm.cmd install -g https://github.com/nicolasb-wq/Gr-nderwerk/archive/refs/heads/main.tar.gz --force
+
+# macOS / Linux:
+npm install -g https://github.com/nicolasb-wq/Gr-nderwerk/archive/refs/heads/main.tar.gz --force
 ```
+
+### 🔄 Updates installieren
+- **Direkt im Spiel:** Klicke oben auf **„🔄 Updates prüfen“** → **„⚡ Jetzt automatisch aktualisieren“**.
+- **Oder im Terminal:** `gruenderwerk update` (Windows PowerShell: `gruenderwerk.cmd update`) bzw. erneut den All-in-One-Befehl ausführen.
+*(Deinstallieren jederzeit mit: `npm uninstall -g gruenderwerk-simulation`)*
 
 ### 📲 Im Browser als Offline-App installieren (PWA)
 Öffne das Spiel (lokal oder über GitHub Pages) in **Chrome** oder **Edge** und klicke auf **„📲 GründerWerk als Desktop-App installieren“** auf dem Startbildschirm. Das Spiel erscheint danach im Startmenü/Dock und läuft dank Service Worker (`sw.js`) auch offline.
