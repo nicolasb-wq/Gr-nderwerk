@@ -49,7 +49,7 @@ export function compareSemver(a = '0.0.0', b = '0.0.0') {
 }
 
 export async function getLocalVersionInfo() {
-  let currentVersion = '14.0.0';
+  let currentVersion = '14.0.1';
   try {
     const raw = await readFile(join(ROOT_DIR, 'package.json'), 'utf8');
     const pkg = JSON.parse(raw);
@@ -148,19 +148,30 @@ export async function applyUpdateNow() {
   updateInProgress = true;
   try {
     const local = await getLocalVersionInfo();
-    let res;
+    let res = { ok: false, stdout: '', stderr: '', error: '' };
+
     if (local.installMode === 'git') {
       res = await runExec('git', ['pull', '--ff-only', 'origin', 'main']);
-    } else if (process.platform === 'win32') {
-      const nodeDir = dirname(process.execPath);
-      const winNpm = join(nodeDir, 'npm.cmd');
-      const npmExe = existsSync(winNpm) ? `"${winNpm}"` : 'npm.cmd';
-      const extraWinPaths = `${nodeDir};${process.env.APPDATA ? join(process.env.APPDATA, 'npm') : ''};C:\\Program Files\\nodejs;${process.env.PATH || process.env.Path || ''}`;
-      res = await runExec('cmd.exe', ['/d', '/s', '/c', `${npmExe} install -g ${GITHUB_TARBALL_URL} --force`], {
-        env: { ...process.env, PATH: extraWinPaths }
-      });
-    } else {
-      res = await runExec('npm', ['install', '-g', GITHUB_TARBALL_URL, '--force']);
+    }
+
+    // Universelles In-Place-Tarball-Update (kein npm-Cache, kein Windows-EBUSY, kein git nötig!)
+    if (!res.ok) {
+      const tarFile = join(tmpdir(), `gruenderwerk-update-${Date.now()}.tar.gz`);
+      try {
+        const resp = await fetch(`${GITHUB_TARBALL_URL}?t=${Date.now()}`, {
+          headers: { 'User-Agent': 'GruenderWerk-Updater', 'Cache-Control': 'no-cache' },
+          redirect: 'follow'
+        });
+        if (!resp.ok) throw new Error(`Download fehlgeschlagen (HTTP ${resp.status})`);
+        const buf = Buffer.from(await resp.arrayBuffer());
+        await writeFile(tarFile, buf);
+        const tarBin = process.platform === 'win32' ? 'tar.exe' : 'tar';
+        res = await runExec(tarBin, ['-xzf', tarFile, '--strip-components=1', '-C', ROOT_DIR]);
+      } catch (err) {
+        res = { ok: false, stdout: '', stderr: '', error: err?.message || String(err) };
+      } finally {
+        await unlink(tarFile).catch(() => {});
+      }
     }
 
     if (!res.ok) {
@@ -181,7 +192,7 @@ export async function applyUpdateNow() {
       currentVersion: after.currentVersion,
       localSha: after.localSha,
       needsReload: true,
-      message: `✅ Update erfolgreich installiert (Version ${after.currentVersion})! Die Seite wird jetzt neu geladen.`,
+      message: `✅ Update erfolgreich installiert (${local.currentVersion} → ${after.currentVersion})! Die Seite wird jetzt neu geladen.`,
       output: [res.stdout, res.stderr].filter(Boolean).join('\n').slice(0, 1200)
     };
   } finally {
