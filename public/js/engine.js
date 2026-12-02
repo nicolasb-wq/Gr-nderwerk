@@ -43,6 +43,18 @@ import {
   computePortfolioSummary,
   recalcBuildingMarketValue
 } from './realestate_company.js';
+import {
+  getCountryProfile,
+  ensureEmigrationState,
+  processEmigrationMonth,
+  advanceChildrenAndParentsMonth,
+  SCALING_CAPS,
+  getScalingPricing,
+  getCustomerSatisfactionStatus,
+  updateCustomerSatisfactionMonth,
+  getHardwareTier,
+  getSoftwareTier
+} from './v18_realism.js';
 import { isRealEstateSector, getSectorLabels } from './sector_profiles.js';
 import {
   INVESTOR_SEARCH_PROFILES,
@@ -196,13 +208,33 @@ export function generateSingleApplicant(state, roleId, boostSkill = 0) {
 }
 
 export function refreshApplicantPool(state) {
+  // v18.0: Realistischer Arbeitsmarkt — 1–3 unaufgeforderte Initiativbewerbungen statt unbegrenztem Katalog!
+  const count = 1 + Math.floor(nextRandom(state) * 3);
   const pool = [];
-  for (const r of STAFF_ROLES) {
-    pool.push(generateSingleApplicant(state, r.id));
-    pool.push(generateSingleApplicant(state, r.id));
+  for (let i = 0; i < count; i++) {
+    const role = STAFF_ROLES[Math.floor(nextRandom(state) * STAFF_ROLES.length)];
+    const app = generateSingleApplicant(state, role.id);
+    app.unsolicited = true;
+    app.receivedMonth = state.month || 1;
+    pool.push(app);
   }
   state.applicantPool = pool;
   return pool;
+}
+
+export function addMonthlyUnsolicitedApplicants(state) {
+  state.applicantPool ||= [];
+  const count = 1 + Math.floor(nextRandom(state) * 3); // 1-3 neue Initiativbewerbungen pro Monat
+  for (let i = 0; i < count; i++) {
+    const role = STAFF_ROLES[Math.floor(nextRandom(state) * STAFF_ROLES.length)];
+    const app = generateSingleApplicant(state, role.id);
+    app.unsolicited = true;
+    app.receivedMonth = state.month || 1;
+    state.applicantPool.unshift(app);
+  }
+  // Max. 4 offene Initiativbewerbungen im Postfach (älteste ziehen sonst weiter)
+  state.applicantPool = state.applicantPool.slice(0, 4);
+  return state.applicantPool;
 }
 
 export function createNewGame(config) {
@@ -273,8 +305,13 @@ export function createNewGame(config) {
 
     markets: 1,
     infraLevel: 0,
+    infraSmallCount: 0,
     baseCapacity: 360,
+    hardwareTier: isUltimateLife ? 0 : Math.max(0, Math.min(4, Number(config.hardwareTier || 0))),
+    softwareTier: isUltimateLife ? 0 : Math.max(0, Math.min(4, Number(config.softwareTier || 0))),
     hardwareAssetValue: 0,
+    customerSatisfaction: 78,
+    parentLegacy: config.parentLegacy || null,
     pendingHackRisk: false,
     pendingVibeRisk: false,
     demandBonus: (arch.mods.demandMod || 1) * (1 + (config.bpDemandBonus || 0)),
@@ -415,6 +452,23 @@ export function createNewGame(config) {
 
   refreshApplicantPool(state);
   refreshPropertyMarket(state);
+
+  // Flexibler Soft- & Hardware-Start (v18.0)
+  if (!isUltimateLife) {
+    const startHw = getHardwareTier(state);
+    if (startHw.cost > 0 && state.cash >= startHw.cost) {
+      state.cash -= startHw.cost;
+      state.hardwareAssetValue += startHw.cost;
+    } else if (startHw.cost > state.cash) {
+      state.hardwareTier = 0;
+    }
+    const startSw = getSoftwareTier(state);
+    if (startSw.setupCost > 0 && state.cash >= startSw.setupCost) {
+      state.cash -= startSw.setupCost;
+    } else if (startSw.setupCost > state.cash) {
+      state.softwareTier = 0;
+    }
+  }
 
   if (config.turnaroundMode) {
     const roles = ['dev', 'dev', 'support', 'sales', 'marketer'];
@@ -1059,17 +1113,20 @@ export function computeMetrics(state) {
     0
   );
 
-  const maxCapacity = Math.round((state.baseCapacity + upgradeCapAdd) * Math.pow(2, state.infraLevel));
-  const supportCapacity = Math.round(100 + rolePower.support * 155);
+  const hwTier = getHardwareTier(state);
+  const swTier = getSoftwareTier(state);
+  const softwareLicenseCost = swTier.monthlyCost || 0;
+  const maxCapacity = Math.round((state.baseCapacity + upgradeCapAdd + (hwTier.capBonus || 0)) * Math.pow(2, state.infraLevel));
+  const supportCapacity = Math.round(100 + rolePower.support * 155 + (swTier.supportBonus || 0));
 
-  // Kostensenkungs-Entwicklungen (F&E) wirken direkt auf variable Stueckkosten & Basis-Fixkosten!
+  // Kostensenkungs-Entwicklungen (F&E) & Soft-/Hardware-Effizienz wirken direkt auf Stück- & Fixkosten!
   const overheadCutPct = clampReduction(
-    (state.operations.leanOverheadLevel || 0) * 0.14 + (state.operations.extraOverheadCut || 0),
-    0.55
+    (state.operations.leanOverheadLevel || 0) * 0.14 + (state.operations.extraOverheadCut || 0) + (swTier.efficiencyPct || 0),
+    0.65
   );
   const varCostCutPct = clampReduction(
-    (state.operations.unitEfficiencyLevel || 0) * 0.12 + (state.operations.extraVarCostCut || 0),
-    0.5
+    (state.operations.unitEfficiencyLevel || 0) * 0.12 + (state.operations.extraVarCostCut || 0) + (hwTier.efficiencyPct || 0),
+    0.62
   );
 
   const revenue = Math.round(state.customers * state.price);
@@ -1119,8 +1176,10 @@ export function computeMetrics(state) {
   const hardwareAfaMonthly = Math.round(state.hardwareAssetValue * 0.02);
   const totalMonthlyAfa = buildingAfaMonthly + hardwareAfaMonthly;
 
-  const kstRate = 0.15825;
-  const hasGewStExemption = state.legalForm === 'vvgmbh' || state.legalForm === 'holding' || state.legalForm === 'ggmbh';
+  const companyTaxCountry = state.bitlife?.emigration?.companyTaxCountry || 'de';
+  const taxCountryProf = getCountryProfile(companyTaxCountry);
+  const kstRate = companyTaxCountry === 'de' ? 0.15825 : taxCountryProf.corpTaxRate;
+  const hasGewStExemption = companyTaxCountry !== 'de' || state.legalForm === 'vvgmbh' || state.legalForm === 'holding' || state.legalForm === 'ggmbh';
   const gewstRate = hasGewStExemption ? 0 : 0.035 * (hq.gewerbesteuerHebesatz / 100);
   const formTaxMult = state.legalForm === 'ggmbh' ? 0.25 : state.legalForm === 'einzel' ? 1.08 : state.legalForm === 'se' || state.legalForm === 'eg' ? 0.90 : state.legalForm === 'gmbh_co_kg' ? 0.92 : 1.0;
   const effectiveTaxRate = +((kstRate + gewstRate) * formTaxMult * (1 - taxAdvisor.taxSavingPct)).toFixed(4);
@@ -1129,6 +1188,7 @@ export function computeMetrics(state) {
     fixedOverhead +
     variableCosts +
     totalPersonnelCost +
+    softwareLicenseCost +
     hqRent +
     hqOperatingCost +
     esgTotalCost +
@@ -1202,11 +1262,13 @@ export function computeMetrics(state) {
   const supportOverload = state.customers > supportCapacity ? 0.038 : 0;
   const supportHelp = Math.min(0.06, rolePower.support * 0.012);
   const ecoDesignHelp = state.esg.ecoDesign ? 0.01 : 0;
+  const satisfactionInfo = getCustomerSatisfactionStatus(state, supportCapacity);
+  const satChurnDelta = satisfactionInfo.sat < 50 ? ((50 - satisfactionInfo.sat) / 50) * 0.075 : satisfactionInfo.sat >= 85 ? -0.018 : 0;
 
   const churnRate = clamp(
-    baseChurnByLvl + priceChurn + supportOverload - supportHelp - ecoDesignHelp - retentionMarketingHelp - state.churnBonus,
+    baseChurnByLvl + priceChurn + supportOverload + satChurnDelta - supportHelp - ecoDesignHelp - retentionMarketingHelp - state.churnBonus,
     0.012,
-    0.35
+    0.38
   );
 
   const contributionPerCustomer = Math.max(1, state.price - varCostPerCustomer - esgPerCustCost);
@@ -1307,6 +1369,13 @@ export function computeMetrics(state) {
     maxAp,
     maxCapacity,
     supportCapacity,
+    hwTier,
+    swTier,
+    softwareLicenseCost,
+    satisfactionInfo,
+    customerSatisfaction: satisfactionInfo.sat,
+    scalingPricing: getScalingPricing(state),
+    companyTaxCountry,
     revenue,
     vatCollected,
     annualRevenue: (revenue + totalRentalIncome) * 12,
@@ -1759,7 +1828,7 @@ export function hireApplicant(state, applicantId) {
     monthsInCompany: 0
   };
   state.employees.push(emp);
-  state.applicantPool.splice(idx, 1, generateSingleApplicant(state, app.role));
+  state.applicantPool.splice(idx, 1); // v18.0: Keine unbegrenzten Katalog-Einstellungen — neue Initiativbewerbungen kommen monatlich (oder Zeitarbeit)!
   checkEmployeeWishFulfillment(emp);
   checkMilestonesAndRaces(state);
   return { ok: true, employee: emp, confetti: true };
@@ -2276,6 +2345,9 @@ export function executeRoomAction(state, roomId, actionId) {
   }
 
   if (roomId === 'lab') {
+    if (state.productLevel >= SCALING_CAPS.productLevel) {
+      return { ok: false, message: `Maximale Produkt-Stufe (${SCALING_CAPS.productLevel}/${SCALING_CAPS.productLevel}) erreicht! Skaliere weiter über M&A & Weltkarte.` };
+    }
     const costMap = {
       'quick-hack': Math.round(m.baseDevCost * 0.7),
       'solid-build': m.baseDevCost,
@@ -2299,7 +2371,7 @@ export function executeRoomAction(state, roomId, actionId) {
       state.hype = clamp(state.hype + 6, 0, 100);
       state.pendingVibeRisk = nextRandom(state) < (m.rolePower.ai >= 0.8 ? 0.1 : 0.25);
     }
-    state.productLevel = Math.min(50, state.productLevel + lvlGain);
+    state.productLevel = Math.min(SCALING_CAPS.productLevel, state.productLevel + lvlGain);
     const afterM = computeMetrics(state);
     state.pendingReportModal = {
       title: `⚙️ ${labels.productNoun} · Stufe ${state.productLevel}`,
@@ -2361,9 +2433,25 @@ export function executeRoomAction(state, roomId, actionId) {
   }
 
   if (roomId === 'scale') {
-    if (actionId === 'infra-small' && state.cash >= 18000) { state.cash -= 18000; state.actionsLeft -= 1; state.baseCapacity += 300; state.hardwareAssetValue += 18000; return { ok: true }; }
-    if (actionId === 'infra-big' && state.cash >= 120000) { state.cash -= 120000; state.actionsLeft -= 1; state.infraLevel += 1; state.hardwareAssetValue += 120000; return { ok: true, confetti: true }; }
-    if (actionId === 'new-market' && state.cash >= 150000) { state.cash -= 150000; state.actionsLeft -= 1; state.markets += 1; state.demandFunnel += 48; return { ok: true, confetti: true }; }
+    const sp = getScalingPricing(state);
+    if (actionId === 'infra-small') {
+      if (sp.infraSmallCount >= sp.infraSmallMax) return { ok: false, message: `Max. Kapazitäts-Ausbau (${sp.infraSmallMax}/${sp.infraSmallMax}) erreicht!` };
+      if (state.cash < sp.infraSmallCost) return { ok: false, message: `${sp.infraSmallCost.toLocaleString('de-DE')} € benötigt.` };
+      state.cash -= sp.infraSmallCost; state.actionsLeft -= 1; state.baseCapacity += 300; state.infraSmallCount = (state.infraSmallCount || 0) + 1; state.hardwareAssetValue += sp.infraSmallCost;
+      return { ok: true, message: `🖧 Kapazitäts-Ausbau ${state.infraSmallCount}/${sp.infraSmallMax} (+300 Kapazität)!` };
+    }
+    if (actionId === 'infra-big') {
+      if (sp.infraBigCount >= sp.infraBigMax) return { ok: false, message: `Max. Groß-Infrastruktur (${sp.infraBigMax}/${sp.infraBigMax}) erreicht!` };
+      if (state.cash < sp.infraBigCost) return { ok: false, message: `${sp.infraBigCost.toLocaleString('de-DE')} € benötigt.` };
+      state.cash -= sp.infraBigCost; state.actionsLeft -= 1; state.infraLevel += 1; state.hardwareAssetValue += sp.infraBigCost;
+      return { ok: true, confetti: true, message: `🏗️ Groß-Infrastruktur ${state.infraLevel}/${sp.infraBigMax} ausgebaut!` };
+    }
+    if (actionId === 'new-market') {
+      if (sp.marketsCount >= sp.marketsMax) return { ok: false, message: `Max. Regionen (${sp.marketsMax}/${sp.marketsMax}) erreicht! Skaliere weiter über M&A & Weltkarte.` };
+      if (state.cash < sp.newMarketCost) return { ok: false, message: `${sp.newMarketCost.toLocaleString('de-DE')} € benötigt.` };
+      state.cash -= sp.newMarketCost; state.actionsLeft -= 1; state.markets += 1; state.demandFunnel += 48;
+      return { ok: true, confetti: true, message: `🌐 Region #${state.markets}/${sp.marketsMax} erschlossen!` };
+    }
     if (actionId === 'mega-campaign' && state.cash >= 80000) { state.cash -= 80000; state.actionsLeft -= 1; state.customers = Math.min(m.maxCapacity, state.customers + Math.max(25, Math.round(state.customers * 0.35))); return { ok: true, confetti: true }; }
     if (actionId === 'buy-rival' && state.rival.active && state.cash >= 1_000_000) { state.cash -= 1_000_000; state.actionsLeft -= 1; state.rival.active = false; state.customers += 80; return { ok: true, confetti: true }; }
   }
@@ -3777,16 +3865,28 @@ export function advanceMonth(state) {
       };
     }
 
+    // Kundenzufriedenheit (v18.0: sinkt bei zu wenig Kundenservice, steigt bei guter/Überbesetzung)
+    const satRes = updateCustomerSatisfactionMonth(state, mBefore.supportCapacity);
+    const satOrganicMult = satRes.sat >= 85 ? 1.25 : satRes.sat < 50 ? 0.65 : 1.0;
+
     // Kundenzulauf & Churn
     const priceAppeal = clamp(idea.fairPrice / Math.max(10, state.price), 0.45, 1.45);
     const funnelConv = Math.round(state.demandFunnel * 0.48 * priceAppeal);
     state.demandFunnel = Math.max(2, Math.round(state.demandFunnel * 0.35));
-    const organicNew = Math.round((state.hype * 0.18 + state.productLevel * 1.4) * state.markets * state.demandBonus * priceAppeal);
+    const organicNew = Math.round((state.hype * 0.18 + state.productLevel * 1.4) * state.markets * state.demandBonus * priceAppeal * satOrganicMult);
     const salesNew = Math.round(mBefore.rolePower.sales * (9 + nextRandom(state) * 5));
     const totalNew = Math.max(0, mktInstantCust + funnelConv + organicNew + salesNew);
 
     let churned = Math.min(state.customers, Math.round(state.customers * mBefore.churnRate));
     state.customers = Math.min(mBefore.maxCapacity, Math.max(0, state.customers + totalNew - churned));
+
+    // Monatlich 1–3 neue unaufgeforderte Bewerbungen im Postfach
+    addMonthlyUnsolicitedApplicants(state);
+    // Wegzugssteuer-Rate abbuchen (falls gestundet)
+    const exitPay = processEmigrationMonth(state);
+    if (exitPay > 0) {
+      alerts.push(`🌍 Wegzugssteuer-Rate abgebucht: -${exitPay.toLocaleString('de-DE')} €.`);
+    }
 
     // Bestands-Immobilien: Tilgung, unerkannte Maengel & Wertentwicklung
     for (const b of state.realEstate.portfolioBuildings) {
@@ -3971,6 +4071,12 @@ export function advanceMonth(state) {
         }
       }
     }
+  }
+
+  // v18.0: Kinder & Eltern altern jeden Monat; Eltern-Erbe geht erst über, wenn BEIDE Eltern verstorben sind!
+  const legacyTick = advanceChildrenAndParentsMonth(state, nextRandom);
+  if (legacyTick?.alerts?.length) {
+    legacyTick.alerts.forEach((a) => pushNews(state, 'Familie & Generationen 🌳', a));
   }
 
   const mNext = computeMetrics(state);

@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=17.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=18.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -296,6 +296,26 @@ import {
   computeCraftMonthly,
   performCraftOpAction
 } from './bitlife_pack.js';
+import {
+  getCountryProfile,
+  ensureEmigrationState,
+  calculateExitTax,
+  startEmigrationCouncil,
+  convinceFamilyEmigration,
+  executeEmigration,
+  cancelEmigrationPlan,
+  ensureChildrenRoster,
+  buildParentLegacyFromState,
+  requestParentAllowance,
+  hireTempWorker,
+  endTempWorker,
+  HARDWARE_TIERS,
+  SOFTWARE_TIERS,
+  getHardwareTier,
+  getSoftwareTier,
+  upgradeHardwareTier,
+  upgradeSoftwareTier
+} from './v18_realism.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -314,6 +334,8 @@ const ui = {
   selectedFinancingMode: 'balanced',
   showGroupBox: Boolean(urlParams.get('gruppe')),
   serialBonusNext: 0,
+  emigrateTarget: 'ch',
+  emigrateCompanyMode: 'move',
   setup: {
     founderName: 'Alex',
     mode: 'ceo',
@@ -323,6 +345,8 @@ const ui = {
     groupCode: (urlParams.get('gruppe') || '').trim().toUpperCase(),
     ideaId: STARTUP_IDEAS[0].id,
     companyName: STARTUP_IDEAS[0].defaultCompany,
+    hardwareTier: 0,
+    softwareTier: 0,
     bpStepIdx: 0,
     bpScore: 0,
     bpFeedback: null,
@@ -384,8 +408,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '17.0.0',
-    latestVersion: '17.0.0',
+    currentVersion: '18.0.0',
+    latestVersion: '18.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1124,6 +1148,17 @@ function renderBankResultScreen() {
                 : `Zu den 5.000 € Familien-Startgeld erhält ${esc(ui.setup.companyName)} +${formatEUR(ui.setup.bankGrant)} Gründerzuschuss!`
           }
         </p>
+        <div style="text-align:left;background:var(--surface-soft);border:1px solid var(--border-light);border-radius:14px;padding:12px 14px;margin:12px 0 14px;">
+          <div style="font-weight:800;font-size:0.86rem;margin-bottom:8px;">💻 Flexibler Start: Hardware &amp; Software wählen (jederzeit upgradebar!)</div>
+          <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:6px;">🖥️ Hardware-Ausstattung (einmalig, voll AfA-fähig):</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
+            ${HARDWARE_TIERS.slice(0, 3).map((t) => `<button type="button" class="btn-soft" style="font-size:0.74rem;padding:5px 9px;${ui.setup.hardwareTier === t.id ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="select-start-hw" data-tier="${t.id}">${t.icon} ${esc(t.name)} (${t.cost === 0 ? '0 €' : formatCompactEUR(t.cost)})</button>`).join('')}
+          </div>
+          <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:6px;">☁️ Software-Stack (Setup + laufende Lizenz):</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${SOFTWARE_TIERS.slice(0, 3).map((t) => `<button type="button" class="btn-soft" style="font-size:0.74rem;padding:5px 9px;${ui.setup.softwareTier === t.id ? 'background:#059669;color:#fff;' : ''}" data-action="select-start-sw" data-tier="${t.id}">${t.icon} ${esc(t.name)} (${t.setupCost === 0 ? 'Gratis' : `${formatCompactEUR(t.setupCost)} + ${t.monthlyCost} €/M.`})</button>`).join('')}
+          </div>
+        </div>
         <button type="button" class="btn-cta" style="max-width:340px;margin:10px auto 0;" data-action="launch-from-workshop">
           🏢 Notariat &amp; Hauptquartier öffnen!
         </button>
@@ -1952,6 +1987,39 @@ function renderPrivateDeepSubTab(g, tab) {
           <button type="button" class="btn-soft" data-action="family-act" data-op="play-child" ${life.children < 1 ? 'disabled' : ''}>🧸 Spielen &amp; Vorlesen (0 €)</button>
           <button type="button" class="btn-soft" style="border-color:#4f46e5;color:#3730a3;" data-action="family-act" data-op="edu-child" ${life.children < 1 ? 'disabled' : ''}>🎓 Kinder-Weiterbildung (-800 €)</button>
         </div>
+        ${(() => {
+          const roster = ensureChildrenRoster(g);
+          if (!roster.length) return '';
+          return `<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:0.78rem;font-weight:800;">👧👦 Deine Kinder (ab 14 Jahren kannst du als Kind weiterspielen — Erbe erst nach Tod beider Eltern!):</div>
+            ${roster.map((ch) => {
+              const yrs = Math.floor((ch.ageMonths || 0) / 12);
+              const canPlay = yrs >= 14;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:var(--surface-soft);border:1px solid var(--border-light);font-size:0.78rem;">
+                <div><strong>${esc(ch.name)}</strong> · ${yrs} Jahre alt</div>
+                <button type="button" class="btn-soft" style="${canPlay ? 'border-color:#059669;background:#ecfdf5;color:#065f46;font-weight:800;' : ''}" data-action="play-as-child" data-child="${esc(ch.id)}" ${canPlay ? '' : 'disabled'}>${canPlay ? `🔄 Als ${esc(ch.name)} weiterspielen` : `Ab 14 J. (${14 - yrs} J.)`}</button>
+              </div>`;
+            }).join('')}
+          </div>`;
+        })()}
+
+        ${(() => {
+          const pl = g.parentLegacy;
+          if (!pl) return '';
+          const p1 = pl.parent1;
+          const p2 = pl.parent2;
+          return `<div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:#fefce8;border:1.5px solid #facc15;color:#713f12;">
+            <div style="font-weight:800;font-size:0.84rem;margin-bottom:4px;">🏛️ Eltern-Status &amp; Gebundenes Familienerbe</div>
+            <div style="font-size:0.76rem;line-height:1.45;">
+              <div>• ${esc(p1.name)}: <strong>${p1.alive ? `Lebend (${p1.ageYears} J. · Gesundh. ${p1.health}%)` : '🕯️ Verstorben'}</strong></div>
+              ${p2 ? `<div>• ${esc(p2.name)}: <strong>${p2.alive ? `Lebend (${p2.ageYears} J. · Gesundh. ${p2.health}%)` : '🕯️ Verstorben'}</strong></div>` : ''}
+              <div style="margin-top:4px;">${pl.estateTransferred
+                ? `<strong style="color:#047857;">✅ Erbe vollständig übertragen (+${formatCompactEUR(pl.transferredNet || 0)} netto)!</strong>`
+                : `Gebundenes Vermögen: <strong>${formatCompactEUR(pl.estateGross || 0)}</strong> — geht erst nach dem Tod <strong>beider</strong> Eltern über!`}</div>
+            </div>
+            ${!pl.estateTransferred && (p1.alive || p2?.alive) ? `<button type="button" class="btn-soft" style="margin-top:7px;font-size:0.75rem;" data-action="request-parent-allowance">💶 Eltern um Starthilfe bitten (1×/Jahr)</button>` : ''}
+          </div>`;
+        })()}
 
         <h3 style="margin:16px 0 8px;">✈️ Familienurlaub, eigene Weiterbildung &amp; Vorherige Generation</h3>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
@@ -2068,10 +2136,54 @@ function renderPrivateDeepSubTab(g, tab) {
           <button type="button" class="btn-soft" style="border-color:#dc2626;color:#b91c1c;" data-action="bitlife-act" data-op="gray-deal">🕶️ Grauzonen-Deal (+14k € · Risiko!)</button>
         </div>
 
-        <h3 style="margin:10px 0 6px;">🌍 Auswandern (Wohnsitz: ${resC.emoji} ${esc(resC.name)})</h3>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px;">
-          ${WORLD_COUNTRIES.map((c) => `<button type="button" class="btn-soft" style="padding:4px 8px;font-size:0.74rem;${c.id === bl.residenceCountry ? 'background:#059669;color:#fff;' : ''}" data-action="bitlife-act" data-op="emigrate" data-arg="${c.id}">${c.emoji} ${esc(c.name)}</button>`).join('')}
-        </div>
+        ${(() => {
+          const em = ensureEmigrationState(g);
+          const targetId = ui.emigrateTarget && ui.emigrateTarget !== bl.residenceCountry ? ui.emigrateTarget : (WORLD_COUNTRIES.find((c) => c.id !== bl.residenceCountry)?.id || 'ch');
+          const tC = WORLD_COUNTRIES.find((c) => c.id === targetId) || WORLD_COUNTRIES[1];
+          const tProf = getCountryProfile(targetId);
+          const taxC = WORLD_COUNTRIES.find((c) => c.id === (em.companyTaxCountry || 'de')) || WORLD_COUNTRIES[0];
+          const previewExitTax = ui.emigrateCompanyMode === 'move' ? calculateExitTax(g, m.valuation) : 0;
+          const plan = em.pendingPlan;
+          return `<div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);margin-bottom:12px;">
+            <h3 style="margin:0 0 6px;">🌍 Auswandern, Steuern &amp; Familienrat</h3>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:8px;">
+              Wohnsitz: <strong>${resC.emoji} ${esc(resC.name)}</strong> · Firmensitz (Steuer): <strong>${taxC.emoji} ${esc(taxC.name)}</strong> (${Math.round(m.effectiveTaxRate * 100)} % eff.)
+              ${em.exitTaxDebt > 0 ? ` · <span style="color:#b91c1c;font-weight:700;">Wegzugssteuer-Rest: ${formatCompactEUR(em.exitTaxDebt)} (${formatCompactEUR(em.exitTaxMonthly)}/M.)</span>` : ''}
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
+              ${WORLD_COUNTRIES.map((c) => `<button type="button" class="btn-soft" style="padding:4px 7px;font-size:0.72rem;${c.id === bl.residenceCountry ? 'background:#059669;color:#fff;' : c.id === targetId ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="emigrate-select-country" data-country="${c.id}">${c.emoji} ${esc(c.name)}</button>`).join('')}
+            </div>
+            <div style="padding:8px 10px;border-radius:10px;background:var(--surface-card);border:1px solid var(--border-light);font-size:0.76rem;margin-bottom:8px;">
+              <div style="font-weight:800;margin-bottom:4px;">${tC.emoji} ${esc(tC.name)} · Firmensteuer ~${Math.round(tProf.corpTaxRate * 100)} % · Lebenshaltung ${Math.round(tProf.costOfLivingMult * 100)} %</div>
+              <div style="color:#047857;">✅ Vorteile: ${tProf.pros.map((p) => esc(p)).join(' · ')}</div>
+              <div style="color:#b91c1c;margin-top:2px;">⚠️ Nachteile: ${tProf.cons.map((p) => esc(p)).join(' · ')}</div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;">
+                <button type="button" class="btn-soft" style="font-size:0.72rem;padding:4px 8px;${ui.emigrateCompanyMode === 'move' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="emigrate-company-mode" data-mode="move">🏢 Firma mitnehmen (${previewExitTax > 0 ? `12 % Wegzugssteuer: ${formatCompactEUR(previewExitTax)}` : '0 € Wegzugssteuer'})</button>
+                <button type="button" class="btn-soft" style="font-size:0.72rem;padding:4px 8px;${ui.emigrateCompanyMode === 'stay_de' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="emigrate-company-mode" data-mode="stay_de">🇩🇪 Firma in DE belassen (0 € Wegzugssteuer)</button>
+              </div>
+            </div>
+            ${!plan
+              ? `<button type="button" class="btn-primary" style="font-size:0.78rem;" data-action="emigrate-council" data-country="${tC.id}">🗳️ Familienrat befragen &amp; Umzug nach ${esc(tC.name)} planen (-3.500 €)</button>`
+              : `<div style="padding:9px 11px;border-radius:10px;background:${plan.familyApproved ? '#ecfdf5' : '#fffbeb'};border:1.5px solid ${plan.familyApproved ? '#10b981' : '#f59e0b'};font-size:0.76rem;">
+                  <div style="font-weight:800;margin-bottom:5px;">🗳️ Ergebnis Familienrat (${esc((WORLD_COUNTRIES.find((x) => x.id === plan.countryId) || tC).name)}): ${plan.familyApproved ? '✅ Zustimmung!' : '⚠️ Bedenken / Widerspruch!'}</div>
+                  ${plan.votes.length === 0
+                    ? `<div>Du bist ungebunden — freie Entscheidung!</div>`
+                    : plan.votes.map((v) => `<div>${v.yes ? '✅' : '❌'} <strong>${esc(v.who)}:</strong> ${esc(v.reason)}</div>`).join('')}
+                  ${plan.exitTaxAmount > 0 ? `<div style="margin-top:4px;color:#991b1b;font-weight:700;">🏛️ Deutsche Wegzugsbesteuerung (§ 6 AStG): ${formatCompactEUR(plan.exitTaxAmount)} (Einmalig oder 7-Jahres-Raten)</div>` : ''}
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;">
+                    ${!plan.familyApproved ? `
+                      <button type="button" class="btn-soft" style="font-size:0.72rem;" data-action="emigrate-convince" data-kind="vacation">🏖️ Schnupper-Urlaub (-1.800 €)</button>
+                      <button type="button" class="btn-soft" style="font-size:0.72rem;" data-action="emigrate-convince" data-kind="lifestyle">🏫 Privatschule &amp; Komfort (-3.200 €)</button>
+                      <button type="button" class="btn-soft" style="font-size:0.72rem;border-color:#dc2626;color:#b91c1c;" data-action="emigrate-exec" data-pay="installment" data-force="1">⚠️ Gegen Willen umziehen (Trennungsrisiko!)</button>
+                    ` : `
+                      <button type="button" class="btn-primary" style="font-size:0.74rem;" data-action="emigrate-exec" data-pay="installment" data-force="0">✈️ Jetzt auswandern${plan.exitTaxAmount > 0 ? ' (7-Jahres-Raten)' : ''}</button>
+                      ${plan.exitTaxAmount > 0 ? `<button type="button" class="btn-soft" style="font-size:0.72rem;" data-action="emigrate-exec" data-pay="lump" data-force="0">💶 Sofort zahlen (-${formatCompactEUR(plan.exitTaxAmount)})</button>` : ''}
+                    `}
+                    <button type="button" class="btn-soft" style="font-size:0.72rem;" data-action="emigrate-cancel">✖ Abbrechen</button>
+                  </div>
+                </div>`}
+          </div>`;
+        })()}
 
         <h3 style="margin:10px 0 6px;">🪪 Führerscheine &amp; Lizenzen (${bl.licenses.length}/${LICENSES_CATALOG.length})</h3>
         <div style="display:flex;flex-direction:column;gap:6px;">
@@ -3374,22 +3486,25 @@ function renderOtherRoomColumns(roomId, g, m, labels) {
     const filteredApps = ui.peopleRoleFilter === 'all' ? g.applicantPool : g.applicantPool.filter((a) => a.role === ui.peopleRoleFilter);
     const devTarget = Math.max(1, Math.ceil(g.productLevel / 8));
     const roleLabel = (rId) => labels.roles?.[rId] || STAFF_ROLES.find((x) => x.id === rId) || STAFF_ROLES[0];
+    const satInfo = m.satisfactionInfo || { sat: 78, trend: 0, label: 'Stabil' };
+    const satColor = satInfo.sat >= 80 ? '#10b981' : satInfo.sat >= 55 ? '#f59e0b' : '#ef4444';
     return `
       <div class="white-panel">
         <h3>👥 Dein Team (${g.employees.length} Mitarbeitende · Plätze ${m.usedDesks}/${m.hq.maxDesks})</h3>
         <div style="background:var(--surface-soft);padding:10px 12px;border-radius:13px;margin-bottom:12px;">
-          <div class="ratio-row"><div style="display:flex;justify-content:space-between;"><span>🎧 ${esc(roleLabel('support').short)}</span><strong>${m.supportCapacity} / ${g.customers}</strong></div><div class="ratio-track"><div class="ratio-fill" style="width:${Math.min(100, Math.round((m.supportCapacity / Math.max(1, g.customers)) * 50))}%;"></div></div></div>
+          <div class="ratio-row"><div style="display:flex;justify-content:space-between;"><span>😊 Kundenzufriedenheit <small style="color:var(--text-muted);">(${esc(satInfo.label)} · ${satInfo.trend >= 0 ? '+' : ''}${satInfo.trend}%/M.)</small></span><strong style="color:${satColor};">${satInfo.sat}%</strong></div><div class="ratio-track"><div class="ratio-fill" style="width:${satInfo.sat}%;background:${satColor};"></div></div></div>
+          <div class="ratio-row"><div style="display:flex;justify-content:space-between;"><span>🎧 ${esc(roleLabel('support').short)} (Kundenservice-Deckung)</span><strong>${m.supportCapacity} / ${g.customers}</strong></div><div class="ratio-track"><div class="ratio-fill" style="width:${Math.min(100, Math.round((m.supportCapacity / Math.max(1, g.customers)) * 50))}%;"></div></div></div>
           <div class="ratio-row" style="margin-bottom:0;"><div style="display:flex;justify-content:space-between;"><span>👷 ${esc(roleLabel('dev').short)} (~1 je 8 Stufen)</span><strong>${m.roleCounts.dev} / ${devTarget}</strong></div><div class="ratio-track"><div class="ratio-fill" style="width:${Math.min(100, (m.roleCounts.dev / devTarget) * 100)}%;"></div></div></div>
         </div>
         ${
           g.employees.length === 0
-            ? `<p style="color:var(--text-muted);font-size:0.86rem;">Wähle rechts Fachkräfte aus (${g.isRealEstateStartup ? 'Bauleitung senkt Sanierungskosten, Scouts finden Off-Market-Häuser, Energieberater erhöhen KfW-Zuschüsse!' : 'Skaliere Produkt, Service & Vertrieb!'})</p>`
+            ? `<p style="color:var(--text-muted);font-size:0.86rem;">Prüfe rechts eingegangene Initiativbewerbungen oder buche sofort Zeitarbeit (2,3× Gehalt), wenn du dringend Personal brauchst!</p>`
             : `<div class="emp-roster-list">${g.employees
                 .map((emp) => {
                   const baseRole = STAFF_ROLES.find((r) => r.id === emp.role) || STAFF_ROLES[0];
                   const rTitle = emp.customTitle || roleLabel(emp.role).name;
                   const senObj = SENIORITY_LEVELS[emp.seniority] || SENIORITY_LEVELS[0];
-                  return `<div class="emp-card"><div class="emp-avatar">${renderCharacterAvatar(emp.avatarSeed, baseRole.emoji, '#e0e7ff')}</div><div class="emp-body"><div><strong>${esc(emp.name)}</strong> <span class="rank-badge">${esc(senObj.title)}</span> <span style="font-size:0.72rem;color:var(--text-muted);">${esc(rTitle)} (${emp.hoursPct || 100}%)</span></div><div style="font-size:0.75rem;">Skill <strong>${emp.skill}</strong> · Laune <strong>${emp.morale}%</strong> · Stress <strong>${emp.stress}%</strong> · Kraft <strong>${getEmployeePower(emp)}x</strong></div><div style="font-size:0.71rem;color:${emp.wishFulfilled ? '#059669' : 'var(--text-muted)'};">${emp.wishFulfilled ? '💚 Wunsch erfüllt!' : `💭 ${esc(emp.wishText || '')}`}</div></div><button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="open-emp-dossier" data-emp="${emp.id}">✏️ Akte</button></div>`;
+                  return `<div class="emp-card"><div class="emp-avatar">${renderCharacterAvatar(emp.avatarSeed, baseRole.emoji, emp.isTemp ? '#fef3c7' : '#e0e7ff')}</div><div class="emp-body"><div><strong>${esc(emp.name)}</strong> ${emp.isTemp ? `<span class="rank-badge" style="background:#fef3c7;color:#92400e;">⏱️ Zeitarbeit · ${formatCompactEUR(emp.salary)}/M.</span>` : `<span class="rank-badge">${esc(senObj.title)}</span>`} <span style="font-size:0.72rem;color:var(--text-muted);">${esc(rTitle)} (${emp.hoursPct || 100}%)</span></div><div style="font-size:0.75rem;">Skill <strong>${emp.skill}</strong> · Laune <strong>${emp.morale}%</strong> · Stress <strong>${emp.stress}%</strong> · Kraft <strong>${getEmployeePower(emp)}x</strong></div><div style="font-size:0.71rem;color:${emp.wishFulfilled ? '#059669' : 'var(--text-muted)'};">${emp.wishFulfilled ? '💚 Wunsch erfüllt!' : `💭 ${esc(emp.wishText || '')}`}</div></div><div style="display:flex;gap:4px;">${emp.isTemp ? `<button type="button" class="btn-soft" style="border-color:#dc2626;color:#b91c1c;" data-action="end-temp" data-emp="${emp.id}">✖ Beenden</button>` : ''}<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);" data-action="open-emp-dossier" data-emp="${emp.id}">✏️ Akte</button></div></div>`;
                 })
                 .join('')}</div>`
         }
@@ -3397,22 +3512,35 @@ function renderOtherRoomColumns(roomId, g, m, labels) {
       </div>
 
       <div class="white-panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h3 style="margin:0;">📋 Fachkräftemarkt (1 AP · 900 €)</h3>
-          <button type="button" class="btn-soft" data-action="refresh-applicants">🔄 Neu</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <h3 style="margin:0;">📬 Initiativbewerbungen (${g.applicantPool.length} im Postfach · 1 AP · 900 €)</h3>
         </div>
+        <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:8px;">Jeden Monat treffen 1–3 unaufgeforderte Bewerbungen automatisch ein (keine endlose Katalog-Auswahl!).</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
           <button type="button" class="btn-soft" style="${ui.peopleRoleFilter === 'all' ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="filter-role" data-role="all">Alle</button>
           ${STAFF_ROLES.map((r) => `<button type="button" class="btn-soft" style="${ui.peopleRoleFilter === r.id ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="filter-role" data-role="${r.id}">${r.emoji} ${esc(roleLabel(r.id).short)}</button>`).join('')}
         </div>
         <div class="emp-roster-list">
-          ${filteredApps
-            .slice(0, 5)
-            .map((app) => {
-              const baseRole = STAFF_ROLES.find((r) => r.id === app.role) || STAFF_ROLES[0];
-              return `<div class="emp-card"><div class="emp-avatar">${renderCharacterAvatar(app.avatarSeed, baseRole.emoji, '#fae8ff')}</div><div class="emp-body"><strong>${esc(app.name)}</strong> <span class="rank-badge">${esc(SENIORITY_LEVELS[app.seniority].title)}</span><div style="font-size:0.76rem;">${baseRole.emoji} ${esc(roleLabel(app.role).name)} · Skill <strong>${app.skill}</strong></div><div style="font-size:0.72rem;color:var(--brand-indigo);font-weight:700;">✨ ${esc(app.trait)} · ${formatEUR(app.salary)}/M.</div></div><button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="hire-applicant" data-id="${app.id}" ${noAp || g.cash < 900 ? 'disabled' : ''}>+ Einstellen</button></div>`;
-            })
-            .join('')}
+          ${filteredApps.length === 0
+            ? `<div style="padding:10px;border-radius:10px;background:var(--surface-soft);font-size:0.78rem;color:var(--text-muted);">Aktuell keine passende Initiativbewerbung im Postfach. Warte auf den nächsten Monat oder nutze unten die Zeitarbeitsfirma!</div>`
+            : filteredApps
+                .slice(0, 5)
+                .map((app) => {
+                  const baseRole = STAFF_ROLES.find((r) => r.id === app.role) || STAFF_ROLES[0];
+                  return `<div class="emp-card"><div class="emp-avatar">${renderCharacterAvatar(app.avatarSeed, baseRole.emoji, '#fae8ff')}</div><div class="emp-body"><strong>${esc(app.name)}</strong> <span class="rank-badge">${esc(SENIORITY_LEVELS[app.seniority].title)}</span><div style="font-size:0.76rem;">${baseRole.emoji} ${esc(roleLabel(app.role).name)} · Skill <strong>${app.skill}</strong></div><div style="font-size:0.72rem;color:var(--brand-indigo);font-weight:700;">✨ ${esc(app.trait)} · ${formatEUR(app.salary)}/M.</div></div><button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="hire-applicant" data-id="${app.id}" ${noAp || g.cash < 900 ? 'disabled' : ''}>+ Einstellen</button></div>`;
+                })
+                .join('')}
+        </div>
+
+        <div style="margin-top:14px;padding:10px 12px;border-radius:12px;background:#fffbeb;border:1.5px solid #f59e0b;">
+          <div style="font-weight:800;font-size:0.84rem;color:#92400e;margin-bottom:4px;">⏱️ Zeitarbeitsfirma (Sofort &amp; Unbegrenzt · 2,3× Gehalt · 600 € Vermittlung)</div>
+          <div style="font-size:0.73rem;color:#78350f;margin-bottom:8px;">Sehr teuer im Vergleich zu Festangestellten, dafür sofort ohne Wartezeit &amp; jederzeit abmeldbar!</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${STAFF_ROLES.map((r) => {
+              const tempSal = Math.round((r.baseSalary * 2.3) / 50) * 50;
+              return `<button type="button" class="btn-soft" style="font-size:0.72rem;padding:5px 8px;border-color:#d97706;color:#92400e;" data-action="hire-temp" data-role="${r.id}" ${g.cash < 600 || m.usedDesks >= m.hq.maxDesks ? 'disabled' : ''}>${r.emoji} ${esc(roleLabel(r.id).short)} (${formatCompactEUR(tempSal)}/M.)</button>`;
+            }).join('')}
+          </div>
         </div>
       </div>
     `;
@@ -3562,14 +3690,38 @@ function renderOtherRoomColumns(roomId, g, m, labels) {
         }
       </div>
       <div class="white-panel">
-        <h3>🚀 Skalierungs-Schritte (1 AP)</h3>
-        <div class="method-grid-2">
-          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="infra-small" ${noAp || g.cash < 18000 ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🖧 Digitales Hausverwaltungs-ERP' : '🖧 Kapazitäts-Ausbau'}</strong><div class="method-cost">-18.000 €</div></button>
-          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="infra-big" ${noAp || g.cash < 120000 ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🏗️ Eigenes Modul- & Bauwerk' : '🏗️ Groß-Infrastruktur'}</strong><div class="method-cost">-120.000 €</div></button>
-          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="new-market" ${noAp || g.cash < 150000 ? 'disabled' : ''}><strong>🌐 Neue Region erschließen</strong><div class="method-cost">-150.000 €</div></button>
-          <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="mega-campaign" ${noAp || g.cash < 80000 ? 'disabled' : ''}><strong>📣 Groß-Offensive</strong><div class="method-cost">-80.000 €</div></button>
-        </div>
-        <button type="button" class="btn-cta" style="margin-top:10px;" data-action="room-act" data-room="scale" data-id="buy-rival" ${noAp || !g.rival.active || g.cash < 1_000_000 ? 'disabled' : ''}>🏆 ${g.rival.active ? `${esc(g.rival.name)} übernehmen (-1 Mio. €)` : 'Übernommen ✅'}</button>
+        <h3>🚀 Skalierungs-Schritte (1 AP · Progressive Preise &amp; Caps)</h3>
+        ${(() => {
+          const sp = m.scalingPricing || { infraSmallCost: 18000, infraSmallCount: 0, infraSmallMax: 20, infraBigCost: 120000, infraBigCount: 0, infraBigMax: 12, newMarketCost: 150000, marketsCount: g.markets || 1, marketsMax: 12 };
+          const hw = getHardwareTier(g);
+          const sw = getSoftwareTier(g);
+          return `<div class="method-grid-2">
+            <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="infra-small" ${noAp || sp.infraSmallCount >= sp.infraSmallMax || g.cash < sp.infraSmallCost ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🖧 Digitales Hausverwaltungs-ERP' : '🖧 Kapazitäts-Ausbau'} (${sp.infraSmallCount}/${sp.infraSmallMax})</strong><div class="method-cost">${sp.infraSmallCount >= sp.infraSmallMax ? 'MAX ✅' : `-${formatCompactEUR(sp.infraSmallCost)}`}</div></button>
+            <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="infra-big" ${noAp || sp.infraBigCount >= sp.infraBigMax || g.cash < sp.infraBigCost ? 'disabled' : ''}><strong>${g.isRealEstateStartup ? '🏗️ Eigenes Modul- & Bauwerk' : '🏗️ Groß-Infrastruktur'} (${sp.infraBigCount}/${sp.infraBigMax})</strong><div class="method-cost">${sp.infraBigCount >= sp.infraBigMax ? 'MAX ✅' : `-${formatCompactEUR(sp.infraBigCost)}`}</div></button>
+            <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="new-market" ${noAp || sp.marketsCount >= sp.marketsMax || g.cash < sp.newMarketCost ? 'disabled' : ''}><strong>🌐 Neue Region (${sp.marketsCount}/${sp.marketsMax})</strong><div class="method-cost">${sp.marketsCount >= sp.marketsMax ? 'MAX ✅' : `-${formatCompactEUR(sp.newMarketCost)}`}</div></button>
+            <button type="button" class="method-card" data-action="room-act" data-room="scale" data-id="mega-campaign" ${noAp || g.cash < 80000 ? 'disabled' : ''}><strong>📣 Groß-Offensive</strong><div class="method-cost">-80.000 €</div></button>
+          </div>
+          <button type="button" class="btn-cta" style="margin-top:10px;" data-action="room-act" data-room="scale" data-id="buy-rival" ${noAp || !g.rival.active || g.cash < 1_000_000 ? 'disabled' : ''}>🏆 ${g.rival.active ? `${esc(g.rival.name)} übernehmen (-1 Mio. €)` : 'Übernommen ✅'}</button>
+
+          <div style="margin-top:14px;padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+            <div style="font-weight:800;font-size:0.84rem;margin-bottom:6px;">💻 Hardware &amp; ☁️ Software aufrüsten (0 AP · voll AfA-fähig)</div>
+            <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:6px;">Aktuelle Hardware: <strong>${hw.icon} ${esc(hw.name)}</strong> (${esc(hw.desc)})</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
+              ${HARDWARE_TIERS.map((t) => {
+                const owned = (g.hardwareTier || 0) >= t.id;
+                const diffCost = Math.max(0, t.cost - Math.round((hw.cost || 0) * 0.4));
+                return `<button type="button" class="btn-soft" style="font-size:0.71rem;padding:4px 8px;${owned ? 'background:#ecfdf5;border-color:#10b981;color:#065f46;' : ''}" data-action="upgrade-hw" data-tier="${t.id}" ${owned || g.cash < diffCost ? 'disabled' : ''}>${t.icon} ${esc(t.name)} ${owned ? '✅' : `(-${formatCompactEUR(diffCost)})`}</button>`;
+              }).join('')}
+            </div>
+            <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:6px;">Aktuelle Software: <strong>${sw.icon} ${esc(sw.name)}</strong> (${sw.monthlyCost > 0 ? `${formatEUR(sw.monthlyCost)}/M. · ` : ''}${esc(sw.desc)})</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              ${SOFTWARE_TIERS.map((t) => {
+                const owned = (g.softwareTier || 0) >= t.id;
+                return `<button type="button" class="btn-soft" style="font-size:0.71rem;padding:4px 8px;${owned ? 'background:#eef2ff;border-color:#6366f1;color:#312e81;' : ''}" data-action="upgrade-sw" data-tier="${t.id}" ${owned || g.cash < t.setupCost ? 'disabled' : ''}>${t.icon} ${esc(t.name)} ${owned ? '✅' : `(-${formatCompactEUR(t.setupCost)} + ${t.monthlyCost} €/M.)`}</button>`;
+              }).join('')}
+            </div>
+          </div>`;
+        })()}
       </div>
     `;
   }
@@ -4664,6 +4816,8 @@ function startGameFromSetup(incorporateImmediate = false, turnaroundMode = false
     incorporateImmediate,
     turnaroundMode,
     carryWealth,
+    hardwareTier: ui.setup.hardwareTier || 0,
+    softwareTier: ui.setup.softwareTier || 0,
     serialBonus: ui.serialBonusNext
   });
   ui.serialBonusNext = 0;
@@ -5685,7 +5839,9 @@ document.addEventListener('click', async (e) => {
         const prevVictoryGoal = prev.engagement?.victoryGoal || 'sandbox';
         const heirBonuses = getHeirInheritanceBonuses(prev);
         const heirName = prev.lifecycle.childrenProfiles?.[0]?.name || `${prev.founderName} Jr.`;
-        const heritageSavings = Math.min(30000, Math.max(250, Math.round(mPrev.totalFounderWealth * 0.002) + heirBonuses.extraSavings));
+        const parentLegacy = buildParentLegacyFromState(prev, mPrev, true);
+        // Nur eigenes Start-Sparkonto — das volle Eltern-Erbe geht erst beim Tod BEIDER Eltern über!
+        const startYouthCash = Math.max(400, 600 + (heirBonuses.extraSavings || 0));
         ui.game = createNewGame({
           mode: prev.mode,
           founderName: heirName,
@@ -5694,8 +5850,11 @@ document.addEventListener('click', async (e) => {
           ultimateLifePath: true,
           lifecycleDifficulty: prev.lifecycle.difficulty,
           generation: nextGen,
-          carryWealth: heritageSavings,
-          familyLegacyNote: `Als Generation ${nextGen} startest du mit 14 Jahren im Familienerbe von ${prev.founderName} (+${heritageSavings.toLocaleString('de-DE')} € Jugend-Sparkonto)!`
+          carryWealth: startYouthCash,
+          parentLegacy,
+          familyLegacyNote: parentLegacy.parent2?.alive
+            ? `Als Generation ${nextGen} startest du mit eigenem Sparkonto (${startYouthCash.toLocaleString('de-DE')} €). ${parentLegacy.parent2.name} verwaltet das Familienvermögen weiter — das Erbe geht erst nach dem Tod beider Eltern über!`
+            : `Als Generation ${nextGen} übernimmst du das Familienerbe!`
         });
         initEngagement(ui.game);
         ui.game.engagement.startYear = nextStartYear;
@@ -5707,11 +5866,166 @@ document.addEventListener('click', async (e) => {
         ui.screen = 'play';
         saveGame();
         spawnConfetti();
-        showToast(`🔄 Generation ${nextGen} (${nextStartYear}): ${heirName} übernimmt das Familienerbe!`);
+        showToast(`🔄 Generation ${nextGen} (${nextStartYear}): Du spielst jetzt als ${heirName}!`);
         render();
       }
       break;
     }
+    case 'play-as-child': {
+      if (ui.game) {
+        const prev = ui.game;
+        const roster = ensureChildrenRoster(prev);
+        const child = roster.find((c) => c.id === el.dataset.child) || roster[0];
+        if (!child || Math.floor((child.ageMonths || 0) / 12) < 14) {
+          showToast('Dein Kind muss mindestens 14 Jahre alt sein, um zu übernehmen!');
+          break;
+        }
+        playTone('win');
+        const mPrev = computeMetrics(prev);
+        const nextGen = (prev.lifecycle?.generation || 1) + 1;
+        recordFamilyTreeMember(prev, ui.dynasty, undefined, saveDynasty);
+        const nextStartYear = getCalendarYear(prev);
+        const prevVictoryGoal = prev.engagement?.victoryGoal || 'sandbox';
+        const heirBonuses = getHeirInheritanceBonuses(prev);
+        const parentLegacy = buildParentLegacyFromState(prev, mPrev, false);
+        const childStartCash = Math.max(500, 800 + (heirBonuses.extraSavings || 0));
+        ui.game = createNewGame({
+          mode: prev.mode,
+          founderName: child.name,
+          archetypeId: prev.archetypeId,
+          groupCode: prev.groupCode,
+          ultimateLifePath: true,
+          lifecycleDifficulty: prev.lifecycle?.difficulty || 'realistic',
+          generation: nextGen,
+          carryWealth: childStartCash,
+          parentLegacy,
+          familyLegacyNote: `Du spielst jetzt als ${child.name} (Gen. ${nextGen})! Beide Eltern leben noch und verwalten das Familienvermögen (${formatCompactEUR(parentLegacy.estateGross)}) — das Erbe geht erst über, sobald BEIDE Eltern verstorben sind!`
+        });
+        if (ui.game.lifecycle?.enabled && child.ageMonths > 168) {
+          ui.game.lifecycle.ageMonths = child.ageMonths;
+        }
+        initEngagement(ui.game);
+        ui.game.engagement.startYear = nextStartYear;
+        ui.game.engagement.victoryGoal = prevVictoryGoal;
+        if (heirBonuses.extraKnowledge) ui.game.knowledge = (ui.game.knowledge || 0) + heirBonuses.extraKnowledge;
+        if (heirBonuses.extraFame) ui.game.engagement.fame = (ui.game.engagement.fame || 0) + heirBonuses.extraFame;
+        applyDynastyBonusesToNewGame(ui.game, ui.dynasty);
+        ui.scoreSubmitted = false;
+        ui.screen = 'play';
+        saveGame();
+        spawnConfetti();
+        showToast(`👶 Du spielst jetzt als ${child.name}! Eltern-Erbe geht erst beim Tod beider Eltern über.`);
+        render();
+      }
+      break;
+    }
+    case 'request-parent-allowance': {
+      if (ui.game) {
+        const res = requestParentAllowance(ui.game);
+        playTone(res.ok ? 'cash' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    }
+    case 'select-start-hw':
+      ui.setup.hardwareTier = Number(el.dataset.tier || 0);
+      render();
+      break;
+    case 'select-start-sw':
+      ui.setup.softwareTier = Number(el.dataset.tier || 0);
+      render();
+      break;
+    case 'upgrade-hw':
+      if (ui.game) {
+        const res = upgradeHardwareTier(ui.game, Number(el.dataset.tier || 0));
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'upgrade-sw':
+      if (ui.game) {
+        const res = upgradeSoftwareTier(ui.game, Number(el.dataset.tier || 0));
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'hire-temp':
+      if (ui.game) {
+        const res = hireTempWorker(ui.game, el.dataset.role, STAFF_ROLES, computeMetrics);
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'end-temp':
+      if (ui.game) {
+        const res = endTempWorker(ui.game, el.dataset.emp);
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'emigrate-select-country':
+      ui.emigrateTarget = el.dataset.country || 'ch';
+      if (ui.game) cancelEmigrationPlan(ui.game);
+      render();
+      break;
+    case 'emigrate-company-mode':
+      ui.emigrateCompanyMode = el.dataset.mode === 'stay_de' ? 'stay_de' : 'move';
+      if (ui.game) cancelEmigrationPlan(ui.game);
+      render();
+      break;
+    case 'emigrate-council':
+      if (ui.game) {
+        const mCur = computeMetrics(ui.game);
+        const res = startEmigrationCouncil(ui.game, el.dataset.country || ui.emigrateTarget, ui.emigrateCompanyMode, mCur.valuation);
+        playTone(res.ok ? 'action' : 'warn');
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'emigrate-convince':
+      if (ui.game) {
+        const res = convinceFamilyEmigration(ui.game, el.dataset.kind || 'vacation');
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'emigrate-exec':
+      if (ui.game) {
+        const res = executeEmigration(ui.game, {
+          paymentMode: el.dataset.pay === 'lump' ? 'lump' : 'installment',
+          forceAgainstFamily: el.dataset.force === '1'
+        });
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'emigrate-cancel':
+      if (ui.game) {
+        const res = cancelEmigrationPlan(ui.game);
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
     case 'school-study':
       if (ui.game) {
         const res = performSchoolStudy(ui.game, el.dataset.subject || 'weakest');

@@ -9,6 +9,7 @@ import {
   incorporateCompany,
   upgradeToHoldingOrVvGmbh,
   computeMetrics,
+  executeRoomAction,
   hireApplicant,
   updateEmployeeProfile,
   careForEmployee,
@@ -166,6 +167,10 @@ test('Positions- & rollenspezifische Weiterbildungen + Mitarbeiter-Ideen (Featur
   });
   g.cash = 400000;
 
+  g.applicantPool.push(
+    { id: 't_dev', name: 'Dev Test', role: 'dev', seniority: 0, skill: 55, salary: 3200, trait: 'Teamplayer', wishId: 'remote', wishText: 'Home-Office', avatarSeed: 't1' },
+    { id: 't_sup', name: 'Sup Test', role: 'support', seniority: 2, skill: 72, salary: 3400, trait: 'Teamplayer', wishId: 'remote', wishText: 'Home-Office', avatarSeed: 't2' }
+  );
   const devApp = g.applicantPool.find((a) => a.role === 'dev');
   const supApp = g.applicantPool.find((a) => a.role === 'support');
   hireApplicant(g, devApp.id);
@@ -510,7 +515,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '17.0.0');
+  assert.equal(info.currentVersion, '18.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,7 +1005,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '17.0.0');
+  assert.equal(CURRENT_APP_VERSION, '18.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1241,3 +1246,130 @@ test('v17.0 BitLife-20-Paket & 4 neue Branchen (Frisör, Autohandel, Taxi, Landw
   const ribs = evaluateLifeRibbons(gB);
   assert.ok(ribs.some((r) => r.id === 'rib_pilot') && ribs.some((r) => r.id === 'rib_expat'));
 });
+
+test('v18.0 Realismus: Auswandern/Wegzugssteuer, Familienrat, Kind+Erbe beider Eltern, Skalierungs-Caps, Zufriedenheit, Zeitarbeit & IT-Start', async () => {
+  const {
+    startEmigrationCouncil,
+    convinceFamilyEmigration,
+    executeEmigration,
+    buildParentLegacyFromState,
+    advanceChildrenAndParentsMonth,
+    requestParentAllowance,
+    hireTempWorker,
+    endTempWorker,
+    upgradeHardwareTier,
+    upgradeSoftwareTier,
+    SCALING_CAPS
+  } = await import('../public/js/v18_realism.js');
+  const { ensurePrivateDeep } = await import('../public/js/privatelife_deep.js');
+  const { STAFF_ROLES } = await import('../public/js/data.js');
+
+  // 1) Flexibler Soft- & Hardware-Start + Upgrades
+  const g = createNewGame({
+    mode: 'ceo',
+    founderName: 'Realist',
+    companyName: 'Realist GmbH',
+    ideaId: STARTUP_IDEAS[0].id,
+    archetypeId: 'visionary',
+    groupCode: 'V18-TEST',
+    hardwareTier: 1,
+    softwareTier: 1
+  });
+  assert.equal(g.hardwareTier, 1);
+  assert.equal(g.softwareTier, 1);
+  assert.ok(g.hardwareAssetValue >= 4500, 'Hardware-Startwert für AfA gebucht');
+  const m0 = computeMetrics(g);
+  assert.equal(m0.softwareLicenseCost, 290);
+  g.cash = 500000;
+  assert.equal(upgradeHardwareTier(g, 3).ok, true);
+  assert.equal(upgradeSoftwareTier(g, 3).ok, true);
+  const mUp = computeMetrics(g);
+  assert.ok(mUp.maxCapacity > m0.maxCapacity && mUp.supportCapacity > m0.supportCapacity);
+
+  // 2) Auswandern + Wegzugsbesteuerung (12 %) + Familienrat (Ablehnung -> Überzeugen -> Umzug)
+  g.legalForm = 'gmbh';
+  g.privateLife.savings = 50000;
+  g.privateLife.relationshipStage = 3;
+  g.privateLife.children = 1;
+  const d = ensurePrivateDeep(g);
+  d.partner = { name: 'Lena', job: 'Ärztin', income: 2900, trait: 'Einfühlsam', closeness: 55, trust: 55 };
+  const cRes = startEmigrationCouncil(g, 'ae', 'move', 400000);
+  assert.equal(cRes.ok, true);
+  assert.equal(cRes.plan.familyApproved, false, 'Familie hat bei Dubai mit geringer Nähe Bedenken');
+  assert.equal(cRes.plan.exitTaxAmount, 48000, '12 % deutsche Wegzugssteuer auf 400k Bewertung');
+  // Ohne Überzeugung & ohne Force blockiert
+  assert.equal(executeEmigration(g, { paymentMode: 'installment', forceAgainstFamily: false }).ok, false);
+  // Überzeugen mit Privatschule/Komfort
+  const conv = convinceFamilyEmigration(g, 'lifestyle');
+  assert.equal(conv.ok, true);
+  assert.equal(g.bitlife.emigration.pendingPlan.familyApproved, true);
+  const execRes = executeEmigration(g, { paymentMode: 'installment', forceAgainstFamily: false });
+  assert.equal(execRes.ok, true);
+  assert.equal(g.bitlife.residenceCountry, 'ae');
+  assert.equal(g.bitlife.emigration.companyTaxCountry, 'ae');
+  assert.ok(g.bitlife.emigration.exitTaxDebt === 48000 && g.bitlife.emigration.exitTaxMonthly > 0);
+  assert.ok(computeMetrics(g).effectiveTaxRate < 0.1, 'VAE-Firmensteuersatz greift');
+
+  // 3) Initiativbewerbungen (kein unendlicher Katalog) + teure Zeitarbeit (2,3x) + Kundenzufriedenheit
+  const initPoolLen = g.applicantPool.length;
+  assert.ok(initPoolLen >= 1 && initPoolLen <= 3, 'Nur 1–3 Initiativbewerbungen statt 12er-Katalog');
+  g.actionsLeft = 5;
+  const hired = hireApplicant(g, g.applicantPool[0].id);
+  assert.equal(hired.ok, true);
+  assert.equal(g.applicantPool.length, initPoolLen - 1, 'Eingestellter Bewerber wird nicht endlos nachgespawnt');
+
+  const tempRes = hireTempWorker(g, 'support', STAFF_ROLES, computeMetrics);
+  assert.equal(tempRes.ok, true);
+  const supportBase = STAFF_ROLES.find((r) => r.id === 'support').baseSalary;
+  assert.ok(tempRes.employee.isTemp && tempRes.employee.salary >= supportBase * 2.2, 'Zeitarbeit kostet ~2,3x Gehalt');
+  assert.equal(endTempWorker(g, tempRes.employee.id).ok, true);
+
+  // Kundenzufriedenheit sinkt bei Unterbesetzung und steigt bei Überbesetzung
+  g.customers = 4000;
+  g.customerSatisfaction = 75;
+  g.employees = [];
+  g.softwareTier = 0;
+  advanceMonth(g);
+  assert.ok(g.customerSatisfaction < 75, 'Kundenzufriedenheit sinkt bei Support-Unterbesetzung');
+  const lowSat = g.customerSatisfaction;
+  g.customers = 10;
+  advanceMonth(g);
+  assert.ok(g.customerSatisfaction > lowSat, 'Kundenzufriedenheit steigt bei guter/Überbesetzung');
+
+  // 4) Skalierungs-Caps & progressive Preise
+  g.cash = 999_999_999;
+  g.actionsLeft = 5;
+  g.productLevel = SCALING_CAPS.productLevel;
+  assert.equal(executeRoomAction(g, 'lab', 'solid-build').ok, false, 'Produkt-Cap bei Stufe 20 greift');
+  const p1 = computeMetrics(g).scalingPricing.infraSmallCost;
+  assert.equal(executeRoomAction(g, 'scale', 'infra-small').ok, true);
+  const p2 = computeMetrics(g).scalingPricing.infraSmallCost;
+  assert.ok(p2 > p1, 'Upgrade-Preis steigt progressiv (+30 %)');
+  g.infraSmallCount = SCALING_CAPS.infraSmall;
+  assert.equal(executeRoomAction(g, 'scale', 'infra-small').ok, false, 'Infra-Small Cap bei 20 greift');
+
+  // 5) Als Kind weiterspielen & Erbe erst nach Tod BEIDER Eltern
+  const legacy = buildParentLegacyFromState(g, { totalFounderWealth: 1_000_000 }, false);
+  const childGame = createNewGame({
+    mode: 'casual',
+    founderName: 'Mia',
+    archetypeId: 'visionary',
+    ultimateLifePath: true,
+    generation: 2,
+    carryWealth: 800,
+    parentLegacy: legacy
+  });
+  assert.equal(childGame.privateLife.savings, 800);
+  assert.equal(requestParentAllowance(childGame).ok, true);
+  // Nur Elternteil 1 stirbt -> Erbe bleibt noch gebunden!
+  childGame.parentLegacy.parent1.alive = false;
+  const t1 = advanceChildrenAndParentsMonth(childGame, () => 0.99);
+  assert.equal(t1.inherited, false, 'Kein Erbe, solange Elternteil 2 noch lebt');
+  // Jetzt stirbt auch Elternteil 2 -> Erbe wird übertragen!
+  childGame.parentLegacy.parent2.alive = false;
+  const savingsBefore = childGame.privateLife.savings;
+  const t2 = advanceChildrenAndParentsMonth(childGame, () => 0.99);
+  assert.equal(t2.inherited, true, 'Erbe geht nach Tod BEIDER Eltern über');
+  assert.ok(childGame.privateLife.savings > savingsBefore + 500_000, 'Netto-Erbe dem Privatkonto gutgeschrieben');
+});
+

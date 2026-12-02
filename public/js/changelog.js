@@ -1,7 +1,18 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '17.0.0';
+export const CURRENT_APP_VERSION = '18.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '18.0.0',
+    title: 'Realismus- & Tiefen-Update: Auswandern, Familienrat, Kinder-Übernahme, Zeitarbeit & IT-Start',
+    highlights: [
+      '🌍 Auswandern mit Vor-/Nachteilen, Länder-Steuersätzen, Lebenshaltungskosten & deutscher Wegzugsbesteuerung (12 % bei Kapitalgesellschaft, 7-Jahres-Raten oder Firma in DE belassen)',
+      '🗳️ Familienrat beim Auswandern: Partner:in & Kinder stimmen ab — mit Überzeugungs-Kompromissen (Schnupper-Urlaub / Privatschule) oder echtem Trennungsrisiko',
+      '👶 Als eigenes Kind weiterspielen (ab 14+ im Familie-Tab oder beim Tod) — das volle Eltern-Erbe geht erst nach dem Tod BEIDER Eltern über!',
+      '📈 Progressive Skalierungs-Preise & Caps, dynamische Kundenzufriedenheit über Kundenservice-Quote, 1–3 Initiativbewerbungen/Monat & sofortige Zeitarbeit (2,3× Gehalt)',
+      '💻 Flexibler, 5-stufig upgradebarer Soft- & Hardware-Start (vom gebrauchten Laptop & Open-Source bis zum KI-Rechenzentrum & Autonomer KI-Suite)'
+    ]
+  },
   {
     version: '17.0.0',
     title: 'BitLife-20-Paket & 4 neue Branchen (Frisör, Autohändler, Taxi, Landwirt)',

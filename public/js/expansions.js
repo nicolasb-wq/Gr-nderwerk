@@ -180,46 +180,57 @@ export function performSectorOpAction(state, action) {
   const ops = ensureSectorOps(state);
   if (!ops) return { ok: false, message: 'Keine Branchen-Aktion verfügbar.' };
 
-  // LOGISTIK
+  // LOGISTIK (v18.0: progressive Preise + Obergrenzen: max. 50 LKW, 12 Hubs, St. 20 Routen-KI)
   if (state.ideaId === 'logistik-spedition' && ops.logistics) {
     const log = ops.logistics;
+    const totalTrucks = (log.dieselTrucks || 0) + (log.eTrucks || 0);
     if (action === 'buy_diesel') {
-      if (state.cash < 22000) return { ok: false, message: 'Du brauchst 22.000 € für einen Diesel-LKW.' };
-      state.cash -= 22000;
+      if (totalTrucks >= 50) return { ok: false, message: 'Maximale Flottengröße (50 LKW) erreicht! Skaliere weiter über M&A & Weltkarte.' };
+      const cost = Math.round(22000 * Math.pow(1.08, Math.max(0, totalTrucks - 2)));
+      if (state.cash < cost) return { ok: false, message: `Du brauchst ${cost.toLocaleString('de-DE')} € für einen Diesel-LKW.` };
+      state.cash -= cost;
       log.dieselTrucks += 1;
-      return { ok: true, message: `🚛 Neuer Diesel-LKW im Fuhrpark (${log.dieselTrucks + log.eTrucks} Fahrzeuge)!` };
+      return { ok: true, message: `🚛 Neuer Diesel-LKW im Fuhrpark (${totalTrucks + 1}/50 · -${cost.toLocaleString('de-DE')} €)!` };
     }
     if (action === 'buy_etruck') {
-      if (state.cash < 36000) return { ok: false, message: 'Du brauchst 36.000 € für einen E-LKW inkl. Ladesäule.' };
-      state.cash -= 36000;
+      if (totalTrucks >= 50) return { ok: false, message: 'Maximale Flottengröße (50 LKW) erreicht!' };
+      const cost = Math.round(36000 * Math.pow(1.08, Math.max(0, totalTrucks - 2)));
+      if (state.cash < cost) return { ok: false, message: `Du brauchst ${cost.toLocaleString('de-DE')} € für einen E-LKW inkl. Ladesäule.` };
+      state.cash -= cost;
       log.eTrucks += 1;
       state.extraImpact = +((state.extraImpact || 0) + 0.05).toFixed(2);
-      return { ok: true, confetti: true, message: `⚡ Neuer E-LKW im Fuhrpark! 0 € CO₂-Maut & +0,05 Gemeinwohl!` };
+      return { ok: true, confetti: true, message: `⚡ Neuer E-LKW (${totalTrucks + 1}/50 · -${cost.toLocaleString('de-DE')} €)! 0 € CO₂-Maut!` };
     }
     if (action === 'build_hub') {
-      if (state.cash < 65000) return { ok: false, message: 'Du brauchst 65.000 € für einen neuen Autobahn-Hub.' };
-      state.cash -= 65000;
+      if ((log.hubs || 1) >= 12) return { ok: false, message: 'Maximale Hub-Anzahl (12/12) erreicht!' };
+      const cost = Math.round(65000 * Math.pow(1.25, Math.max(0, (log.hubs || 1) - 1)));
+      if (state.cash < cost) return { ok: false, message: `Du brauchst ${cost.toLocaleString('de-DE')} € für Autobahn-Hub #${(log.hubs || 1) + 1}.` };
+      state.cash -= cost;
       log.hubs += 1;
       state.customers += 8;
-      return { ok: true, confetti: true, message: `🏗️ Autobahn-Hub #${log.hubs} eröffnet (+18 % Flotten-Ertrag & +8 Frachtkunden)!` };
+      return { ok: true, confetti: true, message: `🏗️ Autobahn-Hub #${log.hubs}/12 eröffnet (-${cost.toLocaleString('de-DE')} €)!` };
     }
     if (action === 'upgrade_route') {
-      if (state.cash < 14000) return { ok: false, message: 'Du brauchst 14.000 € für das KI-Routen-Update.' };
-      state.cash -= 14000;
+      if ((log.routeTech || 1) >= 20) return { ok: false, message: 'Maximale KI-Routen-Stufe (20/20) erreicht!' };
+      const cost = Math.round(14000 * Math.pow(1.28, Math.max(0, (log.routeTech || 1) - 1)));
+      if (state.cash < cost) return { ok: false, message: `Du brauchst ${cost.toLocaleString('de-DE')} € für KI-Routen-Stufe ${(log.routeTech || 1) + 1}.` };
+      state.cash -= cost;
       log.routeTech += 1;
       state.knowledge = (state.knowledge || 0) + 1;
-      return { ok: true, message: `🗺️ KI-Routen-Optimierung Stufe ${log.routeTech}: Weniger Leerfahrten (+12 % Flotten-Ertrag)!` };
+      return { ok: true, message: `🗺️ KI-Routen-Optimierung Stufe ${log.routeTech}/20 (-${cost.toLocaleString('de-DE')} €)!` };
     }
   }
 
-  // BITCOIN-MINING
+  // BITCOIN-MINING (v18.0: progressive Preise + max. 50 Racks)
   if (state.ideaId === 'bitcoin-mining' && ops.mining) {
     const min = ops.mining;
     if (action === 'buy_rack') {
-      if (state.cash < 24000) return { ok: false, message: 'Du brauchst 24.000 € für ein neues ASIC-Rack.' };
-      state.cash -= 24000;
+      if ((min.racks || 0) >= 50) return { ok: false, message: 'Maximale Rechenzentrums-Größe (50 Racks) erreicht!' };
+      const cost = Math.round(24000 * Math.pow(1.09, Math.max(0, (min.racks || 3) - 3)));
+      if (state.cash < cost) return { ok: false, message: `Du brauchst ${cost.toLocaleString('de-DE')} € für ASIC-Rack #${(min.racks || 0) + 1}.` };
+      state.cash -= cost;
       min.racks += 1;
-      return { ok: true, message: `⚡ ASIC-Rack #${min.racks} online (+120 TH/s Hashrate)!` };
+      return { ok: true, message: `⚡ ASIC-Rack #${min.racks}/50 online (-${cost.toLocaleString('de-DE')} € · +120 TH/s)!` };
     }
     if (action === 'sign_ppa') {
       if (min.ctPerKwh <= 4) return { ok: false, message: 'Du hast bereits den günstigsten Direkt-Stromtarif (4 ct/kWh)!' };
