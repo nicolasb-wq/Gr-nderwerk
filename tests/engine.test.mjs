@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '12.0.0');
+  assert.equal(info.currentVersion, '13.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,6 +1000,63 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '12.0.0');
+  assert.equal(CURRENT_APP_VERSION, '13.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
+});
+
+test('v13.0 45er-Masterplan komplett & Offline/Lokal-Multiplayer-Fallback', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth } = await import('../public/js/engagement.js');
+  const {
+    computeCreditRating,
+    toggleInsurance,
+    activateEsop,
+    toggleAutopilot,
+    foundSubsidiary,
+    executeHostileTakeover,
+    runHighRiskDeal,
+    claimWeeklyMission,
+    localMpRequest
+  } = await import('../public/js/masterplan.js');
+
+  const g = createNewGame({ mode: 'ceo', founderName: 'Max', companyName: 'Max Holding', ideaId: 'logistik-spedition', archetypeId: 'visionary', groupCode: 'MP45' });
+  initEngagement(g);
+  g.cash = 400000;
+  g.engagement.streak = 6;
+  assert.ok(['AAA', 'AA', 'A'].includes(computeCreditRating(g).grade));
+
+  // Versicherung, ESOP, Auto-Pilot, Tochterfirma, M&A, Risiko-Deal, Wochen-Mission
+  assert.equal(toggleInsurance(g).ok, true);
+  assert.equal(activateEsop(g).ok, true);
+  assert.equal(toggleAutopilot(g).ok, true);
+  assert.equal(foundSubsidiary(g, 'ecom-marke').ok, true);
+  assert.equal(g.engagement.mp45.subsidiaries.length, 1);
+
+  assert.equal(executeHostileTakeover(g).ok, true);
+  assert.equal(g.rival.active, false);
+
+  assert.equal(runHighRiskDeal(g).ok, true);
+  g.month = 5;
+  const dyn = { legacyPoints: 0 };
+  assert.equal(claimWeeklyMission(g, dyn).ok, true);
+  assert.equal(dyn.legacyPoints, 10);
+
+  // Team-Superstar + Monatsverarbeitung
+  g.employees.push({ id: 'sup1', name: 'Eva Top', role: 'dev', skill: 80, morale: 90, salary: 3500, seniority: 1 });
+  const b = snapshotForEngagement(g);
+  advanceMonth(g);
+  const rep = processEngagementAfterMonth(g, b);
+  assert.equal(g.employees.find((e) => e.id === 'sup1').isSuperstar, true);
+  assert.ok(rep.subCash > 0, 'Tochterfirma zahlt Dividende');
+
+  // Lokaler Multiplayer-Fallback (funktioniert komplett ohne Server!)
+  const mem = new Map();
+  const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const rReg = localMpRequest('/register', { method: 'POST', body: { username: 'Lokal1', password: 'pw12' } }, st);
+  assert.equal(rReg.ok, true);
+  const rCoop = localMpRequest('/coop/create', { method: 'POST', token: rReg.token, body: { name: 'LokalAG', ideaId: 'ki-suite' } }, st);
+  assert.equal(rCoop.ok, true);
+  const rMsg = localMpRequest('/messages', { method: 'POST', token: rReg.token, body: { channel: 'global', text: 'Hi Lokal!' } }, st);
+  assert.equal(rMsg.ok, true);
+  const rList = localMpRequest('/messages?channel=global', { method: 'GET', token: rReg.token }, st);
+  assert.equal(rList.messages.length, 1);
 });

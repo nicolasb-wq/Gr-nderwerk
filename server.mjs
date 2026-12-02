@@ -333,6 +333,12 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (url.pathname.startsWith('/api/')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Auth-Token');
+      if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    }
     if (url.pathname.startsWith('/api/mp/')) {
       const token = (req.headers['x-auth-token'] || url.searchParams.get('token') || '').trim();
       const sendJson = (obj) => {

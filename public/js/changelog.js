@@ -1,7 +1,18 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '12.0.0';
+export const CURRENT_APP_VERSION = '13.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '13.0.0',
+    title: '45er-Suchtfaktor-Masterplan komplett & Online/Lokal-Multiplayer',
+    highlights: [
+      '🌐 Multiplayer funktioniert jetzt IMMER: Online-Server (mit eigener Server-URL & CORS) + automatischer Lokal-Fallback ohne Verbindungsfehler',
+      '🏛️ Multi-Branchen-Holding (Tochterfirmen mit Konzern-Synergie) & feindliche M&A-Übernahmen gegen Rivalen',
+      '💳 Kredit-Rating (AAA–B mit Zinsrabatt), 🛡️ Firmen-Schutzbrief (Versicherung), 🤝 Mitarbeiter-ESOP & ⭐ Team-Superstars',
+      '🎲 Monatlicher High-Risk-Deal, 🏅 3-Stufen-Wochen-Missionen, 🤖 Auto-Pilot & 📺 Medien-Krisen-PR',
+      '⚡ 1-Klick-Schnellstart, 🎲 Spiel-Seed kopieren, 📥 JSON-Backup-Import & sanfter Pausen-Hinweis'
+    ]
+  },
   {
     version: '12.0.0',
     title: 'Multiplayer, Spieler-Chat, Bestenliste & Suchtfaktor-Turbo',

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v12.0';
+const CACHE_NAME = 'gruenderwerk-app-v13.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -27,8 +27,11 @@ const CORE_ASSETS = [
   './js/dynasty.js',
   './js/expansions.js',
   './js/changelog.js',
+  './js/masterplan.js',
   './js/changelog.js',
-  './js/changelog.js'
+  './js/masterplan.js',
+  './js/changelog.js',
+  './js/masterplan.js'
 ];
 
 self.addEventListener('install', (event) => {

@@ -64,7 +64,8 @@ const DRAMA_EVENTS = [
     kind: 'crisis',
     when: () => true,
     build: (s) => {
-      const cost = money(s, 4000);
+      const insured = Boolean(s.engagement?.mp45?.insurance);
+      const cost = insured ? 0 : money(s, 4000);
       return {
         emoji: '💧', category: 'Krise', title: hasBigCo(s) ? 'Wasserschaden im Büro!' : 'Wasserschaden in deinem Zimmer!',
         description: 'Ein Rohr ist geplatzt. Technik und Unterlagen sind in Gefahr.',
@@ -190,6 +191,53 @@ const DRAMA_EVENTS = [
           { label: '⚡ Volle Hashrate durchlaufen lassen (Risiko)', gamble: { chance: 0.55,
             win: { text: 'Der Bitcoin-Kurs zieht stark an — Rekordertrag im Pool!', fx: { cash: Math.round(cost * 2.2), hype: 12, fame: 18 } },
             lose: { text: 'Hohe Stromrechnung bei schwachem Kurs — ein teurer Monat.', fx: { cash: -Math.round(cost * 1.3), happiness: -6 } } } }
+        ]
+      };
+    }
+  },
+  {
+    id: 'ecom-influencer-drop',
+    kind: 'luck',
+    when: (s) => hasBigCo(s) && s.ideaId === 'ecom-marke',
+    build: (s) => {
+      const cost = money(s, 2500);
+      return {
+        emoji: '📦', category: 'E-Commerce · Drop', title: 'Top-Creator will eine Limited Edition mit dir droppen!',
+        description: 'Dein Lager müsste kurzfristig aufgestockt werden — dafür winkt ein ausverkaufter Drop.',
+        choices: [
+          { label: `🔥 Drop starten (-${eur(cost)})`, text: 'In 18 Minuten ausverkauft! Riesiger Marken-Schub.', fx: { cash: -cost, hype: 14, customersAdd: 14, fame: 15 } },
+          { label: '📦 Kleiner Test-Batch (0 €)', text: 'Kein Risiko, aber solides Wachstum.', fx: { funnelAdd: 14, hype: 5 } }
+        ]
+      };
+    }
+  },
+  {
+    id: 'gaming-steam-sale',
+    kind: 'luck',
+    when: (s) => hasBigCo(s) && s.ideaId === 'gaming-studio',
+    build: (s) => ({
+      emoji: '🎮', category: 'Gaming-Studio · Launch', title: 'Dein Spiel landet auf der Steam-Startseite!',
+      description: 'Tausende Spieler setzen dein Spiel auf die Wishlist. Ein kostenloses Content-Update könnte den Hype verdoppeln.',
+      choices: [
+        { label: '✨ Kostenloses Community-Update veröffentlichen', text: '96 % „Äußerst positiv“! Die Spieler feiern dein Studio.', fx: { hype: 16, customersAdd: 18, fame: 18 } },
+        { label: '💎 Mini-DLC direkt verkaufen (+4.500 €)', text: 'Schneller Umsatz, die Community bleibt zufrieden.', fx: { cash: 4500, hype: 4, fame: 8 } }
+      ]
+    })
+  },
+  {
+    id: 'media-pr-scandal',
+    kind: 'crisis',
+    when: (s) => hasBigCo(s) && s.month >= 8,
+    build: (s) => {
+      const cost = money(s, 3000);
+      return {
+        emoji: '📺', category: 'Medien & Krisen-PR', title: 'Kritischer Artikel in der Wirtschaftspresse!',
+        description: 'Ein ehemaliger Geschäftspartner streut Gerüchte. Wie reagierst du?',
+        choices: [
+          { label: `🎤 Offensiver Transparenz-Livestream (Risiko!)`, gamble: { chance: 0.6,
+            win: { text: 'PR-Meisterstück! Du drehst den Skandal in kostenlose Werbung (+15 Hype)!', fx: { hype: 15, fame: 20, happiness: 5 } },
+            lose: { text: 'Ein unglückliches Zitat geht viral — kurzfristiger Gegenwind.', fx: { hype: -10, happiness: -6 } } } },
+          { label: `📑 PR-Agentur einschalten (-${eur(cost)})`, text: 'Professionell eingefangen — der Sturm legt sich sofort.', fx: { cash: -cost, knowledge: 1 } }
         ]
       };
     }

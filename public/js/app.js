@@ -230,6 +230,18 @@ import {
   shouldShowChangelogModal,
   markChangelogSeen
 } from './changelog.js';
+import {
+  computeCreditRating,
+  ensureMasterplan,
+  toggleInsurance,
+  activateEsop,
+  toggleAutopilot,
+  foundSubsidiary,
+  executeHostileTakeover,
+  runHighRiskDeal,
+  claimWeeklyMission,
+  localMpRequest
+} from './masterplan.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -301,7 +313,9 @@ const ui = {
     activeChannel: 'global',
     messages: [],
     authMode: 'login',
-    error: ''
+    error: '',
+    mode: 'checking',
+    serverUrl: (() => { try { return localStorage.getItem('gruenderwerk_mp_server_v1') || ''; } catch { return ''; } })()
   },
   deferredInstallPrompt: null,
   update: {
@@ -311,8 +325,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '12.0.0',
-    latestVersion: '12.0.0',
+    currentVersion: '13.0.0',
+    latestVersion: '13.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -486,15 +500,24 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 const MP_TOKEN_KEY = 'gruenderwerk_mp_token_v1';
+const MP_SERVER_KEY = 'gruenderwerk_mp_server_v1';
 async function mpApi(path, opts = {}) {
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (ui.mp.token) headers['X-Auth-Token'] = ui.mp.token;
+  const base = ui.mp.serverUrl ? `${ui.mp.serverUrl.replace(/\/+$/, '')}/api/mp` : './api/mp';
   try {
-    const res = await fetch(`./api/mp${path}`, { ...opts, headers });
-    return await res.json();
+    const res = await fetch(`${base}${path}`, { ...opts, headers });
+    const ct = res.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const data = await res.json();
+      ui.mp.mode = 'online';
+      return data;
+    }
   } catch {
-    return { ok: false, error: 'Multiplayer-Server nicht erreichbar (lokaler Server erforderlich).' };
+    // Kein Online-Server aktiv -> nahtloser lokaler Mehrspieler-Modus (Multi-Tab / Offline)
   }
+  ui.mp.mode = 'local';
+  return localMpRequest(path, { method: opts.method || 'GET', body: opts.body, token: ui.mp.token });
 }
 async function syncMpProfile() {
   if (!ui.mp.token) return;
@@ -527,6 +550,9 @@ window.addEventListener('load', () => {
     markChangelogSeen();
     render();
   }
+  setTimeout(() => {
+    if (ui.screen === 'play') showToast('☕ Kurze Pause? Du spielst schon 45 Minuten — trink gern einen Schluck Wasser!');
+  }, 45 * 60 * 1000);
 });
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -724,6 +750,9 @@ function renderStartScreen() {
             </button>
             <button type="button" class="btn-soft" data-action="open-modal" data-modal="changelog">
               ✨ Neu in v${CURRENT_APP_VERSION}
+            </button>
+            <button type="button" class="btn-soft" style="border-color:#0284c7;color:#0369a1;" data-action="quick-start-now">
+              ⚡ 1-Klick-Schnellstart
             </button>
             ${
               ui.deferredInstallPrompt
@@ -3615,7 +3644,11 @@ function renderOverlays() {
           <h2 style="margin:0;">🌐 Multiplayer-Konto</h2>
           <button type="button" class="btn-soft" data-action="close-modal">✕</button>
         </div>
-        <p style="font-size:0.84rem;color:var(--text-muted);margin:8px 0 12px;">Mit einem Nutzerkonto kannst du gemeinsame Koop-Unternehmen gründen, im GründerPhone mit echten Spielern chatten und deinen Namen in der Bestenliste sichern.</p>
+        <div style="font-size:0.78rem;padding:7px 10px;border-radius:10px;background:var(--surface-soft);margin:8px 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>${mp.mode === 'online' ? '🟢 <strong>Online-Server verbunden</strong>' : '🟡 <strong>Lokaler Mehrspieler-Modus</strong> (funktioniert sofort ohne Server!)'}</span>
+          <span style="display:flex;gap:4px;align-items:center;"><input id="mp-server-url" value="${esc(mp.serverUrl || '')}" placeholder="Optional: http://IP:4173" style="padding:3px 7px;border-radius:8px;border:1px solid var(--border-light);font-size:0.74rem;width:155px;" /><button type="button" class="btn-soft" style="padding:3px 7px;font-size:0.72rem;" data-action="mp-save-server">Verbinden</button></span>
+        </div>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px;">Mit einem Nutzerkonto kannst du gemeinsame Koop-Unternehmen gründen, im GründerPhone chatten und deinen Namen in der Bestenliste sichern.</p>
         <div style="display:flex;gap:6px;margin-bottom:12px;">
           <button type="button" class="btn-soft" style="${!isReg ? 'background:#4f46e5;color:#fff;' : ''}" data-action="mp-switch-auth" data-mode="login">🔑 Einloggen</button>
           <button type="button" class="btn-soft" style="${isReg ? 'background:#4f46e5;color:#fff;' : ''}" data-action="mp-switch-auth" data-mode="register">✨ Neu registrieren</button>
@@ -3731,7 +3764,7 @@ function renderOverlays() {
       ${dyn.hallOfFame.length === 0
         ? `<p style="font-size:0.84rem;color:var(--text-muted);">Schließe dein erstes Leben ab (Exit, Rente oder Neubeginn), um dich hier zu verewigen und Vermächtnispunkte zu sammeln!</p>`
         : `<div style="display:flex;flex-direction:column;gap:6px;">${dyn.hallOfFame.slice(0, 8).map((r, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--surface-soft);font-size:0.83rem;"><div><strong>#${i + 1} ${esc(r.founderName)} · ${esc(r.companyName)}</strong> <span style="color:var(--text-muted);">(${esc(r.rankTitle)} · ${r.months} Mon. · ${esc(r.phase)})</span></div><strong>${formatEUR(r.wealth)}</strong></div>`).join('')}</div>`}
-      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">${g ? `<button type="button" class="btn-soft" data-action="download-career-card">📸 Aktuelle Lebenslauf-Karte (PNG)</button><button type="button" class="btn-soft" data-action="copy-career-text">📋 Aktuelle Bilanz kopieren</button>` : ''}<button type="button" class="btn-soft" data-action="export-backup">💾 Backup exportieren (JSON)</button></div>
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">${g ? `<button type="button" class="btn-soft" data-action="download-career-card">📸 Aktuelle Lebenslauf-Karte (PNG)</button><button type="button" class="btn-soft" data-action="copy-career-text">📋 Aktuelle Bilanz kopieren</button>` : ''}<button type="button" class="btn-soft" data-action="export-backup">💾 Backup exportieren</button><button type="button" class="btn-soft" data-action="import-backup">📥 Backup importieren</button></div>
     </div></div>`;
   }
   if (ui.modal === 'strategy' && g && g.engagement) {
@@ -3761,6 +3794,32 @@ function renderOverlays() {
         <div class="mentor-head"><strong>🧓 ${esc(e.mentor?.name || 'Katja Bergmann')}</strong> <span>${esc(e.mentor?.role || 'Mentor')} · Vertrauen ${e.mentor?.trust ?? 50}%</span></div>
         <p style="margin:4px 0 0;font-size:0.86rem;">„${esc(advice.text)}“</p>
       </div>
+
+      ${(() => {
+        const mp45 = ensureMasterplan(g);
+        const rating = computeCreditRating(g);
+        const subOpts = STARTUP_IDEAS.filter((id) => id.id !== g.ideaId && !(mp45.subsidiaries || []).some((x) => x.ideaId === id.id));
+        return `<div class="mp45-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            <span class="eng-chip" style="border-color:${rating.color};color:${rating.color};">💳 Bonität: ${esc(rating.label)}</span>
+            <span style="font-size:0.76rem;color:var(--text-muted);font-style:italic;">${esc(mp45.lastQuote || '„Jede Legende beginnt mit einem mutigen Schritt.“')}</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <button type="button" class="btn-soft" data-action="mp45-act" data-act="weekly">🏅 Wochen-Mission (${mp45.weeklyTier}/3)</button>
+            <button type="button" class="btn-soft" data-action="mp45-act" data-act="risk-deal" ${mp45.riskDealMonth === g.month ? 'disabled' : ''}>🎲 Monats-Risiko-Deal</button>
+            <button type="button" class="btn-soft" style="${mp45.insurance ? 'border-color:#059669;color:#047857;' : ''}" data-action="mp45-act" data-act="insurance">🛡️ Schutzbrief ${mp45.insurance ? '(Aktiv)' : '(-450 €/M.)'}</button>
+            <button type="button" class="btn-soft" data-action="mp45-act" data-act="esop" ${mp45.esopActive ? 'disabled' : ''}>🤝 ${mp45.esopActive ? 'ESOP aktiv ✅' : 'Mitarbeiter-ESOP'}</button>
+            <button type="button" class="btn-soft" style="${mp45.autopilot ? 'border-color:#4f46e5;color:#3730a3;' : ''}" data-action="mp45-act" data-act="autopilot">🤖 Auto-Pilot ${mp45.autopilot ? '(An)' : '(Aus)'}</button>
+            ${g.rival?.active ? `<button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="mp45-act" data-act="takeover">🏛️ M&amp;A: ${esc(g.rival.name)} übernehmen</button>` : ''}
+            <button type="button" class="btn-soft" data-action="copy-seed">🎲 Seed kopieren</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:0.78rem;">
+            <strong>🏢 Multi-Branchen-Holding (${(mp45.subsidiaries || []).length}/3):</strong>
+            ${(mp45.subsidiaries || []).map((sb) => `<span class="eng-chip eng-calm">${sb.emoji} ${esc(sb.name)} (+6k €/M.)</span>`).join('')}
+            ${(mp45.subsidiaries || []).length < 3 && subOpts.length ? `<select id="mp45-sub-idea" style="padding:4px 7px;border-radius:8px;border:1px solid var(--border-light);font-size:0.76rem;">${subOpts.map((o) => `<option value="${o.id}">${o.emoji} ${esc(o.name)}</option>`).join('')}</select><button type="button" class="btn-soft" data-action="mp45-act" data-act="subsidiary">+ Tochterfirma (-85k €)</button>` : ''}
+          </div>
+        </div>`;
+      })()}
 
       <h3 style="margin:14px 0 6px;font-size:0.95rem;">⚡ Synergien (${activeSyns.length}/${SYNERGIES.length} aktiv)</h3>
       <div class="syn-grid">
@@ -5500,6 +5559,80 @@ document.addEventListener('click', async (e) => {
         else { playTone('win'); spawnConfetti(); saveGame(); showToast(res.message); render(); }
       }
       break;
+    case 'mp-save-server': {
+      const val = (document.getElementById('mp-server-url')?.value || '').trim();
+      ui.mp.serverUrl = val;
+      try { localStorage.setItem(MP_SERVER_KEY, val); } catch {}
+      showToast(val ? `🌐 Server-URL gesetzt: ${val}` : '🌐 Standard-Server aktiv.');
+      await syncMpProfile();
+      render();
+      break;
+    }
+    case 'quick-start-now':
+      playTone('win');
+      startGameFromSetup(false);
+      render();
+      break;
+    case 'copy-seed': {
+      const seed = ui.game?.groupCode || ui.game?.seedBase || 'GRW-SEED';
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(String(seed)).catch(() => {});
+      playTone('action');
+      showToast(`🎲 Spiel-Seed „${seed}“ kopiert — teile ihn für identische Duelle!`);
+      break;
+    }
+    case 'mp45-act':
+      if (ui.game) {
+        const act = el.dataset.act;
+        let res = { ok: false, message: 'Unbekannt.' };
+        if (act === 'insurance') res = toggleInsurance(ui.game);
+        else if (act === 'esop') res = activateEsop(ui.game);
+        else if (act === 'autopilot') res = toggleAutopilot(ui.game);
+        else if (act === 'takeover') res = executeHostileTakeover(ui.game);
+        else if (act === 'risk-deal') res = runHighRiskDeal(ui.game);
+        else if (act === 'weekly') res = claimWeeklyMission(ui.game, ui.dynasty, saveDynasty);
+        else if (act === 'subsidiary') {
+          const sid = document.getElementById('mp45-sub-idea')?.value || STARTUP_IDEAS[0].id;
+          res = foundSubsidiary(ui.game, sid);
+        }
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else {
+          if (res.confetti) { playTone('win'); spawnConfetti(); }
+          else if (res.win === false) { playTone('warn'); shakeScreen(); }
+          else playTone('action');
+          saveGame();
+          showToast(res.message);
+          render();
+        }
+      }
+      break;
+    case 'import-backup': {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'application/json';
+      inp.onchange = async () => {
+        const f = inp.files?.[0];
+        if (!f) return;
+        try {
+          const parsed = JSON.parse(await f.text());
+          if (parsed.dynasty) { ui.dynasty = parsed.dynasty; saveDynasty(ui.dynasty); }
+          if (parsed.game && parsed.game.companyName) {
+            ui.game = ensureV6State(parsed.game);
+            initEngagement(ui.game);
+            ui.screen = ui.game.gameOver ? 'gameover' : 'play';
+            saveGame();
+          }
+          ui.modal = null;
+          playTone('win');
+          showToast('📥 Backup erfolgreich wiederhergestellt!');
+          render();
+        } catch {
+          playTone('warn');
+          showToast('⚠️ Ungültige Backup-Datei.');
+        }
+      };
+      inp.click();
+      break;
+    }
     case 'export-backup': {
       const payload = JSON.stringify({ exportedAt: new Date().toISOString(), version: CURRENT_APP_VERSION, game: ui.game, dynasty: ui.dynasty }, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
