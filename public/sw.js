@@ -1,10 +1,14 @@
-const CACHE_NAME = 'gruenderwerk-app-v8';
+const CACHE_NAME = 'gruenderwerk-app-v8-3d';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles/main.css',
   './manifest.webmanifest',
   './assets/app-icon.svg',
+  './vendor/three/three.core.js',
+  './vendor/three/three.module.js',
+  './vendor/three/OrbitControls.js',
+  './js/world3d.js',
   './js/app.js',
   './js/engine.js',
   './js/data.js',

@@ -172,6 +172,10 @@ import {
 } from './scenes.js';
 import { renderCapTablePieSVG, renderHistoryChartSVG } from './charts.js';
 import { playTone, isSoundEnabled, toggleSound } from './audio.js';
+import { WORLD_LOCATIONS, mountWorld3D } from './world3d.js';
+
+let activeWorld3D = null;
+let nearWorldLocation = null;
 
 const STORAGE_KEY = 'gruenderwerk_save_v6';
 const urlParams = new URLSearchParams(window.location.search);
@@ -883,6 +887,9 @@ function renderTopGameBar(g, m) {
       </div>
 
       <div class="topbar-icons">
+        <button type="button" class="icon-pill-btn ${g.view === 'world3d' ? 'highlight' : ''}" style="border-color:#0284c7;color:#0369a1;" data-action="open-view" data-view="world3d" title="Begehbarer 3D-GründerKiez (Phase 1 & 2)">
+          🌍 3D-Welt
+        </button>
         ${
           isLc
             ? `<button type="button" class="icon-pill-btn ${g.view === 'life-hub' ? 'highlight' : ''}" style="border-color:#059669;color:#047857;" data-action="open-view" data-view="life-hub">
@@ -3271,9 +3278,47 @@ function renderOverlays() {
   return '';
 }
 
+function renderWorld3DView(g, m) {
+  const isLc = Boolean(g.lifecycle?.enabled);
+  const nearHtml = nearWorldLocation
+    ? `<div class="world3d-near-banner">
+         <div>
+           <strong>${nearWorldLocation.emoji} ${esc(nearWorldLocation.name)}</strong>
+           <span style="display:block;font-size:0.78rem;color:var(--text-muted);">${esc(nearWorldLocation.desc)}</span>
+         </div>
+         <button type="button" class="btn-primary btn-sm" data-action="world3d-enter" data-loc="${nearWorldLocation.id}">🚪 Betreten &amp; Öffnen</button>
+       </div>`
+    : '';
+
+  return `
+    <div class="game-shell world3d-shell">
+      ${renderTopGameBar(g, m)}
+      <div class="world3d-stage">
+        <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
+        <div class="world3d-top-hint">
+          <span>🌍 <strong>GründerKiez 3D</strong> (Phase 1 &amp; 2)</span>
+          <span>🖱️ Klick auf Boden/Ring = Hinlaufen · Ziehen = Kamera · Scroll = Zoom · WASD/Pfeile = Laufen</span>
+        </div>
+        <div id="world3d-near-slot">${nearHtml}</div>
+        <div class="world3d-quickbar">
+          <button type="button" class="icon-pill-btn" data-action="world3d-center">🎯 Figur</button>
+          ${WORLD_LOCATIONS.map(
+            (loc) => `<button type="button" class="icon-pill-btn" data-action="world3d-walk" data-loc="${loc.id}" title="${esc(loc.desc)}">${loc.emoji} ${esc(loc.name.split('&')[0].trim())}</button>`
+          ).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
+
+  if (activeWorld3D) {
+    activeWorld3D.destroy();
+    activeWorld3D = null;
+  }
 
   let html = '';
   let playMetrics = null;
@@ -3284,7 +3329,8 @@ function render() {
   else if (ui.screen === 'play' && ui.game) {
     const m = computeMetrics(ui.game);
     playMetrics = m;
-    if (ui.game.view === 'life-hub' && ui.game.lifecycle?.enabled) html = renderLifeHubView(ui.game, m, renderTopGameBar);
+    if (ui.game.view === 'world3d') html = renderWorld3DView(ui.game, m);
+    else if (ui.game.view === 'life-hub' && ui.game.lifecycle?.enabled) html = renderLifeHubView(ui.game, m, renderTopGameBar);
     else if (ui.game.view === 'school' && ui.game.lifecycle?.enabled) html = renderSchoolAndJobsView(ui.game, m, renderTopGameBar);
     else if (ui.game.view === 'education' && ui.game.lifecycle?.enabled) html = renderCareerAndEduView(ui.game, m, renderTopGameBar);
     else if (ui.game.view === 'tower') html = renderTowerOverview(ui.game, m);
@@ -3314,6 +3360,42 @@ function render() {
 
   const toastHtml = ui.toast ? `<div class="floating-toast" role="status">${esc(ui.toast)}</div>` : '';
   root.innerHTML = `${html}${phoneDrawerHtml}${floatingDockHtml}${renderOverlays()}${toastHtml}`;
+
+  if (ui.screen === 'play' && ui.game?.view === 'world3d') {
+    const host = document.getElementById('world3d-canvas-host');
+    if (host) {
+      activeWorld3D = mountWorld3D(host, ui.game, {
+        onNearLocationChange(loc) {
+          nearWorldLocation = loc;
+          const slot = document.getElementById('world3d-near-slot');
+          if (slot) {
+            slot.innerHTML = loc
+              ? `<div class="world3d-near-banner">
+                   <div>
+                     <strong>${loc.emoji} ${esc(loc.name)}</strong>
+                     <span style="display:block;font-size:0.78rem;color:var(--text-muted);">${esc(loc.desc)}</span>
+                   </div>
+                   <button type="button" class="btn-primary btn-sm" data-action="world3d-enter" data-loc="${loc.id}">🚪 Betreten &amp; Öffnen</button>
+                 </div>`
+              : '';
+          }
+        },
+        onArriveLocation(loc) {
+          nearWorldLocation = loc;
+          const slot = document.getElementById('world3d-near-slot');
+          if (slot && loc) {
+            slot.innerHTML = `<div class="world3d-near-banner">
+              <div>
+                <strong>${loc.emoji} ${esc(loc.name)}</strong>
+                <span style="display:block;font-size:0.78rem;color:var(--text-muted);">${esc(loc.desc)}</span>
+              </div>
+              <button type="button" class="btn-primary btn-sm" data-action="world3d-enter" data-loc="${loc.id}">🚪 Betreten &amp; Öffnen</button>
+            </div>`;
+          }
+        }
+      });
+    }
+  }
 
   bindDynamicInputs();
 }
@@ -3775,6 +3857,38 @@ document.addEventListener('click', async (e) => {
         playTone('click');
         ui.game.view = el.dataset.view;
         render();
+      }
+      break;
+    case 'world3d-walk':
+      if (activeWorld3D && el.dataset.loc) {
+        playTone('click');
+        activeWorld3D.focusLocation(el.dataset.loc);
+      }
+      break;
+    case 'world3d-center':
+      if (activeWorld3D) {
+        playTone('click');
+        activeWorld3D.centerOnPlayer();
+      }
+      break;
+    case 'world3d-enter':
+      if (ui.game && el.dataset.loc) {
+        playTone('click');
+        const loc = WORLD_LOCATIONS.find((l) => l.id === el.dataset.loc);
+        if (loc) {
+          const isLc = Boolean(ui.game.lifecycle?.enabled);
+          let target = isLc ? loc.view : loc.classicView;
+          if (target === 'school' && isLc && !ui.game.lifecycle.school?.inSchool) target = 'education';
+          if (target === 'tower' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'life-hub';
+          if (target === 'immo-hub' && isLc && !ui.game.lifecycle.hasBigCompany) target = 'privatelife';
+          if (target.startsWith('room:')) {
+            const roomId = target.split(':')[1];
+            ui.game.view = isLc && !ui.game.lifecycle.hasBigCompany ? 'life-hub' : roomId;
+          } else {
+            ui.game.view = target;
+          }
+          render();
+        }
       }
       break;
     case 'quick-nav':

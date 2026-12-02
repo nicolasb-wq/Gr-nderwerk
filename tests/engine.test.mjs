@@ -94,6 +94,7 @@ test('Keinerlei Namens-Hinweise auf die Referenz-Webseite in allen Modulen (inkl
     'public/js/sector_profiles.js',
     'public/js/operations_and_growth.js',
     'public/js/scenes.js',
+    'public/js/world3d.js',
     'public/js/engine.js',
     'public/js/app.js',
     'public/js/avatars.js',
