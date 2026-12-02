@@ -250,8 +250,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '8.3.0',
-    latestVersion: '8.3.0',
+    currentVersion: '8.4.0',
+    latestVersion: '8.4.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -3397,7 +3397,7 @@ function renderWorld3DView(g, m) {
       <div class="world3d-stage">
         <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
         <div class="world3d-top-hint">
-          <span>🌍 <strong>GründerKiez 3D</strong> · ${esc(season.label)}</span>
+          <span>🌍 <strong>GründerKiez 3D</strong> · ${esc(season.label)} · <span id="world3d-kit-status">⏳ Prüfe 3D-Modelle...</span></span>
           <span>🖱️ Klick auf Möbel/Boden = Hinlaufen &amp; Benutzen · Ziehen = Kamera · WASD = Laufen</span>
         </div>
         <div id="world3d-hover-tip" class="world3d-hover-tip" style="display:none;"></div>
@@ -3487,6 +3487,10 @@ function render() {
     if (host) {
       activeWorld3D = mountWorld3D(host, ui.game, {
         customBindings: getCustom3DBindings(),
+        onKitStatus(msg) {
+          const el = document.getElementById('world3d-kit-status');
+          if (el) el.textContent = msg;
+        },
         onHoverInteractive(meta) {
           const tip = document.getElementById('world3d-hover-tip');
           if (!tip) return;

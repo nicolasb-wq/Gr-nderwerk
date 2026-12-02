@@ -1097,7 +1097,18 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
   let customPlayerMesh = null;
 
   function applyKenneyKits(kits, customBindings = {}) {
-    if (!kits?.hasKenneyKits) return;
+    if (!kits?.hasKenneyKits) {
+      if (typeof callbacks.onKitStatus === 'function') callbacks.onKitStatus('⚠️ Keine Kenney-GLBs im Ordner gefunden');
+      return;
+    }
+
+    let loadedCount = 0;
+    const reportLoaded = () => {
+      loadedCount += 1;
+      if (typeof callbacks.onKitStatus === 'function') {
+        callbacks.onKitStatus(`✅ Kenney 3D-Modelle aktiv (${loadedCount} geladen)`);
+      }
+    };
 
     // Alte prozedurale Gebäude, Natur, Bänke & Auto komplett ausblenden -> nur noch die neuen 3D-Modelle!
     for (const r of buildingRootMap.values()) r.visible = false;
@@ -1129,6 +1140,7 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       })
         .then((mesh) => {
           kenneyGroup.add(mesh);
+          reportLoaded();
           registerInteractive(interactives, mesh, {
             id: `kenney-${loc.id}`,
             label: `${loc.emoji} ${loc.name} betreten`,
