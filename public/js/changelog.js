@@ -1,9 +1,9 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '20.0.0';
+export const CURRENT_APP_VERSION = '20.0.1';
 
 export const RELEASE_NOTES = [
   {
-    version: '20.0.0',
+    version: '20.0.1',
     title: 'Assistentin Nora, situative Rechtsform-Empfehlung, Vollbild-Layout & BitLife/Auswandern-Fix',
     highlights: [
       '🐛 Absturz beim Öffnen von „Auswandern, BitLife & Lizenzen“ behoben (fehlende Metrik-Referenz) — Auswandern, Wegzugssteuer & Familienrat funktionieren jetzt wieder 100 % stabil!',

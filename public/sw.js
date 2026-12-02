@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v20.0';
+const CACHE_NAME = 'gruenderwerk-app-v20.0.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -76,8 +76,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.pathname.includes('/api/')) return;
 
-  // Network-first mit Offline-Cache-Fallback (so bleiben Updates immer frisch, und offline läuft die App weiter!)
-  const fetchReq = url.pathname.endsWith('.js') ? new Request(req, { cache: 'no-store' }) : req;
+  // Network-first mit cache: 'no-store' für HTML, JS & CSS, damit Updates sofort aktiv sind!
+  const isCode = url.pathname === '/' || url.pathname.endsWith('.html') || url.pathname.endsWith('.js') || url.pathname.endsWith('.css');
+  const fetchReq = isCode ? new Request(req, { cache: 'no-store' }) : req;
   event.respondWith(
     fetch(fetchReq)
       .then((res) => {

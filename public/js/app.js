@@ -159,10 +159,10 @@ import {
   renderLifeHubView,
   renderSchoolAndJobsView,
   renderCareerAndEduView
-} from './lifecycle_views.js?v=20.0.0';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=20.0.0';
+} from './lifecycle_views.js?v=20.0.1';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=20.0.1';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
-import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=20.0.0';
+import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=20.0.1';
 import {
   renderPrivateLifeSceneSVG,
   renderEmploymentSceneSVG,
@@ -286,7 +286,7 @@ import {
   ensureTaxOffice,
   runTaxOfficeAction,
   getNoraLegalFormAdvice
-} from './legal_and_tax.js';
+} from './legal_and_tax.js?v=20.0.1';
 import {
   LIFE_RIBBONS,
   LICENSES_CATALOG,
@@ -296,7 +296,7 @@ import {
   ensureCraftOps,
   computeCraftMonthly,
   performCraftOpAction
-} from './bitlife_pack.js';
+} from './bitlife_pack.js?v=20.0.1';
 import {
   getCountryProfile,
   ensureEmigrationState,
@@ -316,7 +316,7 @@ import {
   getSoftwareTier,
   upgradeHardwareTier,
   upgradeSoftwareTier
-} from './v18_realism.js';
+} from './v18_realism.js?v=20.0.1';
 import {
   RETRAINING_CATALOG,
   FORTBILDUNG_CATALOG,
@@ -327,7 +327,7 @@ import {
   performFortbildung,
   switchSectorWithQualification,
   buildLiveLeaderboard
-} from './v19_features.js';
+} from './v19_features.js?v=20.0.1';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -420,8 +420,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '20.0.0',
-    latestVersion: '20.0.0',
+    currentVersion: '20.0.1',
+    latestVersion: '20.0.1',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -2124,24 +2124,28 @@ function renderPrivateDeepSubTab(g, tab) {
   }
 
   if (tab === 'bitlife') {
-    const bl = ensureBitlife(g);
-    const ribbons = evaluateLifeRibbons(g);
-    const resC = WORLD_COUNTRIES.find((c) => c.id === bl.residenceCountry) || WORLD_COUNTRIES[0];
-    const healthVal = g.lifecycle?.enabled ? Math.round(g.lifecycle.health || 80) : Math.max(20, 100 - Math.round(d.stress * 0.6));
-    return `<div class="room-columns">
+    try {
+      const bl = ensureBitlife(g) || { residenceCountry: 'de', licenses: [], timeline: [], ribbons: [] };
+      const ribbons = evaluateLifeRibbons(g) || [];
+      const resC = WORLD_COUNTRIES.find((c) => c.id === bl.residenceCountry) || WORLD_COUNTRIES[0];
+      const healthVal = g.lifecycle?.enabled ? Math.round(g.lifecycle.health || 80) : Math.max(20, 100 - Math.round((d?.stress || 20) * 0.6));
+      const blLicenses = Array.isArray(bl.licenses) ? bl.licenses : [];
+      const blRibbons = Array.isArray(bl.ribbons) ? bl.ribbons : [];
+      const blTimeline = Array.isArray(bl.timeline) ? bl.timeline : [];
+      return `<div class="room-columns">
       <div class="white-panel">
         <h3 style="margin-top:0;">🎭 Charakter-Werte, Arzt, Promi &amp; Gericht</h3>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;text-align:center;">
           <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">❤️ Gesund.<br/><strong>${healthVal}%</strong></div>
-          <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">😊 Glück<br/><strong>${Math.round(life.happiness)}%</strong></div>
+          <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">😊 Glück<br/><strong>${Math.round(life?.happiness || 70)}%</strong></div>
           <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">🧠 Wissen<br/><strong>${g.knowledge || 0}</strong></div>
           <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">✨ Ruf<br/><strong>${Math.round(g.hype || 0)}</strong></div>
         </div>
 
         ${bl.pendingLawsuit ? `<div style="padding:10px 12px;border-radius:12px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;margin-bottom:10px;">
-          <strong>⚖️ Offener Gerichtsprozess: ${esc(bl.pendingLawsuit.title)}</strong> (Strafe: ${formatEUR(bl.pendingLawsuit.penalty)})
+          <strong>⚖️ Offener Gerichtsprozess: ${esc(bl.pendingLawsuit.title)}</strong> (Strafe: ${formatEUR(bl.pendingLawsuit.penalty || 18000)})
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-            <button type="button" class="btn-soft" data-action="bitlife-act" data-op="resolve-lawsuit" data-arg="settle">🤝 Vergleich (-${formatCompactEUR(Math.round(bl.pendingLawsuit.penalty * 0.4))})</button>
+            <button type="button" class="btn-soft" data-action="bitlife-act" data-op="resolve-lawsuit" data-arg="settle">🤝 Vergleich (-${formatCompactEUR(Math.round((bl.pendingLawsuit.penalty || 18000) * 0.4))})</button>
             <button type="button" class="btn-soft" data-action="bitlife-act" data-op="resolve-lawsuit" data-arg="public">⚖️ Pflichtanwalt (-1,2k €)</button>
             <button type="button" class="btn-primary" data-action="bitlife-act" data-op="resolve-lawsuit" data-arg="star-lawyer">🏛️ Star-Kanzlei (-6k € · 84 % Sieg!)</button>
           </div>
@@ -2156,26 +2160,27 @@ function renderPrivateDeepSubTab(g, tab) {
         </div>
 
         ${(() => {
-          const em = ensureEmigrationState(g);
+          const em = ensureEmigrationState(g) || { companyTaxCountry: 'de', exitTaxDebt: 0, exitTaxMonthly: 0, pendingPlan: null };
           const targetId = ui.emigrateTarget && ui.emigrateTarget !== bl.residenceCountry ? ui.emigrateTarget : (WORLD_COUNTRIES.find((c) => c.id !== bl.residenceCountry)?.id || 'ch');
           const tC = WORLD_COUNTRIES.find((c) => c.id === targetId) || WORLD_COUNTRIES[1];
           const tProf = getCountryProfile(targetId);
           const taxC = WORLD_COUNTRIES.find((c) => c.id === (em.companyTaxCountry || 'de')) || WORLD_COUNTRIES[0];
-          const previewExitTax = ui.emigrateCompanyMode === 'move' ? calculateExitTax(g, m.valuation) : 0;
+          const previewExitTax = ui.emigrateCompanyMode === 'move' ? calculateExitTax(g, m?.valuation || 0) : 0;
           const plan = em.pendingPlan;
+          const planVotes = Array.isArray(plan?.votes) ? plan.votes : [];
           return `<div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);margin-bottom:12px;">
             <h3 style="margin:0 0 6px;">🌍 Auswandern, Steuern &amp; Familienrat</h3>
             <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:8px;">
-              Wohnsitz: <strong>${resC.emoji} ${esc(resC.name)}</strong> · Firmensitz (Steuer): <strong>${taxC.emoji} ${esc(taxC.name)}</strong> (${Math.round(m.effectiveTaxRate * 100)} % eff.)
-              ${em.exitTaxDebt > 0 ? ` · <span style="color:#b91c1c;font-weight:700;">Wegzugssteuer-Rest: ${formatCompactEUR(em.exitTaxDebt)} (${formatCompactEUR(em.exitTaxMonthly)}/M.)</span>` : ''}
+              Wohnsitz: <strong>${resC.emoji} ${esc(resC.name)}</strong> · Firmensitz (Steuer): <strong>${taxC.emoji} ${esc(taxC.name)}</strong> (${Math.round((m?.effectiveTaxRate || 0.3) * 100)} % eff.)
+              ${em.exitTaxDebt > 0 ? ` · <span style="color:#b91c1c;font-weight:700;">Wegzugssteuer-Rest: ${formatCompactEUR(em.exitTaxDebt)} (${formatCompactEUR(em.exitTaxMonthly || 0)}/M.)</span>` : ''}
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
               ${WORLD_COUNTRIES.map((c) => `<button type="button" class="btn-soft" style="padding:4px 7px;font-size:0.72rem;${c.id === bl.residenceCountry ? 'background:#059669;color:#fff;' : c.id === targetId ? 'background:var(--brand-indigo);color:#fff;' : ''}" data-action="emigrate-select-country" data-country="${c.id}">${c.emoji} ${esc(c.name)}</button>`).join('')}
             </div>
             <div style="padding:8px 10px;border-radius:10px;background:var(--surface-card);border:1px solid var(--border-light);font-size:0.76rem;margin-bottom:8px;">
-              <div style="font-weight:800;margin-bottom:4px;">${tC.emoji} ${esc(tC.name)} · Firmensteuer ~${Math.round(tProf.corpTaxRate * 100)} % · Lebenshaltung ${Math.round(tProf.costOfLivingMult * 100)} %</div>
-              <div style="color:#047857;">✅ Vorteile: ${tProf.pros.map((p) => esc(p)).join(' · ')}</div>
-              <div style="color:#b91c1c;margin-top:2px;">⚠️ Nachteile: ${tProf.cons.map((p) => esc(p)).join(' · ')}</div>
+              <div style="font-weight:800;margin-bottom:4px;">${tC.emoji} ${esc(tC.name)} · Firmensteuer ~${Math.round((tProf.corpTaxRate || 0.25) * 100)} % · Lebenshaltung ${Math.round((tProf.costOfLivingMult || 1) * 100)} %</div>
+              <div style="color:#047857;">✅ Vorteile: ${(tProf.pros || []).map((p) => esc(p)).join(' · ')}</div>
+              <div style="color:#b91c1c;margin-top:2px;">⚠️ Nachteile: ${(tProf.cons || []).map((p) => esc(p)).join(' · ')}</div>
               <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;">
                 <button type="button" class="btn-soft" style="font-size:0.72rem;padding:4px 8px;${ui.emigrateCompanyMode === 'move' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="emigrate-company-mode" data-mode="move">🏢 Firma mitnehmen (${previewExitTax > 0 ? `12 % Wegzugssteuer: ${formatCompactEUR(previewExitTax)}` : '0 € Wegzugssteuer'})</button>
                 <button type="button" class="btn-soft" style="font-size:0.72rem;padding:4px 8px;${ui.emigrateCompanyMode === 'stay_de' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="emigrate-company-mode" data-mode="stay_de">🇩🇪 Firma in DE belassen (0 € Wegzugssteuer)</button>
@@ -2185,9 +2190,9 @@ function renderPrivateDeepSubTab(g, tab) {
               ? `<button type="button" class="btn-primary" style="font-size:0.78rem;" data-action="emigrate-council" data-country="${tC.id}">🗳️ Familienrat befragen &amp; Umzug nach ${esc(tC.name)} planen (-3.500 €)</button>`
               : `<div style="padding:9px 11px;border-radius:10px;background:${plan.familyApproved ? '#ecfdf5' : '#fffbeb'};border:1.5px solid ${plan.familyApproved ? '#10b981' : '#f59e0b'};font-size:0.76rem;">
                   <div style="font-weight:800;margin-bottom:5px;">🗳️ Ergebnis Familienrat (${esc((WORLD_COUNTRIES.find((x) => x.id === plan.countryId) || tC).name)}): ${plan.familyApproved ? '✅ Zustimmung!' : '⚠️ Bedenken / Widerspruch!'}</div>
-                  ${plan.votes.length === 0
+                  ${planVotes.length === 0
                     ? `<div>Du bist ungebunden — freie Entscheidung!</div>`
-                    : plan.votes.map((v) => `<div>${v.yes ? '✅' : '❌'} <strong>${esc(v.who)}:</strong> ${esc(v.reason)}</div>`).join('')}
+                    : planVotes.map((v) => `<div>${v.yes ? '✅' : '❌'} <strong>${esc(v.who)}:</strong> ${esc(v.reason)}</div>`).join('')}
                   ${plan.exitTaxAmount > 0 ? `<div style="margin-top:4px;color:#991b1b;font-weight:700;">🏛️ Deutsche Wegzugsbesteuerung (§ 6 AStG): ${formatCompactEUR(plan.exitTaxAmount)} (Einmalig oder 7-Jahres-Raten)</div>` : ''}
                   <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;">
                     ${!plan.familyApproved ? `
@@ -2204,10 +2209,10 @@ function renderPrivateDeepSubTab(g, tab) {
           </div>`;
         })()}
 
-        <h3 style="margin:10px 0 6px;">🪪 Führerscheine &amp; Lizenzen (${bl.licenses.length}/${LICENSES_CATALOG.length})</h3>
+        <h3 style="margin:10px 0 6px;">🪪 Führerscheine &amp; Lizenzen (${blLicenses.length}/${LICENSES_CATALOG.length})</h3>
         <div style="display:flex;flex-direction:column;gap:6px;">
           ${LICENSES_CATALOG.map((lic) => {
-            const has = bl.licenses.includes(lic.id);
+            const has = blLicenses.includes(lic.id);
             return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:10px;background:${has ? '#ecfdf5' : 'var(--surface-soft)'};border:1px solid ${has ? '#6ee7b7' : 'var(--border-light)'};font-size:0.78rem;">
               <div><strong>${lic.icon} ${esc(lic.name)}</strong><div style="font-size:0.72rem;color:var(--text-muted);">${esc(lic.desc)}</div></div>
               ${has ? '<span class="perk-owned-badge">✅ Bestanden</span>' : `<button type="button" class="btn-soft" data-action="bitlife-act" data-op="buy-license" data-arg="${lic.id}">-${formatCompactEUR(lic.cost)}</button>`}
@@ -2216,8 +2221,8 @@ function renderPrivateDeepSubTab(g, tab) {
         </div>
 
         ${(() => {
-          const quals = ensureQualifications(g);
-          const fbs = g.fortbildungenDone || [];
+          const quals = ensureQualifications(g) || [];
+          const fbs = Array.isArray(g.fortbildungenDone) ? g.fortbildungenDone : [];
           return `<h3 style="margin:14px 0 6px;">🎓 Umschulung, Meisterkurs &amp; Studien-Zulassung (${quals.length}/${RETRAINING_CATALOG.length})</h3>
           <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:6px;">Für zulassungspflichtige Branchen (Meisterpflicht, Studienpflicht, IHK-Fachkunde) brauchst du den passenden Abschluss!</div>
           <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
@@ -2255,17 +2260,21 @@ function renderPrivateDeepSubTab(g, tab) {
         <h3 style="margin-top:0;">🎗️ Lebens-Ribbons (${ribbons.length}/${LIFE_RIBBONS.length})</h3>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px;">
           ${LIFE_RIBBONS.map((r) => {
-            const got = bl.ribbons.includes(r.id);
+            const got = blRibbons.includes(r.id);
             return `<span class="album-pill ${got ? 'got' : 'locked'}">${got ? `${r.icon} ${esc(r.name)}` : '🔒 ???'}</span>`;
           }).join('')}
         </div>
 
-        <h3 style="margin:10px 0 6px;">📜 Lebens-Timeline (${bl.timeline.length} Stationen)</h3>
-        ${bl.timeline.length === 0
+        <h3 style="margin:10px 0 6px;">📜 Lebens-Timeline (${blTimeline.length} Stationen)</h3>
+        ${blTimeline.length === 0
           ? `<p style="font-size:0.82rem;color:var(--text-muted);">Deine großen Lebens-Meilensteine werden hier automatisch chronologisch gesammelt.</p>`
-          : `<div style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;">${bl.timeline.map((t) => `<div style="padding:6px 9px;border-radius:9px;background:var(--surface-soft);font-size:0.78rem;"><strong>Mon. ${t.month} · ${t.emoji}</strong> ${esc(t.text)}</div>`).join('')}</div>`}
+          : `<div style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;">${blTimeline.map((t) => `<div style="padding:6px 9px;border-radius:9px;background:var(--surface-soft);font-size:0.78rem;"><strong>Mon. ${t.month} · ${t.emoji}</strong> ${esc(t.text)}</div>`).join('')}</div>`}
       </div>
     </div>`;
+    } catch (err) {
+      console.error('BitLife tab error:', err);
+      return `<div class="white-panel" style="border:2px solid #f59e0b;"><h3>⚠️ Ansicht wurde geschützt geladen</h3><p style="font-size:0.82rem;">Fehlerdetail: <code>${esc(err?.message || String(err))}</code></p><button type="button" class="btn-soft" data-action="priv-tab" data-tab="home">Zurück zu Zuhause</button></div>`;
+    }
   }
 
   return `<div class="room-columns">
