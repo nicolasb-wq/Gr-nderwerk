@@ -335,6 +335,7 @@ function buildReview(state, report) {
   if (report.completed?.length) notes.push(`Zielprämien: +${eur(report.completed.reduce((s, g) => s + g.reward, 0))}`);
   if (report.streakReward) notes.push(`Serienbonus: +${eur(report.streakReward)}`);
   if (report.wish) notes.push(`Wunschprämie: +${eur(report.wish.reward)}`);
+  if (report.perkCash > 0) notes.push(`Perks & ${report.synergyCount || 0} Synergie(n): +${eur(report.perkCash)}`);
   state.engagement.lastReview = {
     month: state.month,
     cashDelta: report.cashDelta,
@@ -373,7 +374,12 @@ const FX_LABELS = {
   trust: ['👪', (v) => `Vertrauen ${v > 0 ? '+' : ''}${v}`],
   rivalCustomersPct: ['⚔️', (v) => `Rivale ${v > 0 ? '+' : ''}${Math.round(v * 100)} %`],
   fame: ['🏆', (v) => `Ruhm +${v}`],
-  gradesDelta: ['🎒', (v) => `Noten ${v > 0 ? 'schlechter' : 'besser'}`]
+  gradesDelta: ['🎒', (v) => `Noten ${v > 0 ? 'schlechter' : 'besser'}`],
+  grantPerk: ['🃏', () => 'Dauerhafter Perk'],
+  empMorale: ['😊', (v) => `Team-Moral ${v > 0 ? '+' : ''}${v}`],
+  empSkill: ['⭐', (v) => `Skill +${v}`],
+  empPromote: ['🚀', () => 'Beförderung (+300 €/M.)'],
+  empQuit: ['👋', () => 'Person kündigt']
 };
 
 export function describeFx(fx = {}) {
@@ -381,7 +387,7 @@ export function describeFx(fx = {}) {
     .filter(([k, v]) => FX_LABELS[k] && v)
     .map(([k, v]) => {
       const [icon, fmt] = FX_LABELS[k];
-      const good = k === 'rivalCustomersPct' || k === 'gradesDelta' ? v < 0 : v > 0;
+      const good = k === 'empQuit' ? false : (k === 'grantPerk' || k === 'empPromote') ? true : (k === 'rivalCustomersPct' || k === 'gradesDelta' ? v < 0 : v > 0);
       return { icon, text: fmt(v), good };
     });
 }

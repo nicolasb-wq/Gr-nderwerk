@@ -4039,6 +4039,37 @@ export function resolveWorldEvent(state, choiceIdx) {
   if (fx.rivalCustomersPct && state.rival?.active) {
     state.rival.customers = Math.max(1, Math.round(state.rival.customers * (1 + fx.rivalCustomersPct)));
   }
+  if (fx.grantPerk && state.engagement) {
+    state.engagement.perks ||= [];
+    if (!state.engagement.perks.includes(fx.grantPerk)) state.engagement.perks.push(fx.grantPerk);
+  }
+  if (state.engagement?.mentor) {
+    const mem = (state.engagement.mentor.memory ||= {});
+    if (gambleWin !== null) {
+      mem.risks = (mem.risks || 0) + 1;
+      state.engagement.mentor.trust = clamp((state.engagement.mentor.trust || 50) + (gambleWin ? 3 : 1), 0, 100);
+    }
+    if (fx.mentorTag) {
+      mem[fx.mentorTag] = (mem[fx.mentorTag] || 0) + 1;
+      state.engagement.mentor.trust = clamp((state.engagement.mentor.trust || 50) + 4, 0, 100);
+    }
+  }
+  if (fx.empId && Array.isArray(state.employees)) {
+    const idx = state.employees.findIndex((emp) => emp.id === fx.empId);
+    if (idx >= 0) {
+      const emp = state.employees[idx];
+      if (fx.empQuit) {
+        state.employees.splice(idx, 1);
+      } else {
+        if (fx.empMorale) emp.morale = clamp((emp.morale ?? 75) + fx.empMorale, 0, 100);
+        if (fx.empSkill) emp.skill = clamp((emp.skill ?? 40) + fx.empSkill, 0, 100);
+        if (fx.empPromote) {
+          emp.seniority = Math.min(2, (emp.seniority ?? 0) + 1);
+          emp.salary = Math.round((emp.salary || 3000) + 300);
+        }
+      }
+    }
+  }
   if (fx.cash) state.cash += fx.cash;
   if (fx.savings) state.privateLife.savings += fx.savings;
   if (fx.hype) state.hype = clamp(state.hype + fx.hype, 0, 100);

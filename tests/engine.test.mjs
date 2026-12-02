@@ -511,7 +511,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '8.6.0');
+  assert.equal(info.currentVersion, '8.7.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -684,4 +684,72 @@ test('Phase B: Glücks-/Krisenmomente, Risiko-Optionen, Wünsche, Ängste, Rück
   assert.equal(chips.length, 3);
   assert.equal(chips[0].good, false);
   assert.equal(chips[2].good, true);
+});
+
+test('Phase C: Phasen-Weggabelungen, Perk-Synergien, Mentor & Mitarbeiter-Geschichten', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth } = await import('../public/js/engagement.js');
+  const { buyPerkWithFame, getActiveSynergies, getMentorAdvice } = await import('../public/js/progression.js');
+
+  const g = createNewGame({ mode: 'casual', founderName: 'Lina', companyName: 'Lina Tech GmbH', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: 'PHASE-C' });
+  initEngagement(g);
+
+  // 1) Perk-Kauf & Balatro-Synergien prüfen
+  g.engagement.fame = 100;
+  const r1 = buyPerkWithFame(g, 'social_boost');
+  assert.equal(r1.ok, true);
+  assert.equal(getActiveSynergies(g).length, 0);
+
+  const r2 = buyPerkWithFame(g, 'code_forge'); // Marketing + Tech => Growth-Hacking
+  assert.equal(r2.ok, true);
+  assert.ok(r2.newSynergy, 'Kombi-Synergie ausgelöst');
+  assert.equal(r2.newSynergy.id, 'syn_growth_hack');
+
+  const r3 = buyPerkWithFame(g, 'campaign_pro'); // 2x Marketing => Viral-Maschine
+  assert.equal(r3.ok, true);
+  assert.ok(getActiveSynergies(g).some((s) => s.id === 'syn_viral'));
+
+  // 2) Phasen-Übergang + Weggabelung auslösen
+  g.cash = 300000;
+  g.customers = 40;
+  g.month = 6;
+  const b1 = snapshotForEngagement(g);
+  advanceMonth(g);
+  const rep1 = processEngagementAfterMonth(g, b1);
+  assert.ok(rep1.phaseUp, 'Phase-Up ausgelöst');
+  assert.equal(g.engagement.phaseIdx, 1);
+  assert.ok(g.pendingEventModal?.id === 'fork-office', 'Weggabelungs-Event offen');
+  assert.ok(rep1.perkCash > 0, 'Perks/Synergien liefern monatlichen Bonus');
+
+  // Entscheidung treffen -> Mentor merkt sich Wahl + Perk gewährt
+  const resFork = resolveWorldEvent(g, 0);
+  assert.equal(resFork.ok, true);
+  assert.ok(g.engagement.perks.includes('cost_fox'));
+  assert.ok(g.engagement.mentor.memory.cautious >= 1);
+  assert.ok(getMentorAdvice(g).text.length > 10);
+
+  // 3) Mitarbeiter-Geschichte (niedrige Moral -> Kündigungsgefahr)
+  if (g.applicantPool?.length) hireApplicant(g, g.applicantPool[0].id);
+  if (!g.employees.length) {
+    g.employees.push({ id: 'emp_test', name: 'Max Muster', role: 'dev', seniority: 0, skill: 60, salary: 3200, morale: 35, trait: 'Teamplayer' });
+  } else {
+    g.employees[0].morale = 35;
+  }
+  let storySeen = false;
+  for (let i = 0; i < 20 && !storySeen; i++) {
+    g.cash = Math.max(g.cash, 250000);
+    g.pendingEventModal = null;
+    g.pendingInvestorModal = null;
+    g.employees[0].morale = 35;
+    const b = snapshotForEngagement(g);
+    advanceMonth(g);
+    const rep = processEngagementAfterMonth(g, b);
+    if (rep.staffStory) {
+      storySeen = true;
+      assert.ok(g.pendingEventModal?.id.startsWith('staff-'));
+      const rEmp = resolveWorldEvent(g, 0);
+      assert.equal(rEmp.ok, true);
+    }
+  }
+  assert.equal(storySeen, true, 'Mitarbeiter-Geschichte ausgelöst');
+  JSON.stringify(g);
 });

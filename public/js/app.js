@@ -183,6 +183,16 @@ import {
   getCharacterTicker
 } from './engagement.js';
 import { describeFx } from './drama.js';
+import {
+  COMPANY_PHASES,
+  PERK_TAGS,
+  PERK_CATALOG,
+  SYNERGIES,
+  getActiveTagCounts,
+  getActiveSynergies,
+  getMentorAdvice,
+  buyPerkWithFame
+} from './progression.js';
 import { WORLD_LOCATIONS, CUSTOM_MODEL_SLOTS, mountWorld3D } from './world3d.js';
 
 let activeWorld3D = null;
@@ -261,8 +271,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '8.6.0',
-    latestVersion: '8.6.0',
+    currentVersion: '8.7.0',
+    latestVersion: '8.7.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1053,7 +1063,11 @@ function renderEngagementStrip(g) {
       </details>`
     : '';
   if (!onboarding && !chips && !charChips) return '';
-  return `<div class="eng-strip">${onboarding}<div class="eng-ticker">${chips}<span class="eng-fame" title="Ruhmpunkte aus Zielen, Wünschen und Serien">🏆 ${e.fame}</span></div><div class="eng-ticker">${charChips}${review}</div></div>`;
+  const phase = COMPANY_PHASES[e.phaseIdx || 0] || COMPANY_PHASES[0];
+  const synCount = getActiveSynergies(g).length;
+  const perkCount = (e.perks || []).length;
+  const stratBtn = `<button type="button" class="eng-strat-btn" data-action="open-modal" data-modal="strategy" title="Mentor, Unternehmensphase & Perk-Synergien öffnen">${phase.icon} ${phase.name} · 🃏 ${perkCount} · ⚡ ${synCount} · 🏆 ${e.fame}</button>`;
+  return `<div class="eng-strip">${onboarding}<div class="eng-ticker">${chips}${stratBtn}</div><div class="eng-ticker">${charChips}${review}</div></div>`;
 }
 
 function spawnFloatText(text, kind = 'gain') {
@@ -1110,6 +1124,12 @@ function applyEngagementEffects(report) {
   if (report.rivalOvertaken) {
     shakeScreen();
     parts.push('⚔️ Rivale zieht vorbei');
+  }
+  if (report.phaseUp) {
+    spawnFloatText(`${report.phaseUp.icon} Neue Phase: ${report.phaseUp.name}!`, 'goal');
+    spawnConfetti();
+    playTone('win');
+    parts.push(`${report.phaseUp.icon} Phase ${report.phaseUp.name}`);
   }
   if (report.drama) setTimeout(() => playTone(report.drama === 'crisis' || report.drama === 'rival' ? 'warn' : 'action'), 400);
   report.onboarding.forEach((s) => {
@@ -3381,6 +3401,58 @@ function renderOverlays() {
     const m = computeMetrics(g);
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏁 Marktrennen gegen ${esc(g.rival.name)}</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${RIVAL_RACES.map((r) => { const st = g.raceResults[r.id]; const myV = r.metric === 'valuation' ? m.valuation : g[r.metric]; const rv = g.rival.active ? g.rival[r.metric] : 0; return `<div style="padding:10px 13px;background:var(--surface-soft);border-radius:12px;display:flex;justify-content:space-between;"><div><strong>${esc(r.label)}</strong> (+${formatEUR(r.rewardCash)})<div style="font-size:0.75rem;color:var(--text-muted);">Du: ${formatNumber(myV)} · Rivale: ${formatNumber(rv)} / ${formatNumber(r.goal)}</div></div><strong>${st === 'won' ? '🏆 Sieg' : st === 'lost' ? '😤 Zweiter' : '⏳ Offen'}</strong></div>`; }).join('')}</div></div></div>`;
   }
+  if (ui.modal === 'strategy' && g && g.engagement) {
+    const e = g.engagement;
+    const phaseIdx = e.phaseIdx || 0;
+    const advice = getMentorAdvice(g);
+    const activeSyns = getActiveSynergies(g);
+    const activeSynIds = new Set(activeSyns.map((x) => x.id));
+    const tagCounts = getActiveTagCounts(g);
+    const owned = new Set(e.perks || []);
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:740px;max-height:86vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 style="margin:0;">🃏 Strategie, Mentor &amp; Synergien</h2>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="eng-chip eng-streak">🏆 ${e.fame || 0} Ruhm</span>
+          <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+        </div>
+      </div>
+
+      <div class="strat-phases">${COMPANY_PHASES.map((ph, i) => `<div class="strat-phase ${i === phaseIdx ? 'active' : i < phaseIdx ? 'done' : ''}"><span>${ph.icon} ${esc(ph.name)}</span></div>`).join('')}</div>
+
+      <div class="mentor-card mentor-${advice.tone}">
+        <div class="mentor-head"><strong>🧓 ${esc(e.mentor?.name || 'Katja Bergmann')}</strong> <span>${esc(e.mentor?.role || 'Mentor')} · Vertrauen ${e.mentor?.trust ?? 50}%</span></div>
+        <p style="margin:4px 0 0;font-size:0.86rem;">„${esc(advice.text)}“</p>
+      </div>
+
+      <h3 style="margin:14px 0 6px;font-size:0.95rem;">⚡ Synergien (${activeSyns.length}/${SYNERGIES.length} aktiv)</h3>
+      <div class="syn-grid">
+        ${SYNERGIES.map((syn) => {
+          const on = activeSynIds.has(syn.id);
+          return `<div class="syn-card ${on ? 'active' : ''}">
+            <div><strong>${syn.icon} ${esc(syn.name)}</strong> <span class="syn-req">${esc(syn.reqText)}</span></div>
+            <div style="font-size:0.78rem;color:var(--text-muted);">${esc(syn.effectText)}</div>
+          </div>`;
+        }).join('')}
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 6px;align-items:center;">
+        <strong style="font-size:0.95rem;">🃏 Perk-Deck</strong>
+        ${Object.entries(PERK_TAGS).map(([k, t]) => `<span class="perk-tag">${t.icon} ${t.label}: ${tagCounts[k] || 0}</span>`).join('')}
+      </div>
+      <div class="perk-grid">
+        ${PERK_CATALOG.map((pk) => {
+          const has = owned.has(pk.id);
+          const canBuy = !has && (e.fame || 0) >= pk.cost;
+          return `<div class="perk-card ${has ? 'owned' : ''}">
+            <div class="perk-top"><strong>${pk.icon} ${esc(pk.name)}</strong><span>${pk.tags.map((t) => PERK_TAGS[t]?.icon || '').join(' ')}</span></div>
+            <div style="font-size:0.78rem;color:var(--text-body);margin:4px 0 8px;">${esc(pk.effectText)}</div>
+            ${has ? `<span class="perk-owned-badge">✅ Aktiv</span>` : `<button type="button" class="btn-soft perk-buy-btn" data-action="buy-perk" data-perk="${pk.id}" ${canBuy ? '' : 'disabled'}>🏆 ${pk.cost} Ruhm</button>`}
+          </div>`;
+        }).join('')}
+      </div>
+    </div></div>`;
+  }
   if (ui.modal === 'milestones' && g) {
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🎯 Deine Aufbau-Etappen</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${MILESTONES.map((ms) => { const done = g.completedMilestones.includes(ms.id); return `<div style="padding:9px 13px;border-radius:12px;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};"><strong>${done ? '✅' : '🎯'} ${esc(ms.title)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">Prämie: ${esc(ms.rewardText)}</div></div>`; }).join('')}</div></div></div>`;
   }
@@ -5148,6 +5220,28 @@ document.addEventListener('click', async (e) => {
     case 'open-modal':
       ui.modal = el.dataset.modal;
       render();
+      break;
+    case 'buy-perk':
+      if (ui.game) {
+        const res = buyPerkWithFame(ui.game, el.dataset.perk);
+        if (!res.ok) {
+          playTone('warn');
+          showToast(res.message);
+        } else {
+          saveGame();
+          if (res.newSynergy) {
+            playTone('win');
+            spawnConfetti();
+            spawnFloatText(`⚡ Synergie aktiv: ${res.newSynergy.name}!`, 'goal');
+            showToast(`🃏 ${res.perk.name} geholt · ⚡ Synergie „${res.newSynergy.name}“ aktiviert!`);
+          } else {
+            playTone('action');
+            spawnFloatText(`🃏 ${res.perk.name} aktiv!`, 'gain');
+            showToast(`🃏 Perk „${res.perk.name}“ freigeschaltet!`);
+          }
+          render();
+        }
+      }
       break;
     case 'open-leaderboard':
       await fetchLeaderboard(ui.game?.groupCode || ui.setup.groupCode);

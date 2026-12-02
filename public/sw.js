@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v8.6';
+const CACHE_NAME = 'gruenderwerk-app-v8.7';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -31,7 +31,8 @@ const CORE_ASSETS = [
   './js/audio.js',
   './js/prng.js',
   './js/engagement.js',
-  './js/drama.js'
+  './js/drama.js',
+  './js/progression.js'
 ];
 
 self.addEventListener('install', (event) => {
