@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=13.1.2';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=14.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -249,6 +249,22 @@ import {
   clearCrashLog,
   formatCrashReportForChat
 } from './crashguard.js';
+import {
+  LIFESTYLES,
+  HOME_UPGRADES,
+  ROUTINES,
+  PETS,
+  HOBBIES,
+  VACATIONS,
+  LUXURY_ASSETS,
+  BUCKET_LIST,
+  PARENTING_STYLES,
+  ensurePrivateDeep,
+  computeHouseholdBudget,
+  getPrivateAssetsValue,
+  getHeirInheritanceBonuses,
+  performPrivateDeepAction
+} from './privatelife_deep.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -313,6 +329,7 @@ const ui = {
   darkMode: loadDarkMode(),
   lbFilter: 'global',
   lastCrash: null,
+  privTab: 'home',
   mp: {
     token: (() => { try { return localStorage.getItem('gruenderwerk_mp_token_v1') || ''; } catch { return ''; } })(),
     user: null,
@@ -333,8 +350,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '13.1.2',
-    latestVersion: '13.1.2',
+    currentVersion: '14.0.0',
+    latestVersion: '14.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1639,6 +1656,19 @@ function renderPrivateLifeView(g, m) {
           nightMode: Boolean(g.smartphone?.nightMode)
         })}
 
+        ${(() => {
+          const d = ensurePrivateDeep(g);
+          const tab = ui.privTab || 'home';
+          return `<div class="priv-tabs">
+            <button type="button" class="seg-btn ${tab === 'home' ? 'active' : ''}" data-action="priv-tab" data-tab="home">🏠 Zuhause &amp; Haushalt</button>
+            <button type="button" class="seg-btn ${tab === 'family' ? 'active' : ''}" data-action="priv-tab" data-tab="family">❤️ Familie &amp; Tiere</button>
+            <button type="button" class="seg-btn ${tab === 'lifestyle' ? 'active' : ''}" data-action="priv-tab" data-tab="lifestyle">💪 Alltag, Hobbys &amp; Reisen</button>
+            <button type="button" class="seg-btn ${tab === 'wealth' ? 'active' : ''}" data-action="priv-tab" data-tab="wealth">💰 ETF, Besitz &amp; Erbe</button>
+            <span class="mini-stat ${d.stress >= 75 ? 'streak' : ''}" style="margin-left:auto;" title="Privates Stress-Barometer (unter 70 halten!)">🧠 Stress: ${Math.round(d.stress)}%</span>
+          </div>`;
+        })()}
+        ${ui.privTab !== 'home' ? renderPrivateDeepSubTab(g, ui.privTab) : `
+        ${renderPrivateHomeExtras(g)}
         <div class="room-columns">
           <!-- Linke Spalte: Private Einnahmen/Ausgaben, GF-Gehalt & Dividende -->
           <div style="display:flex;flex-direction:column;gap:16px;">
@@ -1764,9 +1794,177 @@ function renderPrivateLifeView(g, m) {
             </div>
           </div>
         </div>
+        `}
       </div>
     </div>
   `;
+}
+
+function renderPrivateHomeExtras(g) {
+  const d = ensurePrivateDeep(g);
+  const bud = computeHouseholdBudget(g);
+  return `<div class="room-columns" style="margin-bottom:14px;">
+    <div class="white-panel">
+      <h3 style="margin-top:0;">🧾 Private Haushaltskasse &amp; Lebensstil</h3>
+      <div style="font-size:0.82rem;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <span>Einnahmen (Partner/Kindergeld/PV): <strong style="color:#059669;">+${formatEUR(bud.income)}/M.</strong></span>
+        <span>Ausgaben (Lebensstil/Kinder/Tiere/ETF): <strong style="color:#dc2626;">-${formatEUR(bud.expenses)}/M.</strong></span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+        ${LIFESTYLES.map((ls) => `<button type="button" class="btn-soft" style="text-align:left;${d.lifestyle === ls.id ? 'border-color:#4f46e5;background:#eef2ff;color:#312e81;' : ''}" data-action="priv-deep" data-op="set-lifestyle" data-arg="${ls.id}">
+          <strong>${ls.icon} ${esc(ls.name)} (${ls.cost} €/M.)</strong><div style="font-size:0.72rem;opacity:0.8;">${esc(ls.desc)}</div>
+        </button>`).join('')}
+      </div>
+    </div>
+    <div class="white-panel">
+      <h3 style="margin-top:0;">🛠️ Zuhause-Upgrades (${d.homeUpgrades.length}/${HOME_UPGRADES.length})</h3>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+        ${HOME_UPGRADES.map((u) => {
+          const has = d.homeUpgrades.includes(u.id);
+          return `<button type="button" class="btn-soft" style="text-align:left;${has ? 'border-color:#10b981;background:#ecfdf5;color:#065f46;' : ''}" data-action="priv-deep" data-op="buy-home-upgrade" data-arg="${u.id}" ${has ? 'disabled' : ''}>
+            <strong>${u.icon} ${esc(u.name)} ${has ? '✅' : `(-${formatCompactEUR(u.cost)})`}</strong><div style="font-size:0.72rem;opacity:0.85;">${esc(u.desc)}</div>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderPrivateDeepSubTab(g, tab) {
+  const d = ensurePrivateDeep(g);
+  const life = g.privateLife;
+  if (tab === 'family') {
+    return `<div class="room-columns">
+      <div class="white-panel">
+        <h3 style="margin-top:0;">❤️ Partnerschaft &amp; Work-Life</h3>
+        ${d.partner
+          ? `<div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);margin-bottom:10px;">
+              <strong>${esc(d.partner.name)}</strong> · ${esc(d.partner.job)} (${esc(d.partner.trait)})
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;">Haushalts-Beitrag ab Zusammenleben: <strong>+${formatEUR(d.partner.income)}/Mon.</strong></div>
+              <div style="display:flex;gap:12px;font-size:0.82rem;margin-top:6px;">
+                <span>💞 Nähe: <strong>${Math.round(d.partner.closeness)}%</strong></span>
+                <span>🤝 Vertrauen: <strong>${Math.round(d.partner.trust)}%</strong></span>
+                <span>📑 <strong>${d.prenup ? 'Ehevertrag' : 'Zugewinn'}</strong></span>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn-primary" data-action="priv-deep" data-op="quality-time" ${d.lastQualityMonth === g.month ? 'disabled' : ''}>❤️ Date-Night / Qualitätszeit (0 € · +12 Nähe)</button>
+              <button type="button" class="btn-soft" data-action="priv-deep" data-op="toggle-prenup">📑 ${d.prenup ? 'Auf Zugewinn wechseln' : 'Ehevertrag vereinbaren'}</button>
+            </div>`
+          : `<p style="font-size:0.84rem;color:var(--text-muted);">Starte im Tab „Zuhause &amp; Haushalt“ eine Beziehung, dann zieht dein:e Partner:in mit eigenem Beruf und Persönlichkeit ein!</p>`}
+
+        <h3 style="margin:16px 0 8px;">👶 Kinder-Erziehung (prägt deine Generation 2!)</h3>
+        <div style="font-size:0.8rem;margin-bottom:8px;">Anlagen deiner Kinder: 🧠 Kopf <strong>${d.childStats.head}</strong> · 💛 Herz <strong>${d.childStats.heart}</strong> · 🚀 Macher <strong>${d.childStats.maker}</strong></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+          ${PARENTING_STYLES.map((ps) => `<button type="button" class="btn-soft" style="${d.parentingStyle === ps.id ? 'border-color:#4f46e5;background:#eef2ff;color:#312e81;' : ''}" data-action="priv-deep" data-op="set-parenting" data-arg="${ps.id}" title="${esc(ps.bonus)}">${ps.icon} ${esc(ps.name)}</button>`).join('')}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn-soft" data-action="priv-deep" data-op="foster-child" data-arg="sport_club" ${life.children < 1 ? 'disabled' : ''}>⚽ Sportverein (-120 €)</button>
+          <button type="button" class="btn-soft" data-action="priv-deep" data-op="foster-child" data-arg="music_school" ${life.children < 1 ? 'disabled' : ''}>🎹 Musikschule (-180 €)</button>
+          <button type="button" class="btn-soft" data-action="priv-deep" data-op="foster-child" data-arg="coding_camp" ${life.children < 1 ? 'disabled' : ''}>💻 Coding-Camp (-280 €)</button>
+          <button type="button" class="btn-soft" data-action="priv-deep" data-op="foster-child" data-arg="exchange_year" ${life.children < 1 ? 'disabled' : ''}>🌍 Auslandsjahr (-1.200 €)</button>
+        </div>
+      </div>
+
+      <div class="white-panel">
+        <h3 style="margin-top:0;">🐾 Haustiere (${d.pets.length}/${PETS.length})</h3>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${PETS.map((pet) => {
+            const has = d.pets.includes(pet.id);
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:12px;background:${has ? '#ecfdf5' : 'var(--surface-soft)'};border:1px solid ${has ? '#6ee7b7' : 'var(--border-light)'};">
+              <div><strong>${pet.icon} ${esc(pet.name)}</strong> <span style="font-size:0.74rem;color:var(--text-muted);">(${pet.monthlyCost} €/M. · ${pet.stress} Stress)</span><div style="font-size:0.75rem;color:var(--text-muted);">${esc(pet.desc)}</div></div>
+              ${has ? '<span class="perk-owned-badge">✅ Bei dir</span>' : `<button type="button" class="btn-soft" data-action="priv-deep" data-op="adopt-pet" data-arg="${pet.id}">Adoptieren (-${formatEUR(pet.buyCost)})</button>`}
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (tab === 'lifestyle') {
+    return `<div class="room-columns">
+      <div class="white-panel">
+        <h3 style="margin-top:0;">💪 Dauerhafte Routinen &amp; Stress-Schutz</h3>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:14px;">
+          ${ROUTINES.map((r) => {
+            const on = d.routines.includes(r.id);
+            return `<button type="button" class="btn-soft" style="text-align:left;${on ? 'border-color:#10b981;background:#ecfdf5;color:#065f46;' : ''}" data-action="priv-deep" data-op="toggle-routine" data-arg="${r.id}">
+              <strong>${r.icon} ${esc(r.name)} ${on ? '✅' : ''}</strong><div style="font-size:0.72rem;opacity:0.85;">${r.cost ? `-${r.cost} €/M.` : 'Gratis'} · ${r.stress} Stress · +${r.health} Gesund.</div>
+            </button>`;
+          }).join('')}
+        </div>
+
+        <h3 style="margin:8px 0;">🎸 Hobbys leveln (Stufe 3+ bringt Dauer-Boni!)</h3>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+          ${HOBBIES.map((h) => {
+            const lv = d.hobbies[h.id] || 0;
+            return `<button type="button" class="btn-soft" style="text-align:left;" data-action="priv-deep" data-op="practice-hobby" data-arg="${h.id}" ${lv >= 10 ? 'disabled' : ''}>
+              <strong>${h.icon} ${esc(h.name)} (Lv.${lv}/10)</strong><div style="font-size:0.71rem;opacity:0.82;">-${h.cost} € · ${esc(h.bonusText)}</div>
+            </button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="white-panel">
+        <h3 style="margin-top:0;">✈️ Urlaube &amp; Auszeiten</h3>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
+          ${VACATIONS.map((v) => `<button type="button" class="btn-soft" style="display:flex;justify-content:space-between;align-items:center;" data-action="priv-deep" data-op="take-vacation" data-arg="${v.id}">
+            <span><strong>${v.icon} ${esc(v.name)}</strong> ${d.vacationsTaken.includes(v.id) ? '✅' : ''} <small>(${v.stress} Stress · +${v.happy} Glück)</small></span>
+            <strong>-${formatEUR(v.cost)}</strong>
+          </button>`).join('')}
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;">
+          <h3 style="margin:0;">✨ Persönliche Bucket-List (${d.bucketDone.length}/${BUCKET_LIST.length})</h3>
+          ${!d.hasLicense ? `<button type="button" class="btn-soft" style="font-size:0.74rem;" data-action="priv-deep" data-op="get-license">🚗 Führerschein (-1.800 €)</button>` : ''}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;">
+          ${BUCKET_LIST.map((bl) => {
+            const done = d.bucketDone.includes(bl.id);
+            return `<div style="padding:6px 8px;border-radius:9px;font-size:0.76rem;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};border:1px solid ${done ? '#6ee7b7' : 'var(--border-light)'};">${done ? '✅' : bl.icon} ${esc(bl.name)}</div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  return `<div class="room-columns">
+    <div class="white-panel">
+      <h3 style="margin-top:0;">📈 Privater ETF-Sparplan (sicher getrennt von der Firma!)</h3>
+      <div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);margin-bottom:10px;">
+        <div>Geschütztes Privat-ETF-Depot: <strong style="font-size:1.1rem;color:#059669;">${formatEUR(d.etfBalance || 0)}</strong></div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">Laufender Sparplan: <strong>${formatEUR(d.etfMonthly || 0)}/Mon.</strong> (~7 % Jahresrendite durch Zinseszins)</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+        ${[0, 100, 300, 1000, 2500].map((amt) => `<button type="button" class="btn-soft" style="${(d.etfMonthly || 0) === amt ? 'background:#4f46e5;color:#fff;' : ''}" data-action="priv-deep" data-op="set-etf" data-arg="${amt}">${amt === 0 ? 'Aus' : `${amt} €/M.`}</button>`).join('')}
+      </div>
+
+      <h3 style="margin:10px 0 6px;">🛡️ Private Absicherung &amp; Testament</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" class="btn-soft" style="${d.buInsurance ? 'border-color:#059669;color:#047857;' : ''}" data-action="priv-deep" data-op="toggle-ins" data-arg="bu">🛡️ BU-Versicherung ${d.buInsurance ? '(Aktiv ✅)' : '(-85 €/M.)'}</button>
+        <button type="button" class="btn-soft" style="${d.healthPlus ? 'border-color:#059669;color:#047857;' : ''}" data-action="priv-deep" data-op="toggle-ins" data-arg="health">🏥 Privat-Zusatz ${d.healthPlus ? '(Aktiv ✅)' : '(-65 €/M.)'}</button>
+      </div>
+      <div style="font-size:0.78rem;font-weight:700;margin-bottom:5px;">📜 Testament für die nächste Generation:</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn-soft" style="${d.willMode === 'kids' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="priv-deep" data-op="set-will" data-arg="kids">👶 100 % an Kinder</button>
+        <button type="button" class="btn-soft" style="${d.willMode === 'split' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="priv-deep" data-op="set-will" data-arg="split">⚖️ 50/50 Kinder &amp; Stiftung</button>
+        <button type="button" class="btn-soft" style="${d.willMode === 'foundation' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="priv-deep" data-op="set-will" data-arg="foundation">🌿 Gemeinnützige Stiftung</button>
+      </div>
+    </div>
+
+    <div class="white-panel">
+      <h3 style="margin-top:0;">🏖️ Liebhaberei &amp; Sachwerte (${formatEUR(getPrivateAssetsValue(g))} gesamt)</h3>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${LUXURY_ASSETS.map((item) => {
+          const owned = d.assets.find((a) => a.id === item.id);
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:12px;background:${owned ? '#ecfdf5' : 'var(--surface-soft)'};border:1px solid ${owned ? '#6ee7b7' : 'var(--border-light)'};">
+            <div><strong>${item.icon} ${esc(item.name)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">${owned ? `Aktueller Wert: ${formatEUR(owned.value)}` : `+${item.monthlyGrowth} €/M. Wertzuwachs`}</div></div>
+            ${owned ? '<span class="perk-owned-badge">✅ Im Besitz</span>' : `<button type="button" class="btn-soft" data-action="priv-deep" data-op="buy-luxury" data-arg="${item.id}">Kaufen (-${formatCompactEUR(item.cost)})</button>`}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  </div>`;
 }
 
 // ==================== 6. ANGESTELLTENVERHÄLTNIS / HAUPTBERUF ====================
@@ -5127,8 +5325,9 @@ document.addEventListener('click', async (e) => {
         recordFamilyTreeMember(prev, ui.dynasty, undefined, saveDynasty);
         const nextStartYear = getCalendarYear(prev);
         const prevVictoryGoal = prev.engagement?.victoryGoal || 'sandbox';
+        const heirBonuses = getHeirInheritanceBonuses(prev);
         const heirName = prev.lifecycle.childrenProfiles?.[0]?.name || `${prev.founderName} Jr.`;
-        const heritageSavings = Math.min(2500, Math.max(250, Math.round(mPrev.totalFounderWealth * 0.002)));
+        const heritageSavings = Math.min(30000, Math.max(250, Math.round(mPrev.totalFounderWealth * 0.002) + heirBonuses.extraSavings));
         ui.game = createNewGame({
           mode: prev.mode,
           founderName: heirName,
@@ -5143,6 +5342,8 @@ document.addEventListener('click', async (e) => {
         initEngagement(ui.game);
         ui.game.engagement.startYear = nextStartYear;
         ui.game.engagement.victoryGoal = prevVictoryGoal;
+        if (heirBonuses.extraKnowledge) ui.game.knowledge = (ui.game.knowledge || 0) + heirBonuses.extraKnowledge;
+        if (heirBonuses.extraFame) ui.game.engagement.fame = (ui.game.engagement.fame || 0) + heirBonuses.extraFame;
         applyDynastyBonusesToNewGame(ui.game, ui.dynasty);
         ui.scoreSubmitted = false;
         ui.screen = 'play';
@@ -5466,6 +5667,23 @@ document.addEventListener('click', async (e) => {
         saveGame();
       }
       render();
+      break;
+    case 'priv-tab':
+      ui.privTab = el.dataset.tab || 'home';
+      playTone('click');
+      render();
+      break;
+    case 'priv-deep':
+      if (ui.game) {
+        const res = performPrivateDeepAction(ui.game, el.dataset.op, el.dataset.arg);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else {
+          if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action');
+          saveGame();
+          showToast(res.message);
+          render();
+        }
+      }
       break;
     case 'select-victory-goal':
       ui.setup.victoryGoal = el.dataset.goal || 'sandbox';
