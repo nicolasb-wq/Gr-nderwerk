@@ -4,7 +4,7 @@ import { computeMetrics } from './engine.js';
 import { processDramaAfterMonth, initDrama, wishProgress, getFearInfo, getMarketShare } from './drama.js';
 import { ensureProgression, processProgressionAfterMonth } from './progression.js';
 import { maybeTriggerSeasonEvent } from './dynasty.js';
-import { ensureSectorOps, processSectorOpsMonth, evaluateVictoryGoal } from './expansions.js';
+import { ensureSectorOps, processSectorOpsMonth, evaluateVictoryGoal, processMarketCycleAndFlash } from './expansions.js';
 
 export const ONBOARDING_STEPS = [
   { id: 'month', icon: '🗓️', label: 'Schließe deinen ersten Monat ab', reward: 500 },
@@ -111,9 +111,18 @@ function fillGoals(state) {
   }
 }
 
+export function getFlowMultiplier(state) {
+  const st = state?.engagement?.streak || 0;
+  if (st >= 12) return 2.0;
+  if (st >= 6) return 1.5;
+  if (st >= 3) return 1.25;
+  return 1.0;
+}
+
 function grantReward(state, reward, fame) {
-  state.cash += reward;
-  state.engagement.fame += fame;
+  const mult = getFlowMultiplier(state);
+  state.cash += Math.round(reward * mult);
+  state.engagement.fame += Math.round(fame * mult);
 }
 
 /** Vor advanceMonth aufrufen. */
@@ -161,6 +170,7 @@ export function processEngagementAfterMonth(state, before) {
   fillGoals(state);
   processProgressionAfterMonth(state, report);
   processSectorOpsMonth(state, report);
+  processMarketCycleAndFlash(state);
   maybeTriggerSeasonEvent(state, report);
   processDramaAfterMonth(state, report);
 

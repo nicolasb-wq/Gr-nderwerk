@@ -6,11 +6,13 @@ import { homedir } from 'node:os';
 import { basename, extname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkUpdateStatus, applyUpdateNow } from './bin/updater.mjs';
+import { createMultiplayerStore } from './bin/multiplayer.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC_DIR = join(__dirname, 'public');
 const DATA_DIR = join(__dirname, 'data');
 const LEADERBOARD_FILE = join(DATA_DIR, 'leaderboard.json');
+const mpStore = createMultiplayerStore(join(DATA_DIR, 'multiplayer.json'));
 const PORT = Number(process.env.PORT || 4173);
 
 const MIME_TYPES = {
@@ -277,6 +279,9 @@ const server = createServer(async (req, res) => {
         impactMultiplier: Number(safeNum(payload.impactMultiplier, 1).toFixed(2)),
         finalScore: Math.round(safeNum(payload.finalScore, 0)),
         rankTitle: String(payload.rankTitle || ''),
+        username: String(payload.username || '').slice(0, 24),
+        ideaId: String(payload.ideaId || '').slice(0, 32),
+        league: String(payload.league || '🥉 Bronze').slice(0, 24),
         createdAt: new Date().toISOString()
       };
       const all = await readLeaderboard();
@@ -326,6 +331,31 @@ const server = createServer(async (req, res) => {
       res.writeHead(result.ok ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(result));
       return;
+    }
+
+    if (url.pathname.startsWith('/api/mp/')) {
+      const token = (req.headers['x-auth-token'] || url.searchParams.get('token') || '').trim();
+      const sendJson = (obj) => {
+        res.writeHead(obj.status || (obj.ok ? 200 : 400), { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(obj));
+      };
+      const readJsonBody = async () => {
+        let b = '';
+        for await (const chunk of req) {
+          b += chunk;
+          if (b.length > 32_000) break;
+        }
+        try { return JSON.parse(b || '{}'); } catch { return {}; }
+      };
+
+      if (url.pathname === '/api/mp/register' && req.method === 'POST') return sendJson(await mpStore.register(await readJsonBody()));
+      if (url.pathname === '/api/mp/login' && req.method === 'POST') return sendJson(await mpStore.login(await readJsonBody()));
+      if (url.pathname === '/api/mp/me' && req.method === 'GET') return sendJson(await mpStore.getProfile(token));
+      if (url.pathname === '/api/mp/coop/create' && req.method === 'POST') return sendJson(await mpStore.createCoop(token, await readJsonBody()));
+      if (url.pathname === '/api/mp/coop/join' && req.method === 'POST') return sendJson(await mpStore.joinCoop(token, await readJsonBody()));
+      if (url.pathname === '/api/mp/coop/action' && req.method === 'POST') return sendJson(await mpStore.coopAction(token, await readJsonBody()));
+      if (url.pathname === '/api/mp/messages' && req.method === 'GET') return sendJson(await mpStore.listMessages(token, url.searchParams.get('channel') || 'global'));
+      if (url.pathname === '/api/mp/messages' && req.method === 'POST') return sendJson(await mpStore.sendMessage(token, await readJsonBody()));
     }
 
     if (url.pathname.startsWith('/api/')) {

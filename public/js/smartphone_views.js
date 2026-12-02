@@ -28,7 +28,7 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
-export function renderSmartphoneDrawer(g, m) {
+export function renderSmartphoneDrawer(g, m, mpState = null) {
   const ph = g.smartphone;
   if (!ph) return '';
   const tierObj = getPhoneTierObj(ph.tier);
@@ -61,7 +61,8 @@ export function renderSmartphoneDrawer(g, m) {
 
   // 2) Ausgeklapptes Smartphone-Gerät rechts
   let appBody = '';
-  if (ph.activeApp === 'chat') appBody = renderChatApp(g, ph, isLc, ageYears);
+  if (ph.activeApp === 'chat') appBody = renderChatApp(g, ph, isLc, ageYears, mpState);
+  else if (ph.activeApp === 'mpchat') appBody = renderMultiplayerChatApp(mpState);
   else if (ph.activeApp === 'social') appBody = renderSocialApp(g, ph, gear, passive);
   else if (ph.activeApp === 'hustle') appBody = renderHustleApp(g, ph, gear, passive, ageYears);
   else if (ph.activeApp === 'shop') appBody = renderShopApp(g, ph, ageYears);
@@ -170,6 +171,10 @@ function renderPhoneHomeApp(g, ph, tierObj, gear, passive, depotSum, weather) {
         <strong>KiezMap</strong>
         <small>Stadt &amp; Fotos</small>
       </button>
+      <button type="button" class="phone-app-tile" style="--tile-bg:linear-gradient(135deg,#6366f1,#4338ca);grid-column:span 3;flex-direction:row;justify-content:center;gap:10px;padding:8px 12px;" data-action="phone-app" data-app="mpchat">
+        <div class="tile-icon" style="margin:0;width:34px;height:34px;font-size:1.05rem;">🌐</div>
+        <div style="text-align:left;"><strong>Spieler-Chat &amp; Koop-Funk</strong><small style="display:block;">${mpState?.user ? `Eingeloggt als ${esc(mpState.user.displayName)}` : 'Mit echten Spielern schreiben'}</small></div>
+      </button>
     </div>
 
     <div class="phone-card-lite" style="margin-top:10px;">
@@ -181,7 +186,58 @@ function renderPhoneHomeApp(g, ph, tierObj, gear, passive, depotSum, weather) {
   `;
 }
 
-function renderChatApp(g, ph, isLc, ageYears) {
+function renderMultiplayerChatApp(mp) {
+  if (!mp || !mp.user) {
+    return `
+      <div class="phone-card-lite" style="text-align:center;padding:16px 12px;">
+        <div style="font-size:2rem;margin-bottom:6px;">🌐</div>
+        <strong style="display:block;font-size:0.88rem;margin-bottom:4px;">Spieler-Chat &amp; Multiplayer</strong>
+        <p style="font-size:0.75rem;margin:0 0 12px;">Melde dich mit deinem Nutzerkonto an, um mit anderen Spielern zu chatten und gemeinsame Firmen zu gründen.</p>
+        <button type="button" class="phone-btn primary" style="width:100%;" data-action="open-modal" data-modal="multiplayer">👤 Konto anlegen / Einloggen</button>
+      </div>
+    `;
+  }
+  const ch = mp.activeChannel || 'global';
+  const dmUsers = (mp.users || []).filter((u) => u.username !== mp.user.username);
+  const coops = mp.coops || [];
+  const msgs = mp.messages || [];
+  const makeDm = (other) => `dm:${[mp.user.username, other].sort().join(':')}`;
+
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <strong style="font-size:0.78rem;">🌐 ${esc(mp.user.avatar)} ${esc(mp.user.displayName)}</strong>
+      <div style="display:flex;gap:4px;">
+        <button type="button" class="phone-nav-mini" data-action="mp-refresh-chat" title="Aktualisieren">🔄</button>
+        <button type="button" class="phone-nav-mini" data-action="open-modal" data-modal="multiplayer">🤝 Koop</button>
+      </div>
+    </div>
+    <div class="phone-contact-strip">
+      <button type="button" class="phone-contact-pill ${ch === 'global' ? 'active' : ''}" data-action="mp-select-channel" data-channel="global">🌍 Global</button>
+      ${coops.map((c) => `<button type="button" class="phone-contact-pill ${ch === `coop:${c.id}` ? 'active' : ''}" data-action="mp-select-channel" data-channel="coop:${esc(c.id)}">🤝 ${esc(c.name)}</button>`).join('')}
+      ${dmUsers.slice(0, 8).map((u) => {
+        const dmCh = makeDm(u.username);
+        return `<button type="button" class="phone-contact-pill ${ch === dmCh ? 'active' : ''}" data-action="mp-select-channel" data-channel="${esc(dmCh)}">${esc(u.avatar)} ${esc(u.displayName)}</button>`;
+      }).join('')}
+    </div>
+    <div class="phone-chat-log" style="max-height:230px;min-height:150px;">
+      ${msgs.length === 0
+        ? `<div style="text-align:center;font-size:0.74rem;padding:24px 8px;">Noch keine Nachrichten in diesem Kanal. Schreib die erste!</div>`
+        : msgs.map((m) => {
+            const mine = m.sender === mp.user.username;
+            return `<div class="chat-bubble ${mine ? 'me' : 'them'}">
+              <div style="font-size:0.64rem;font-weight:800;opacity:0.85;margin-bottom:2px;">${esc(m.avatar || '👤')} ${esc(m.senderName)}</div>
+              <div>${esc(m.text)}</div>
+            </div>`;
+          }).join('')}
+    </div>
+    <div style="display:flex;gap:5px;margin-top:8px;">
+      <input id="mp-chat-input" type="text" maxlength="260" placeholder="Nachricht schreiben..." style="flex:1;padding:7px 9px;border-radius:10px;border:1.5px solid #94a3b8;font-size:0.76rem;background:#ffffff;color:#0f172a;" />
+      <button type="button" class="phone-btn primary" data-action="mp-send-msg">➤</button>
+    </div>
+  `;
+}
+
+function renderChatApp(g, ph, isLc, ageYears, mpState = null) {
   const sel = ph.selectedContactId || 'parents';
   const activeFriendMeta = FRIEND_CONTACTS.find((f) => f.id === sel);
   const activeFriendState = ph.friends.find((f) => f.id === sel);
@@ -201,6 +257,7 @@ function renderChatApp(g, ph, isLc, ageYears) {
         : ''
     }
 
+    <div style="display:flex;justify-content:flex-end;margin-bottom:6px;"><button type="button" class="phone-nav-mini" data-action="phone-app" data-app="mpchat">🌐 Echter Spieler-Chat →</button></div>
     <!-- Kontakt-Auswahlleiste -->
     <div class="phone-contact-strip">
       <button type="button" class="phone-contact-pill ${sel === 'parents' ? 'active' : ''}" data-action="phone-select-contact" data-id="parents">

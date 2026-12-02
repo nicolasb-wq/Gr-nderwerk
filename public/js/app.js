@@ -180,7 +180,8 @@ import {
   markEngagementFlag,
   isOnboardingDone,
   getCharacterTicker,
-  goalProgress
+  goalProgress,
+  getFlowMultiplier
 } from './engagement.js';
 import { describeFx } from './drama.js';
 import {
@@ -217,8 +218,18 @@ import {
   ensureSectorOps,
   computeLogisticsMonthly,
   computeMiningMonthly,
-  performSectorOpAction
+  performSectorOpAction,
+  getMarketCycle,
+  getPrestigeLeague,
+  claimFlashDeal,
+  claimDailyCheckin
 } from './expansions.js';
+import {
+  CURRENT_APP_VERSION,
+  RELEASE_NOTES,
+  shouldShowChangelogModal,
+  markChangelogSeen
+} from './changelog.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -281,6 +292,17 @@ const ui = {
   welcomeBack: null,
   lastEarnedLegacy: 0,
   darkMode: loadDarkMode(),
+  lbFilter: 'global',
+  mp: {
+    token: (() => { try { return localStorage.getItem('gruenderwerk_mp_token_v1') || ''; } catch { return ''; } })(),
+    user: null,
+    coops: [],
+    users: [],
+    activeChannel: 'global',
+    messages: [],
+    authMode: 'login',
+    error: ''
+  },
   deferredInstallPrompt: null,
   update: {
     checking: false,
@@ -289,8 +311,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '11.0.0',
-    latestVersion: '11.0.0',
+    currentVersion: '12.0.0',
+    latestVersion: '12.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -463,8 +485,48 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 
+const MP_TOKEN_KEY = 'gruenderwerk_mp_token_v1';
+async function mpApi(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (ui.mp.token) headers['X-Auth-Token'] = ui.mp.token;
+  try {
+    const res = await fetch(`./api/mp${path}`, { ...opts, headers });
+    return await res.json();
+  } catch {
+    return { ok: false, error: 'Multiplayer-Server nicht erreichbar (lokaler Server erforderlich).' };
+  }
+}
+async function syncMpProfile() {
+  if (!ui.mp.token) return;
+  const data = await mpApi('/me');
+  if (data.ok) {
+    ui.mp.user = data.user;
+    ui.mp.coops = data.coops || [];
+    ui.mp.users = data.users || [];
+    render();
+  } else if (data.status === 401) {
+    ui.mp.token = '';
+    try { localStorage.removeItem(MP_TOKEN_KEY); } catch {}
+  }
+}
+async function loadMpMessages(channel = ui.mp.activeChannel || 'global') {
+  if (!ui.mp.token) return;
+  ui.mp.activeChannel = channel;
+  const data = await mpApi(`/messages?channel=${encodeURIComponent(channel)}`);
+  if (data.ok) {
+    ui.mp.messages = data.messages || [];
+    render();
+  }
+}
+
 window.addEventListener('load', () => {
   checkForAppUpdates(true);
+  syncMpProfile();
+  if (shouldShowChangelogModal()) {
+    ui.modal = 'changelog';
+    markChangelogSeen();
+    render();
+  }
 });
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -569,8 +631,8 @@ async function fetchLeaderboard(groupCode = '') {
   ui.leaderboardEntries = readLocalLeaderboard(groupCode);
 }
 
-async function submitScoreOnce() {
-  if (!ui.game || ui.scoreSubmitted) return;
+async function submitScoreOnce(force = false) {
+  if (!ui.game || (ui.scoreSubmitted && !force)) return;
   ui.scoreSubmitted = true;
   const m = computeMetrics(ui.game);
   const dip = buildFounderDiploma(ui.game);
@@ -584,7 +646,10 @@ async function submitScoreOnce() {
     founderWealth: m.totalFounderWealth,
     impactMultiplier: m.impactMultiplier,
     finalScore: m.gruenderWerkIndex,
-    rankTitle: dip.rankTitle
+    rankTitle: dip.rankTitle,
+    username: ui.mp.user?.displayName || ui.game.founderName,
+    ideaId: ui.game.ideaId,
+    league: getPrestigeLeague(m.gruenderWerkIndex).label
   };
   try {
     const arr = readLocalLeaderboard('');
@@ -650,6 +715,15 @@ function renderStartScreen() {
             </button>
             <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;background:#fffbeb;box-shadow:var(--shadow-soft);" data-action="open-modal" data-modal="dynasty">
               🏛️ Dynastie &amp; Album (${getAlbumStats(ui.dynasty).done}/${getAlbumStats(ui.dynasty).total} · ✨ ${ui.dynasty.legacyPoints || 0})
+            </button>
+            <button type="button" class="btn-soft" style="border-color:#4f46e5;color:#3730a3;background:#eef2ff;box-shadow:var(--shadow-soft);" data-action="open-modal" data-modal="multiplayer">
+              🌐 ${ui.mp.user ? `${esc(ui.mp.user.avatar)} ${esc(ui.mp.user.displayName)} · Koop (${ui.mp.coops.length})` : 'Multiplayer & Konto'}
+            </button>
+            <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;background:#ecfdf5;box-shadow:var(--shadow-soft);" data-action="open-leaderboard">
+              🏆 Bestenliste
+            </button>
+            <button type="button" class="btn-soft" data-action="open-modal" data-modal="changelog">
+              ✨ Neu in v${CURRENT_APP_VERSION}
             </button>
             ${
               ui.deferredInstallPrompt
@@ -1027,12 +1101,14 @@ function renderTopGameBar(g, m) {
       <nav class="topbar-segments" aria-label="Hauptbereiche">
         ${hasBigCo ? `<button type="button" class="seg-btn ${inCompany ? 'active' : ''}" data-action="open-view" data-view="tower">🏢 Firma</button>` : ''}
         <button type="button" class="seg-btn ${inLife ? 'active' : ''}" data-action="open-view" data-view="${isLc ? 'life-hub' : 'privatelife'}">🌱 Leben</button>
-        <button type="button" class="seg-btn ${ui.modal === 'strategy' ? 'active' : ''}" data-action="open-modal" data-modal="strategy">🃏 Strategie</button>
+        <button type="button" class="seg-btn ${ui.modal === 'strategy' ? 'active' : ''}" data-action="open-modal" data-modal="strategy">🃏 Strategie${(g.engagement?.fame || 0) >= 25 && (g.engagement?.perks?.length || 0) < PERK_CATALOG.length ? ' <span class="tab-dot"></span>' : ''}</button>
         <button type="button" class="seg-btn ${ui.modal === 'dynasty' ? 'active' : ''}" data-action="open-modal" data-modal="dynasty">🏛️ Dynastie</button>
       </nav>
 
       <div class="topbar-utils">
-        <button type="button" class="util-btn ${g.smartphone?.isOpen ? 'active' : ''}" data-action="toggle-phone" title="GründerPhone öffnen">
+        <button type="button" class="util-btn ${ui.mp.user ? 'active' : ''}" data-action="open-modal" data-modal="multiplayer" title="${ui.mp.user ? `Multiplayer (${ui.mp.user.displayName})` : 'Multiplayer & Konto'}">🌐</button>
+        <button type="button" class="util-btn" data-action="open-leaderboard" title="Bestenliste vergleichen">🏆</button>
+        <button type="button" class="util-btn ${g.smartphone?.isOpen ? 'active' : ''}" data-action="toggle-phone" title="GründerPhone & Spieler-Chat">
           📱${unreadPhone > 0 ? `<span class="util-dot">${unreadPhone}</span>` : ''}
         </button>
         <button type="button" class="util-btn" data-action="toggle-theme" title="Hell / Dunkel umschalten">${ui.darkMode ? '☀️' : '🌙'}</button>
@@ -1091,9 +1167,17 @@ function renderEngagementStrip(g) {
   const vicPill = vic.def.id !== 'sandbox'
     ? `<span class="mini-stat ${e.victoryAchieved ? 'streak' : 'strat'}" title="${esc(vic.def.name)}: ${esc(vic.statusText)}">${vic.def.icon} ${e.victoryAchieved ? 'Geschafft!' : `${vic.pct}%`}</span>`
     : '';
+  const cyc = getMarketCycle(g);
+  const flowMult = getFlowMultiplier(g);
+  const fd = e.flashDeal;
+  const flashHtml = fd
+    ? `<button type="button" class="mini-stat flash-deal-btn" data-action="claim-flash-deal" title="${esc(fd.desc)}">${fd.icon} Flash-Deal (-${formatCompactEUR(fd.cost)})</button>`
+    : '';
   const statusPills = [
+    flashHtml,
+    `<span class="mini-stat" title="Konjunktur: ${esc(cyc.desc)}">${cyc.icon} ${cyc.name}</span>`,
     vicPill,
-    e.streak >= 2 ? `<span class="mini-stat streak" title="Monate in Folge im Plus">🔥 ${e.streak}</span>` : '',
+    e.streak >= 2 ? `<span class="mini-stat streak" title="Plus-Serie · Flow-Multiplikator ${flowMult.toFixed(2)}x auf Prämien">🔥 ${e.streak}${flowMult > 1 ? ` · ×${flowMult}` : ''}</span>` : '',
     g.month >= 3 ? `<button type="button" class="mini-stat strat" data-action="open-modal" data-modal="strategy" title="Phase, Mentor & Synergien">${phase.icon} ${phase.name}${synCount ? ` · ⚡${synCount}` : ''}</button>` : '',
     `<span class="mini-stat fame" title="Ruhmpunkte für Perks">🏆 ${e.fame}</span>`,
     reviewHtml
@@ -3500,6 +3584,97 @@ function renderOverlays() {
     const m = computeMetrics(g);
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏁 Marktrennen gegen ${esc(g.rival.name)}</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${RIVAL_RACES.map((r) => { const st = g.raceResults[r.id]; const myV = r.metric === 'valuation' ? m.valuation : g[r.metric]; const rv = g.rival.active ? g.rival[r.metric] : 0; return `<div style="padding:10px 13px;background:var(--surface-soft);border-radius:12px;display:flex;justify-content:space-between;"><div><strong>${esc(r.label)}</strong> (+${formatEUR(r.rewardCash)})<div style="font-size:0.75rem;color:var(--text-muted);">Du: ${formatNumber(myV)} · Rivale: ${formatNumber(rv)} / ${formatNumber(r.goal)}</div></div><strong>${st === 'won' ? '🏆 Sieg' : st === 'lost' ? '😤 Zweiter' : '⏳ Offen'}</strong></div>`; }).join('')}</div></div></div>`;
   }
+  if (ui.modal === 'changelog') {
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:660px;max-height:86vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;">✨ Was ist neu in GründerWerk?</h2>
+        <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+        ${RELEASE_NOTES.map((rn, idx) => `<div style="padding:12px 14px;border-radius:14px;background:${idx === 0 ? 'linear-gradient(135deg,#eef2ff,#ecfdf5)' : 'var(--surface-soft)'};border:1.5px solid ${idx === 0 ? '#6366f1' : 'var(--border-light)'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:0.95rem;color:#312e81;">v${esc(rn.version)} — ${esc(rn.title)}</strong>
+            ${idx === 0 ? '<span class="focus-badge">AKTUELL</span>' : ''}
+          </div>
+          <ul style="margin:0;padding-left:18px;font-size:0.84rem;display:flex;flex-direction:column;gap:4px;">
+            ${rn.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}
+          </ul>
+        </div>`).join('')}
+      </div>
+      <div style="margin-top:14px;text-align:right;">
+        <button type="button" class="btn-primary" data-action="close-modal">🚀 Los geht’s!</button>
+      </div>
+    </div></div>`;
+  }
+  if (ui.modal === 'multiplayer') {
+    const mp = ui.mp;
+    if (!mp.user) {
+      const isReg = mp.authMode === 'register';
+      return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:520px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 style="margin:0;">🌐 Multiplayer-Konto</h2>
+          <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+        </div>
+        <p style="font-size:0.84rem;color:var(--text-muted);margin:8px 0 12px;">Mit einem Nutzerkonto kannst du gemeinsame Koop-Unternehmen gründen, im GründerPhone mit echten Spielern chatten und deinen Namen in der Bestenliste sichern.</p>
+        <div style="display:flex;gap:6px;margin-bottom:12px;">
+          <button type="button" class="btn-soft" style="${!isReg ? 'background:#4f46e5;color:#fff;' : ''}" data-action="mp-switch-auth" data-mode="login">🔑 Einloggen</button>
+          <button type="button" class="btn-soft" style="${isReg ? 'background:#4f46e5;color:#fff;' : ''}" data-action="mp-switch-auth" data-mode="register">✨ Neu registrieren</button>
+        </div>
+        ${mp.error ? `<div style="padding:8px 10px;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:0.82rem;margin-bottom:10px;">⚠️ ${esc(mp.error)}</div>` : ''}
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <input id="mp-auth-user" class="clean-input" placeholder="Benutzername (mind. 3 Zeichen)" maxlength="22" />
+          <input id="mp-auth-pw" class="clean-input" type="password" placeholder="Passwort (mind. 4 Zeichen)" maxlength="40" />
+          ${isReg ? `<input id="mp-auth-avatar" class="clean-input" value="🚀" placeholder="Avatar-Emoji (z. B. 🚀, 🦁, 🦊)" maxlength="4" />` : ''}
+          <button type="button" class="btn-primary" data-action="mp-submit-auth">${isReg ? '✨ Konto erstellen & starten' : '🔑 Einloggen'}</button>
+        </div>
+      </div></div>`;
+    }
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:740px;max-height:88vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 style="margin:0;">🌐 Multiplayer &amp; Gemeinsame Unternehmen</h2>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <span class="eng-chip eng-goal">${esc(mp.user.avatar)} ${esc(mp.user.displayName)}</span>
+          <button type="button" class="btn-soft" data-action="mp-logout">Abmelden</button>
+          <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+        </div>
+      </div>
+      ${mp.error ? `<div style="padding:8px 10px;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:0.82rem;margin-top:8px;">⚠️ ${esc(mp.error)}</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:12px;">
+        <div style="padding:12px;border-radius:14px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <strong style="display:block;margin-bottom:6px;">🤝 Gemeinsames Unternehmen gründen</strong>
+          <input id="mp-coop-name" class="clean-input" placeholder="Firmenname (z. B. Allianz Tech)" maxlength="36" style="margin-bottom:6px;" />
+          <select id="mp-coop-idea" class="clean-input" style="margin-bottom:8px;">
+            ${STARTUP_IDEAS.map((id) => `<option value="${id.id}">${id.emoji} ${esc(id.name)}</option>`).join('')}
+          </select>
+          <button type="button" class="btn-primary" style="width:100%;" data-action="mp-create-coop">🚀 Koop-Firma gründen (+10k €)</button>
+        </div>
+        <div style="padding:12px;border-radius:14px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <strong style="display:block;margin-bottom:6px;">🔑 Bestehender Firma beitreten</strong>
+          <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 8px;">Gib den Beitritts-Code deiner Mitgründer ein (z. B. COOP-4821):</p>
+          <input id="mp-coop-code" class="clean-input" placeholder="COOP-1234" maxlength="16" style="margin-bottom:8px;text-transform:uppercase;" />
+          <button type="button" class="btn-soft" style="width:100%;border-color:#4f46e5;color:#3730a3;" data-action="mp-join-coop">🤝 Als Co-Founder beitreten</button>
+        </div>
+      </div>
+
+      <h3 style="margin:14px 0 6px;font-size:0.95rem;">🏢 Deine gemeinsamen Unternehmen (${mp.coops.length})</h3>
+      ${mp.coops.length === 0
+        ? `<p style="font-size:0.83rem;color:var(--text-muted);">Noch keine Koop-Firma — gründe oben eine oder tritt per Code bei!</p>`
+        : `<div style="display:flex;flex-direction:column;gap:10px;">${mp.coops.map((c) => `<div style="padding:12px;border-radius:14px;background:var(--surface-soft);border:1.5px solid #a5b4fc;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <strong>🏢 ${esc(c.name)} <span class="focus-badge">CODE: ${esc(c.joinCode)}</span></strong>
+              <span style="font-size:0.82rem;font-weight:700;">💶 Kasse ${formatEUR(c.cash)} · 📈 Wert ${formatEUR(c.valuation)} · 🤝 ${c.customers} Kunden</span>
+            </div>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin:5px 0 8px;">Mitgründer (${c.members.length}): ${c.members.map((m) => `${esc(m.avatar)} ${esc(m.displayName)}`).join(', ')}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <button type="button" class="btn-soft" data-action="mp-coop-act" data-coop="${c.id}" data-act="deposit">💶 +5.000 € einzahlen</button>
+              <button type="button" class="btn-soft" data-action="mp-coop-act" data-coop="${c.id}" data-act="campaign">📣 Koop-Kampagne (-8k €)</button>
+              <button type="button" class="btn-soft" data-action="mp-coop-act" data-coop="${c.id}" data-act="upgrade">🚀 Ausbau Stufe ${c.level + 1} (-15k €)</button>
+              <button type="button" class="btn-soft" style="border-color:#4f46e5;color:#3730a3;" data-action="mp-open-coop-chat" data-coop="${c.id}">💬 Firmen-Chat im Handy</button>
+            </div>
+            <div style="font-size:0.74rem;color:var(--text-muted);">${(c.log || []).slice(0, 3).map((l) => `<div>• ${esc(l.text)}</div>`).join('')}</div>
+          </div>`).join('')}</div>`}
+    </div></div>`;
+  }
   if (ui.modal === 'dynasty') {
     const dyn = ui.dynasty;
     const st = getAlbumStats(dyn);
@@ -3556,7 +3731,7 @@ function renderOverlays() {
       ${dyn.hallOfFame.length === 0
         ? `<p style="font-size:0.84rem;color:var(--text-muted);">Schließe dein erstes Leben ab (Exit, Rente oder Neubeginn), um dich hier zu verewigen und Vermächtnispunkte zu sammeln!</p>`
         : `<div style="display:flex;flex-direction:column;gap:6px;">${dyn.hallOfFame.slice(0, 8).map((r, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--surface-soft);font-size:0.83rem;"><div><strong>#${i + 1} ${esc(r.founderName)} · ${esc(r.companyName)}</strong> <span style="color:var(--text-muted);">(${esc(r.rankTitle)} · ${r.months} Mon. · ${esc(r.phase)})</span></div><strong>${formatEUR(r.wealth)}</strong></div>`).join('')}</div>`}
-      ${g ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn-soft" data-action="download-career-card">📸 Aktuelle Lebenslauf-Karte (PNG)</button><button type="button" class="btn-soft" data-action="copy-career-text">📋 Aktuelle Bilanz kopieren</button></div>` : ''}
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">${g ? `<button type="button" class="btn-soft" data-action="download-career-card">📸 Aktuelle Lebenslauf-Karte (PNG)</button><button type="button" class="btn-soft" data-action="copy-career-text">📋 Aktuelle Bilanz kopieren</button>` : ''}<button type="button" class="btn-soft" data-action="export-backup">💾 Backup exportieren (JSON)</button></div>
     </div></div>`;
   }
   if (ui.modal === 'strategy' && g && g.engagement) {
@@ -3619,7 +3794,33 @@ function renderOverlays() {
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🎯 Deine Aufbau-Etappen</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${MILESTONES.map((ms) => { const done = g.completedMilestones.includes(ms.id); return `<div style="padding:9px 13px;border-radius:12px;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};"><strong>${done ? '✅' : '🎯'} ${esc(ms.title)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">Prämie: ${esc(ms.rewardText)}</div></div>`; }).join('')}</div></div></div>`;
   }
   if (ui.modal === 'leaderboard') {
-    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:680px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏆 GründerWerk-Bestenliste</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div>${ui.leaderboardEntries.length === 0 ? `<p style="color:var(--text-muted);margin-top:14px;">Noch keine Einträge vorhanden!</p>` : `<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">${ui.leaderboardEntries.slice(0, 12).map((e, idx) => `<div style="display:flex;justify-content:space-between;padding:10px 14px;background:var(--surface-soft);border-radius:12px;"><div><strong>#${idx + 1} ${esc(e.companyName)}</strong> (${esc(e.founderName)})</div><strong style="color:var(--brand-indigo);">${formatNumber(e.finalScore)} Pkt.</strong></div>`).join('')}</div>`}</div></div>`;
+    const wcCode = getWeeklyChallenge().code;
+    const myGroup = g?.groupCode || ui.setup.groupCode || '';
+    const meName = ui.mp.user?.displayName || g?.founderName || '';
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:720px;max-height:86vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 style="margin:0;">🏆 GründerWerk-Bestenliste</h2>
+        <div style="display:flex;gap:6px;">
+          ${g ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="submit-live-score">📤 Aktuellen Stand einreichen</button>` : ''}
+          <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">
+        <button type="button" class="btn-soft" style="${ui.lbFilter === 'global' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="lb-filter" data-filter="global">🌍 Global</button>
+        <button type="button" class="btn-soft" style="${ui.lbFilter === 'weekly' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="lb-filter" data-filter="weekly">📅 Woche (${esc(wcCode)})</button>
+        ${myGroup ? `<button type="button" class="btn-soft" style="${ui.lbFilter === 'group' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="lb-filter" data-filter="group">👥 Gruppe (${esc(myGroup)})</button>` : ''}
+      </div>
+      ${ui.leaderboardEntries.length === 0
+        ? `<p style="color:var(--text-muted);margin-top:14px;">Noch keine Einträge in dieser Ansicht — reiche deinen Stand ein und setze Platz #1!</p>`
+        : `<div style="margin-top:8px;display:flex;flex-direction:column;gap:7px;">${ui.leaderboardEntries.slice(0, 20).map((e, idx) => {
+            const isMe = meName && (e.username === meName || e.founderName === meName);
+            const league = e.league || getPrestigeLeague(e.finalScore).label;
+            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:${isMe ? '#eef2ff' : 'var(--surface-soft)'};border:${isMe ? '1.5px solid #6366f1' : '1px solid transparent'};border-radius:12px;">
+              <div><strong>#${idx + 1} ${esc(e.companyName)}</strong> <span style="font-size:0.78rem;color:var(--text-muted);">(${esc(e.username || e.founderName)} · ${esc(league)})</span></div>
+              <div style="text-align:right;"><strong style="color:var(--brand-indigo);">${formatNumber(e.finalScore)} Pkt.</strong><div style="font-size:0.72rem;color:var(--text-muted);">${formatCompactEUR(e.founderWealth || 0)}</div></div>
+            </div>`;
+          }).join('')}</div>`}
+    </div></div>`;
   }
   if (ui.modal === 'update') {
     const u = ui.update;
@@ -3637,7 +3838,10 @@ function renderOverlays() {
               <span class="rank-badge">🔄 GründerWerk Update-Center</span>
               <h2 style="margin:4px 0 0;">Spiel aktuell halten</h2>
             </div>
-            <button type="button" class="btn-soft" data-action="close-modal" ${u.applying ? 'disabled' : ''}>✕</button>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn-soft" data-action="open-modal" data-modal="changelog">✨ Was ist neu?</button>
+              <button type="button" class="btn-soft" data-action="close-modal" ${u.applying ? 'disabled' : ''}>✕</button>
+            </div>
           </div>
 
           <div style="margin-top:14px;padding:13px 15px;border-radius:15px;background:var(--surface-soft);border:1.5px solid var(--border-light);">
@@ -3720,7 +3924,7 @@ function render() {
   document.body.classList.toggle('dark-mode', Boolean(ui.darkMode));
 
   // Dauerhaftes GründerPhone rechts am Rand + Schwebende Monats-Kontrollleiste unten rechts!
-  const phoneDrawerHtml = ui.screen === 'play' && ui.game && playMetrics ? renderSmartphoneDrawer(ui.game, playMetrics) : '';
+  const phoneDrawerHtml = ui.screen === 'play' && ui.game && playMetrics ? renderSmartphoneDrawer(ui.game, playMetrics, ui.mp) : '';
   const floatingDockHtml = ui.screen === 'play' && ui.game && playMetrics ? renderFloatingControlDock(ui.game, playMetrics) : '';
 
   const toastHtml = ui.toast ? `<div class="floating-toast" role="status">${esc(ui.toast)}</div>` : '';
@@ -3878,6 +4082,8 @@ document.addEventListener('click', async (e) => {
         playTone('action');
         ui.game = saved;
         initEngagement(ui.game);
+        const checkin = claimDailyCheckin(ui.game);
+        if (checkin) showToast(`🎁 Täglicher Check-in: +${checkin.fame} 🏆 Ruhm!`);
         ui.welcomeBack = saved.gameOver ? null : buildWelcomeBackNote(ui.game, saved.lastSavedAt);
         ui.screen = saved.gameOver ? 'gameover' : 'play';
         render();
@@ -5101,7 +5307,7 @@ document.addEventListener('click', async (e) => {
           ui.screen = 'gameover';
           await submitScoreOnce();
         } else {
-          playTone('month');
+          playTone('month', ui.game.engagement?.streak || 0);
           const ageTxt = ui.game.lifecycle?.enabled ? ` · 🎂 ${formatAgeLabel(ui.game.lifecycle.ageMonths)}` : '';
           const engTxt = applyEngagementEffects(engReport);
           showToast(`🗓️ Monat ${ui.game.month} gestartet${ageTxt}${engTxt}!`);
@@ -5264,10 +5470,156 @@ document.addEventListener('click', async (e) => {
       }
       break;
     case 'open-leaderboard':
-      await fetchLeaderboard(ui.game?.groupCode || ui.setup.groupCode);
+      ui.lbFilter = 'global';
+      await fetchLeaderboard('');
       ui.modal = 'leaderboard';
       render();
       break;
+    case 'lb-filter': {
+      ui.lbFilter = el.dataset.filter || 'global';
+      const code = ui.lbFilter === 'weekly' ? getWeeklyChallenge().code : ui.lbFilter === 'group' ? (ui.game?.groupCode || ui.setup.groupCode || '') : '';
+      await fetchLeaderboard(code);
+      render();
+      break;
+    }
+    case 'submit-live-score':
+      if (ui.game) {
+        await submitScoreOnce(true);
+        const code = ui.lbFilter === 'weekly' ? getWeeklyChallenge().code : ui.lbFilter === 'group' ? (ui.game?.groupCode || '') : '';
+        await fetchLeaderboard(code);
+        playTone('win');
+        spawnConfetti();
+        showToast('🏆 Dein aktueller Stand wurde in die Bestenliste eingetragen!');
+        render();
+      }
+      break;
+    case 'claim-flash-deal':
+      if (ui.game) {
+        const res = claimFlashDeal(ui.game);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { playTone('win'); spawnConfetti(); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'export-backup': {
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), version: CURRENT_APP_VERSION, game: ui.game, dynasty: ui.dynasty }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `gruenderwerk-backup-v${CURRENT_APP_VERSION}.json`;
+      a.click();
+      playTone('action');
+      showToast('💾 Spielstand & Dynastie als JSON-Backup gespeichert!');
+      break;
+    }
+    case 'mp-switch-auth':
+      ui.mp.authMode = el.dataset.mode === 'register' ? 'register' : 'login';
+      ui.mp.error = '';
+      render();
+      break;
+    case 'mp-submit-auth': {
+      const username = document.getElementById('mp-auth-user')?.value || '';
+      const password = document.getElementById('mp-auth-pw')?.value || '';
+      const avatar = document.getElementById('mp-auth-avatar')?.value || '🚀';
+      const ep = ui.mp.authMode === 'register' ? '/register' : '/login';
+      const res = await mpApi(ep, { method: 'POST', body: JSON.stringify({ username, password, avatar }) });
+      if (!res.ok) {
+        ui.mp.error = res.error || 'Anmeldung fehlgeschlagen.';
+        playTone('warn');
+        render();
+      } else {
+        ui.mp.token = res.token;
+        ui.mp.user = res.user;
+        ui.mp.error = '';
+        try { localStorage.setItem(MP_TOKEN_KEY, res.token); } catch {}
+        await syncMpProfile();
+        await loadMpMessages('global');
+        playTone('win');
+        showToast(`🌐 Willkommen, ${res.user.displayName}!`);
+        render();
+      }
+      break;
+    }
+    case 'mp-logout':
+      ui.mp.token = '';
+      ui.mp.user = null;
+      ui.mp.coops = [];
+      ui.mp.messages = [];
+      try { localStorage.removeItem(MP_TOKEN_KEY); } catch {}
+      showToast('👋 Abgemeldet.');
+      render();
+      break;
+    case 'mp-create-coop': {
+      const name = document.getElementById('mp-coop-name')?.value || '';
+      const ideaId = document.getElementById('mp-coop-idea')?.value || 'ki-suite';
+      const res = await mpApi('/coop/create', { method: 'POST', body: JSON.stringify({ name, ideaId, initialDeposit: 10000 }) });
+      if (!res.ok) { ui.mp.error = res.error; playTone('warn'); render(); }
+      else {
+        ui.mp.error = '';
+        await syncMpProfile();
+        playTone('win');
+        spawnConfetti();
+        showToast(`🤝 Koop-Firma „${res.coop.name}“ gegründet! Code: ${res.coop.joinCode}`);
+        render();
+      }
+      break;
+    }
+    case 'mp-join-coop': {
+      const joinCode = document.getElementById('mp-coop-code')?.value || '';
+      const res = await mpApi('/coop/join', { method: 'POST', body: JSON.stringify({ joinCode, deposit: 5000 }) });
+      if (!res.ok) { ui.mp.error = res.error; playTone('warn'); render(); }
+      else {
+        ui.mp.error = '';
+        await syncMpProfile();
+        playTone('win');
+        spawnConfetti();
+        showToast(`🤝 Du bist „${res.coop.name}“ beigetreten!`);
+        render();
+      }
+      break;
+    }
+    case 'mp-coop-act': {
+      const res = await mpApi('/coop/action', { method: 'POST', body: JSON.stringify({ coopId: el.dataset.coop, action: el.dataset.act, amount: 5000 }) });
+      if (!res.ok) { ui.mp.error = res.error; playTone('warn'); render(); }
+      else {
+        ui.mp.error = '';
+        await syncMpProfile();
+        playTone('action');
+        showToast(`🤝 Koop-Aktion in „${res.coop.name}“ ausgeführt!`);
+        render();
+      }
+      break;
+    }
+    case 'mp-open-coop-chat':
+      ui.modal = null;
+      if (ui.game) {
+        if (!ui.game.smartphone?.isOpen) toggleSmartphoneOpen(ui.game);
+        switchSmartphoneApp(ui.game, 'mpchat');
+        await loadMpMessages(`coop:${el.dataset.coop}`);
+        saveGame();
+        render();
+      }
+      break;
+    case 'mp-select-channel':
+      await loadMpMessages(el.dataset.channel || 'global');
+      break;
+    case 'mp-refresh-chat':
+      await syncMpProfile();
+      await loadMpMessages(ui.mp.activeChannel || 'global');
+      break;
+    case 'mp-send-msg': {
+      const inp = document.getElementById('mp-chat-input');
+      const text = inp?.value || '';
+      if (!text.trim()) break;
+      const res = await mpApi('/messages', { method: 'POST', body: JSON.stringify({ channel: ui.mp.activeChannel || 'global', text }) });
+      if (res.ok) {
+        if (inp) inp.value = '';
+        await loadMpMessages(ui.mp.activeChannel || 'global');
+        playTone('click');
+      } else {
+        showToast(res.error || 'Senden fehlgeschlagen.');
+      }
+      break;
+    }
     case 'open-update-modal':
       playTone('click');
       ui.modal = 'update';
@@ -5451,5 +5803,9 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     const btn = document.querySelector('[data-action="end-month"]');
     if (btn) btn.click();
+  } else if (['1', '2', '3', '4'].includes(e.key) && ui.screen === 'play' && ui.game && !ui.modal && !ui.game.pendingEventModal) {
+    const btns = document.querySelectorAll('.topbar-segments .seg-btn');
+    const target = btns[Number(e.key) - 1];
+    if (target) target.click();
   }
 });

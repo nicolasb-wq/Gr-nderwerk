@@ -249,3 +249,82 @@ export function performSectorOpAction(state, action) {
 
   return { ok: false, message: 'Aktion nicht verfügbar.' };
 }
+
+// ==================== 4. KONJUNKTUR-ZYKLEN, PRESTIGE-LIGEN, FLASH-DEALS & CHECK-IN ====================
+export const MARKET_CYCLES = [
+  { id: 'boom', icon: '🟢', name: 'Boom', desc: 'Starke Nachfrage & hohe Kauflaune (+8 % Kunden-Schwung).' },
+  { id: 'stable', icon: '🟡', name: 'Stabil', desc: 'Ausgeglichener Markt mit planbarem Wachstum.' },
+  { id: 'crisis', icon: '🔴', name: 'Krise', desc: 'Vorsichtige Kunden — aber beste Zeit für antizyklische Schnäppchen!' }
+];
+
+export function getPrestigeLeague(score = 0) {
+  const n = Number(score) || 0;
+  if (n >= 5000000) return { icon: '👑', name: 'Legende', label: '👑 Legende' };
+  if (n >= 1000000) return { icon: '💎', name: 'Platin', label: '💎 Platin' };
+  if (n >= 250000) return { icon: '🥇', name: 'Gold', label: '🥇 Gold' };
+  if (n >= 50000) return { icon: '🥈', name: 'Silber', label: '🥈 Silber' };
+  return { icon: '🥉', name: 'Bronze', label: '🥉 Bronze' };
+}
+
+export function getMarketCycle(state) {
+  const id = state?.engagement?.marketCycle || 'stable';
+  return MARKET_CYCLES.find((c) => c.id === id) || MARKET_CYCLES[1];
+}
+
+const FLASH_DEALS = [
+  { id: 'fd_leads', icon: '⚡', title: 'Flash-Deal: Messe-Restplätze', desc: '+18 Interessenten & +8 Hype für nur 1.200 €!', cost: 1200, apply: (s) => { s.demandFunnel = (s.demandFunnel || 0) + 18; s.hype = Math.min(100, (s.hype || 0) + 8); } },
+  { id: 'fd_fame', icon: '🏆', title: 'Flash-Deal: Podcast-Gastauftritt', desc: '+20 Ruhm & +6 Hype für nur 800 €!', cost: 800, apply: (s) => { s.engagement.fame = (s.engagement.fame || 0) + 20; s.hype = Math.min(100, (s.hype || 0) + 6); } },
+  { id: 'fd_know', icon: '📚', title: 'Flash-Deal: Masterclass-Restplatz', desc: '+4 Wissen & +5 Zufriedenheit für nur 600 €!', cost: 600, apply: (s) => { s.knowledge = (s.knowledge || 0) + 4; if (s.privateLife) s.privateLife.happiness = Math.min(100, (s.privateLife.happiness || 70) + 5); } }
+];
+
+export function processMarketCycleAndFlash(state) {
+  const e = state.engagement;
+  if (!e) return;
+  if (!e.marketCycle) e.marketCycle = 'stable';
+  if (!e.marketCycleLeft) e.marketCycleLeft = 6;
+  e.marketCycleLeft -= 1;
+  if (e.marketCycleLeft <= 0) {
+    const r = nextRandom(state);
+    e.marketCycle = r < 0.36 ? 'boom' : r < 0.78 ? 'stable' : 'crisis';
+    e.marketCycleLeft = 6 + Math.floor(nextRandom(state) * 6);
+    const cyc = getMarketCycle(state);
+    pushNews(state, `Konjunktur-Wetter ${cyc.icon}`, `Die Wirtschaft wechselt in die Phase „${cyc.name}“: ${cyc.desc}`);
+  }
+  // Boom gibt kleinen Nachfrage-Schwung
+  const hasBig = !state.lifecycle?.enabled || Boolean(state.lifecycle.hasBigCompany);
+  if (hasBig && e.marketCycle === 'boom' && state.customers > 0) {
+    state.demandFunnel = (state.demandFunnel || 0) + Math.max(2, Math.round(state.customers * 0.04));
+  }
+  // Flash-Deal alle 5 Monate (nur 1 Monat gültig!)
+  if (hasBig && state.month >= 4 && state.month % 5 === 0) {
+    const d = FLASH_DEALS[Math.floor(nextRandom(state) * FLASH_DEALS.length)];
+    e.flashDeal = { id: d.id, icon: d.icon, title: d.title, desc: d.desc, cost: d.cost, expiresMonth: state.month };
+  } else if (e.flashDeal && e.flashDeal.expiresMonth < state.month) {
+    e.flashDeal = null;
+  }
+}
+
+export function claimFlashDeal(state) {
+  const fd = state?.engagement?.flashDeal;
+  if (!fd) return { ok: false, message: 'Kein aktiver Flash-Deal.' };
+  if (state.cash < fd.cost) return { ok: false, message: `Du brauchst ${fd.cost.toLocaleString('de-DE')} € für diesen Flash-Deal.` };
+  const def = FLASH_DEALS.find((d) => d.id === fd.id);
+  if (!def) return { ok: false, message: 'Deal abgelaufen.' };
+  state.cash -= fd.cost;
+  def.apply(state);
+  state.engagement.flashDeal = null;
+  return { ok: true, message: `⚡ ${def.title} geschnappt! (${def.desc})` };
+}
+
+export function claimDailyCheckin(state, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!state?.engagement || !storage) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    if (storage.getItem('gruenderwerk_checkin_day') === today) return null;
+    storage.setItem('gruenderwerk_checkin_day', today);
+    state.engagement.fame = (state.engagement.fame || 0) + 10;
+    return { fame: 10, day: today };
+  } catch {
+    return null;
+  }
+}

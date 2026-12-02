@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '11.0.0');
+  assert.equal(info.currentVersion, '12.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -940,4 +940,66 @@ test('v11.0 Erweiterungen: Jahrhundert-Epochen, Stammbaum, Sieg-Ziele, Logistik-
   const dyn = { familyTree: [] };
   recordFamilyTreeMember(gLog, dyn);
   assert.equal(dyn.familyTree.length, 1);
+});
+
+test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo & Changelog', async () => {
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createMultiplayerStore } = await import('../bin/multiplayer.mjs');
+  const { getFlowMultiplier, initEngagement } = await import('../public/js/engagement.js');
+  const { getPrestigeLeague, getMarketCycle, claimFlashDeal, claimDailyCheckin } = await import('../public/js/expansions.js');
+  const { CURRENT_APP_VERSION, RELEASE_NOTES } = await import('../public/js/changelog.js');
+
+  // 1) Multiplayer-Store: 2 Spieler registrieren, Koop-Firma gründen, beitreten, handeln, chatten
+  const store = createMultiplayerStore(join(tmpdir(), `gw-mp-test-${Date.now()}.json`));
+  const u1 = await store.register({ username: 'Alice', password: 'secret1', avatar: '🦊' });
+  assert.equal(u1.ok, true);
+  assert.ok(u1.token);
+
+  const u2 = await store.register({ username: 'Bob', password: 'secret2', avatar: '🦁' });
+  assert.equal(u2.ok, true);
+
+  const badLogin = await store.login({ username: 'Alice', password: 'wrong' });
+  assert.equal(badLogin.ok, false);
+
+  const goodLogin = await store.login({ username: 'Alice', password: 'secret1' });
+  assert.equal(goodLogin.ok, true);
+
+  const coop = await store.createCoop(u1.token, { name: 'NordAllianz', ideaId: 'logistik-spedition', initialDeposit: 10000 });
+  assert.equal(coop.ok, true);
+  assert.ok(coop.coop.joinCode.startsWith('COOP-'));
+
+  const joined = await store.joinCoop(u2.token, { joinCode: coop.coop.joinCode, deposit: 5000 });
+  assert.equal(joined.ok, true);
+  assert.equal(joined.coop.members.length, 2);
+  assert.equal(joined.coop.cash, 15000);
+
+  const act = await store.coopAction(u2.token, { coopId: coop.coop.id, action: 'campaign' });
+  assert.equal(act.ok, true);
+  assert.equal(act.coop.cash, 7000);
+
+  const msg = await store.sendMessage(u1.token, { channel: `coop:${coop.coop.id}`, text: 'Willkommen im Team, Bob!' });
+  assert.equal(msg.ok, true);
+  const inbox = await store.listMessages(u2.token, `coop:${coop.coop.id}`);
+  assert.equal(inbox.ok, true);
+  assert.equal(inbox.messages.length, 1);
+  assert.equal(inbox.messages[0].text, 'Willkommen im Team, Bob!');
+
+  // 2) Suchtfaktor-Turbo: Flow-Combo, Prestige-Liga, Konjunktur, Flash-Deal, Check-in & Changelog
+  const g = createNewGame({ mode: 'ceo', founderName: 'Alice', companyName: 'Test AG', ideaId: 'bitcoin-mining', archetypeId: 'visionary', groupCode: 'TURBO' });
+  initEngagement(g);
+  g.engagement.streak = 6;
+  assert.equal(getFlowMultiplier(g), 1.5);
+  assert.equal(getPrestigeLeague(1500000).name, 'Platin');
+  assert.ok(getMarketCycle(g).icon);
+  g.cash = 5000;
+  g.engagement.flashDeal = { id: 'fd_fame', icon: '🏆', title: 'Flash', desc: 'Test', cost: 800, expiresMonth: g.month };
+  assert.equal(claimFlashDeal(g).ok, true);
+  assert.equal(g.cash, 4200);
+  const mockStore = new Map();
+  const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
+  assert.equal(claimDailyCheckin(g, stObj).fame, 10);
+  assert.equal(claimDailyCheckin(g, stObj), null);
+  assert.equal(CURRENT_APP_VERSION, '12.0.0');
+  assert.ok(RELEASE_NOTES.length >= 3);
 });

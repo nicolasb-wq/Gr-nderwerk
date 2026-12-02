@@ -20,7 +20,8 @@ function ensureCtx() {
   return audioCtx;
 }
 
-export function playTone(type = 'click') {
+export function playTone(type = 'click', streak = 0) {
+  const pitch = 1 + Math.min(0.35, Math.max(0, Number(streak) || 0) * 0.035);
   const ctx = ensureCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -44,9 +45,9 @@ export function playTone(type = 'click') {
     playNote(440, now, 0.08, 'triangle', 0.05);
     playNote(660, now + 0.06, 0.11, 'triangle', 0.05);
   } else if (type === 'month') {
-    playNote(392, now, 0.1, 'sine', 0.06);
-    playNote(494, now + 0.08, 0.1, 'sine', 0.06);
-    playNote(587, now + 0.16, 0.18, 'sine', 0.07);
+    playNote(392 * pitch, now, 0.1, 'sine', 0.06);
+    playNote(494 * pitch, now + 0.08, 0.1, 'sine', 0.06);
+    playNote(587 * pitch, now + 0.16, 0.18, 'sine', 0.07);
   } else if (type === 'warn') {
     playNote(240, now, 0.14, 'sawtooth', 0.04);
     playNote(195, now + 0.12, 0.18, 'sawtooth', 0.04);
