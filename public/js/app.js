@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=16.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=17.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -286,6 +286,16 @@ import {
   ensureTaxOffice,
   runTaxOfficeAction
 } from './legal_and_tax.js';
+import {
+  LIFE_RIBBONS,
+  LICENSES_CATALOG,
+  ensureBitlife,
+  evaluateLifeRibbons,
+  performBitlifeAction,
+  ensureCraftOps,
+  computeCraftMonthly,
+  performCraftOpAction
+} from './bitlife_pack.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -374,8 +384,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '16.0.0',
-    latestVersion: '16.0.0',
+    currentVersion: '17.0.0',
+    latestVersion: '17.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1439,6 +1449,55 @@ function renderSectorOpsCard(g) {
       </div>
     </div>`;
   }
+  const craft = ensureCraftOps(g);
+  const craftInc = computeCraftMonthly(g);
+  if (g.ideaId === 'frisoer-salon' && craft?.salon) {
+    const sl = craft.salon;
+    return `<div class="sector-ops-card">
+      <div class="sector-ops-head"><strong>✂️ Salon-Leitstand · ${sl.branches} Filiale(n) · ${sl.chairs} Stühle</strong><span class="sector-ops-kpi">Ertrag: <strong class="pos">+${formatEUR(craftInc)}/M.</strong></span></div>
+      <div class="sector-ops-actions">
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="salon_chair">✂️ +Bedienstuhl (-4,5k €)</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="salon_branch">🏪 +Filiale (-32k €)</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="salon_products" ${sl.productLine ? 'disabled' : ''}>🧴 ${sl.productLine ? 'Pflegeserie ✅' : 'Pflegeserie (-8,5k €)'}</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="salon_booking" ${sl.onlineBooking ? 'disabled' : ''}>📱 ${sl.onlineBooking ? 'Online-Buchung ✅' : 'Online-Buchung (-2,8k €)'}</button>
+      </div>
+    </div>`;
+  }
+  if (g.ideaId === 'autohandel' && craft?.autohandel) {
+    const au = craft.autohandel;
+    return `<div class="sector-ops-card">
+      <div class="sector-ops-head"><strong>🚗 Autohaus-Platz · ${au.carsInStock} Fahrzeuge im Bestand</strong><span class="sector-ops-kpi">Ertrag: <strong class="pos">+${formatEUR(craftInc)}/M.</strong></span></div>
+      <div class="sector-ops-actions">
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="auto_buy_lot">🚗 +2 Leasing-Rückläufer (-18k €)</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="auto_detail" ${au.detailingHall ? 'disabled' : ''}>✨ ${au.detailingHall ? 'Aufbereitungs-Halle ✅' : 'Aufbereitung (-22k €)'}</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="auto_finance" ${au.financePartner ? 'disabled' : ''}>🏦 ${au.financePartner ? 'Bank-Partner ✅' : 'Finanzierung (-9,5k €)'}</button>
+      </div>
+    </div>`;
+  }
+  if (g.ideaId === 'taxi-zentrale' && craft?.taxi) {
+    const tx = craft.taxi;
+    return `<div class="sector-ops-card">
+      <div class="sector-ops-head"><strong>🚕 Taxi-Zentrale · ${tx.eTaxis} E-Taxis &amp; Konzessionen</strong><span class="sector-ops-kpi">Ertrag: <strong class="pos">+${formatEUR(craftInc)}/M.</strong></span></div>
+      <div class="sector-ops-actions">
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="taxi_buy">🚕 +E-Taxi &amp; Konzession (-21k €)</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="taxi_health" ${tx.healthContract ? 'disabled' : ''}>🏥 ${tx.healthContract ? 'Krankenkassen ✅' : 'Krankenkassen-Vertrag (-11k €)'}</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="taxi_app" ${tx.ownApp ? 'disabled' : ''}>📱 ${tx.ownApp ? 'Eigene App ✅' : 'Buchungs-App (-14k €)'}</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="taxi_vip" ${tx.vipFleet ? 'disabled' : ''}>🥂 ${tx.vipFleet ? 'VIP-Chauffeur ✅' : 'VIP-Sparte (-26k €)'}</button>
+      </div>
+    </div>`;
+  }
+  if (g.ideaId === 'landwirtschaft' && craft?.farm) {
+    const fm = craft.farm;
+    return `<div class="sector-ops-card">
+      <div class="sector-ops-head"><strong>🚜 Sonnenhof-Leitstand · ${fm.hectares} ha Acker · ${fm.gpsTractors} GPS-Traktor(en)</strong><span class="sector-ops-kpi">Ertrag: <strong class="pos">+${formatEUR(craftInc)}/M.</strong></span></div>
+      <div class="sector-ops-actions">
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="farm_land">🌾 +15 ha pachten (-16k €)</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="farm_tractor">🚜 +GPS-Traktor (-24k €)</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="farm_shop" ${fm.farmShop ? 'disabled' : ''}>🧺 ${fm.farmShop ? 'Hofladen ✅' : 'Hofladen & Abo (-12k €)'}</button>
+        <button type="button" class="btn-soft" data-action="craft-op" data-op="farm_pv" ${fm.agriPv ? 'disabled' : ''}>☀️ ${fm.agriPv ? 'Agri-PV & Biogas ✅' : 'Agri-PV/Biogas (-29k €)'}</button>
+      </div>
+    </div>`;
+  }
   return '';
 }
 
@@ -1688,6 +1747,7 @@ function renderPrivateLifeView(g, m) {
             <button type="button" class="seg-btn ${tab === 'family' ? 'active' : ''}" data-action="priv-tab" data-tab="family">❤️ Familie &amp; Tiere</button>
             <button type="button" class="seg-btn ${tab === 'lifestyle' ? 'active' : ''}" data-action="priv-tab" data-tab="lifestyle">💪 Alltag, Hobbys &amp; Reisen</button>
             <button type="button" class="seg-btn ${tab === 'wealth' ? 'active' : ''}" data-action="priv-tab" data-tab="wealth">💰 ETF, Besitz &amp; Erbe</button>
+            <button type="button" class="seg-btn ${tab === 'bitlife' ? 'active' : ''}" data-action="priv-tab" data-tab="bitlife">🎭 BitLife, Lizenzen &amp; Ribbons</button>
             <span class="mini-stat ${d.stress >= 75 ? 'streak' : ''}" style="margin-left:auto;" title="Privates Stress-Barometer (unter 70 halten!)">🧠 Stress: ${Math.round(d.stress)}%</span>
           </div>`;
         })()}
@@ -1972,6 +2032,72 @@ function renderPrivateDeepSubTab(g, tab) {
             return `<div style="padding:6px 8px;border-radius:9px;font-size:0.76rem;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};border:1px solid ${done ? '#6ee7b7' : 'var(--border-light)'};">${done ? '✅' : bl.icon} ${esc(bl.name)}</div>`;
           }).join('')}
         </div>
+      </div>
+    </div>`;
+  }
+
+  if (tab === 'bitlife') {
+    const bl = ensureBitlife(g);
+    const ribbons = evaluateLifeRibbons(g);
+    const resC = WORLD_COUNTRIES.find((c) => c.id === bl.residenceCountry) || WORLD_COUNTRIES[0];
+    const healthVal = g.lifecycle?.enabled ? Math.round(g.lifecycle.health || 80) : Math.max(20, 100 - Math.round(d.stress * 0.6));
+    return `<div class="room-columns">
+      <div class="white-panel">
+        <h3 style="margin-top:0;">🎭 Charakter-Werte, Arzt, Promi &amp; Gericht</h3>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;text-align:center;">
+          <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">❤️ Gesund.<br/><strong>${healthVal}%</strong></div>
+          <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">😊 Glück<br/><strong>${Math.round(life.happiness)}%</strong></div>
+          <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">🧠 Wissen<br/><strong>${g.knowledge || 0}</strong></div>
+          <div style="padding:7px;border-radius:10px;background:var(--surface-soft);">✨ Ruf<br/><strong>${Math.round(g.hype || 0)}</strong></div>
+        </div>
+
+        ${bl.pendingLawsuit ? `<div style="padding:10px 12px;border-radius:12px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;margin-bottom:10px;">
+          <strong>⚖️ Offener Gerichtsprozess: ${esc(bl.pendingLawsuit.title)}</strong> (Strafe: ${formatEUR(bl.pendingLawsuit.penalty)})
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="btn-soft" data-action="bitlife-act" data-op="resolve-lawsuit" data-arg="settle">🤝 Vergleich (-${formatCompactEUR(Math.round(bl.pendingLawsuit.penalty * 0.4))})</button>
+            <button type="button" class="btn-soft" data-action="bitlife-act" data-op="resolve-lawsuit" data-arg="public">⚖️ Pflichtanwalt (-1,2k €)</button>
+            <button type="button" class="btn-primary" data-action="bitlife-act" data-op="resolve-lawsuit" data-arg="star-lawyer">🏛️ Star-Kanzlei (-6k € · 84 % Sieg!)</button>
+          </div>
+        </div>` : ''}
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          <button type="button" class="btn-soft" data-action="bitlife-act" data-op="doctor-check">🩺 Arzt-Checkup (-140 €)</button>
+          <button type="button" class="btn-soft" data-action="bitlife-act" data-op="doctor-reha">🏥 Reha-Kur (-950 €)</button>
+          <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="bitlife-act" data-op="fame-book">📖 Buch schreiben (+650 €/M.)</button>
+          <button type="button" class="btn-soft" style="border-color:#7c3aed;color:#5b21b6;" data-action="bitlife-act" data-op="fame-tv">📺 TV-Talkshow (+1.800 €)</button>
+          <button type="button" class="btn-soft" style="border-color:#dc2626;color:#b91c1c;" data-action="bitlife-act" data-op="gray-deal">🕶️ Grauzonen-Deal (+14k € · Risiko!)</button>
+        </div>
+
+        <h3 style="margin:10px 0 6px;">🌍 Auswandern (Wohnsitz: ${resC.emoji} ${esc(resC.name)})</h3>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px;">
+          ${WORLD_COUNTRIES.map((c) => `<button type="button" class="btn-soft" style="padding:4px 8px;font-size:0.74rem;${c.id === bl.residenceCountry ? 'background:#059669;color:#fff;' : ''}" data-action="bitlife-act" data-op="emigrate" data-arg="${c.id}">${c.emoji} ${esc(c.name)}</button>`).join('')}
+        </div>
+
+        <h3 style="margin:10px 0 6px;">🪪 Führerscheine &amp; Lizenzen (${bl.licenses.length}/${LICENSES_CATALOG.length})</h3>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${LICENSES_CATALOG.map((lic) => {
+            const has = bl.licenses.includes(lic.id);
+            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:10px;background:${has ? '#ecfdf5' : 'var(--surface-soft)'};border:1px solid ${has ? '#6ee7b7' : 'var(--border-light)'};font-size:0.78rem;">
+              <div><strong>${lic.icon} ${esc(lic.name)}</strong><div style="font-size:0.72rem;color:var(--text-muted);">${esc(lic.desc)}</div></div>
+              ${has ? '<span class="perk-owned-badge">✅ Bestanden</span>' : `<button type="button" class="btn-soft" data-action="bitlife-act" data-op="buy-license" data-arg="${lic.id}">-${formatCompactEUR(lic.cost)}</button>`}
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="white-panel">
+        <h3 style="margin-top:0;">🎗️ Lebens-Ribbons (${ribbons.length}/${LIFE_RIBBONS.length})</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px;">
+          ${LIFE_RIBBONS.map((r) => {
+            const got = bl.ribbons.includes(r.id);
+            return `<span class="album-pill ${got ? 'got' : 'locked'}">${got ? `${r.icon} ${esc(r.name)}` : '🔒 ???'}</span>`;
+          }).join('')}
+        </div>
+
+        <h3 style="margin:10px 0 6px;">📜 Lebens-Timeline (${bl.timeline.length} Stationen)</h3>
+        ${bl.timeline.length === 0
+          ? `<p style="font-size:0.82rem;color:var(--text-muted);">Deine großen Lebens-Meilensteine werden hier automatisch chronologisch gesammelt.</p>`
+          : `<div style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;">${bl.timeline.map((t) => `<div style="padding:6px 9px;border-radius:9px;background:var(--surface-soft);font-size:0.78rem;"><strong>Mon. ${t.month} · ${t.emoji}</strong> ${esc(t.text)}</div>`).join('')}</div>`}
       </div>
     </div>`;
   }
@@ -5899,6 +6025,20 @@ document.addEventListener('click', async (e) => {
         saveGame();
       }
       render();
+      break;
+    case 'craft-op':
+      if (ui.game) {
+        const res = performCraftOpAction(ui.game, el.dataset.op);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action'); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'bitlife-act':
+      if (ui.game) {
+        const res = performBitlifeAction(ui.game, el.dataset.op, el.dataset.arg);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action'); saveGame(); showToast(res.message); render(); }
+      }
       break;
     case 'switch-legal-form':
       if (ui.game) {

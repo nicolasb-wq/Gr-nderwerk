@@ -9,6 +9,7 @@ import { ensureMasterplan, processMasterplanMonth } from './masterplan.js';
 import { ensurePrivateDeep, processPrivateDeepMonth } from './privatelife_deep.js';
 import { ensureGlobalEmpire, processGlobalEmpireMonth } from './global_empire.js';
 import { ensureTaxOffice, processTaxOfficeMonth } from './legal_and_tax.js';
+import { ensureBitlife, ensureCraftOps, processBitlifeMonth } from './bitlife_pack.js';
 
 export const ONBOARDING_STEPS = [
   { id: 'month', icon: '🗓️', label: 'Schließe deinen ersten Monat ab', reward: 500 },
@@ -179,6 +180,7 @@ export function processEngagementAfterMonth(state, before) {
   processPrivateDeepMonth(state, report);
   processGlobalEmpireMonth(state, report);
   processTaxOfficeMonth(state);
+  processBitlifeMonth(state);
   maybeTriggerSeasonEvent(state, report);
   processDramaAfterMonth(state, report);
 
@@ -222,6 +224,8 @@ export function initEngagement(state) {
   ensurePrivateDeep(state);
   ensureGlobalEmpire(state);
   ensureTaxOffice(state);
+  ensureBitlife(state);
+  ensureCraftOps(state);
   initDrama(state);
 }
 

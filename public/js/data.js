@@ -379,6 +379,62 @@ export const STARTUP_IDEAS = [
     multiple: 16.0,
     ratings: { kosten: 5, wachstum: 5, impact: 4, risiko: 5 },
     desc: 'Allgemeine humanoide Arbeits- und Haushaltsroboter gekoppelt mit gigantischen KI-Supercomputern.'
+  },
+  {
+    id: 'frisoer-salon',
+    name: 'Frisör-Salon & Beauty-Kette',
+    defaultCompany: 'SchnittWerk Salon',
+    emoji: '✂️',
+    rivalName: 'KammKonzern GmbH',
+    rivalBoss: 'Sandro Stylo',
+    fairPrice: 58,
+    varCostPct: 0.26,
+    fixedBase: 950,
+    multiple: 6.0,
+    ratings: { kosten: 2, wachstum: 3, impact: 3, risiko: 2 },
+    desc: 'Moderner Meister-Salon mit Bedienstühlen, Online-Buchung, eigener Pflegeserie und Filial-Expansion.'
+  },
+  {
+    id: 'autohandel',
+    name: 'Autohändler & Autohaus',
+    defaultCompany: 'MotorMarkt Autohaus',
+    emoji: '🚗',
+    rivalName: 'BlechKönig Cars',
+    rivalBoss: 'Ralf Tachostand',
+    fairPrice: 185,
+    varCostPct: 0.42,
+    fixedBase: 1850,
+    multiple: 7.5,
+    ratings: { kosten: 4, wachstum: 4, impact: 2, risiko: 4 },
+    desc: 'Gebraucht- & E-Auto-Handel mit eigener Aufbereitung, Finanzierungs-Provisionen und Gewährleistungs-Management.'
+  },
+  {
+    id: 'taxi-zentrale',
+    name: 'Taxi- & Chauffeur-Zentrale',
+    defaultCompany: 'StadtBlitz Mobility',
+    emoji: '🚕',
+    rivalName: 'AppFahrt Global',
+    rivalBoss: 'Lukas Surge',
+    fairPrice: 68,
+    varCostPct: 0.36,
+    fixedBase: 1200,
+    multiple: 6.5,
+    ratings: { kosten: 3, wachstum: 4, impact: 3, risiko: 3 },
+    desc: 'E-Taxi-Flotte mit Konzessionen, Krankenkassen-Verträgen, eigener Buchungs-App und VIP-Flughafentransfer.'
+  },
+  {
+    id: 'landwirtschaft',
+    name: 'Landwirt & Moderner Agrarbetrieb',
+    defaultCompany: 'Sonnenhof Agrar',
+    emoji: '🚜',
+    rivalName: 'AgroRiese Holding',
+    rivalBoss: 'Heinrich Gülletank',
+    fairPrice: 92,
+    varCostPct: 0.32,
+    fixedBase: 1350,
+    multiple: 8.0,
+    ratings: { kosten: 4, wachstum: 4, impact: 5, risiko: 3 },
+    desc: 'Bio-Ackerbau mit GPS-Traktoren, eigenem Hofladen, Abo-Kisten und Agri-PV / Biogasanlage.'
   }
 ];
 

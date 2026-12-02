@@ -7,6 +7,7 @@ export function getSectorType(ideaId) {
   if (ideaId === 'proptech-living') return 'immo_operator';
   if (ideaId === 'logistik-spedition') return 'logistics';
   if (ideaId === 'bitcoin-mining') return 'bitcoin_mining';
+  if (['frisoer-salon', 'autohandel', 'taxi-zentrale', 'landwirtschaft'].includes(ideaId)) return ideaId;
   if (['energie-netz', 'mehrweg-netz', 'kultur-food', 'pflege-sensorik', 'orbital-space', 'ev-gigafactory', 'neuro-link', 'tunnel-mobility', 'humanoid-ai'].includes(ideaId)) {
     return 'hardware_green';
   }
@@ -593,6 +594,75 @@ export function getSectorLabels(ideaId) {
         b2b: '🤝 Stadtwerke, Windparks & B2B-Hosting',
         retention: '❄️ 99,8 %-Uptime & transparente Abrechnung'
       }
+    };
+  }
+
+  if (ideaId === 'frisoer-salon') {
+    return {
+      isImmo: false, customerNoun: 'Stammkundschaft', priceNoun: 'Schnitt-/Paketpreis', productNoun: 'Salon- & Styling-Stufe', capacityNoun: 'Stuhl-Kapazität',
+      rooms: {
+        chef: { name: 'Salon-Leitung & Preise', sub: 'Paketpreise & Auslastung' },
+        scale: { name: 'Filial- & Stuhl-Ausbau', sub: 'Neue Standorte' },
+        studio: { name: 'Style- & Social-PR', sub: 'Vorher-Nachher-Videos' },
+        lab: { name: 'Pflegeserie & Technik', sub: 'Eigene Produkte & Bio-Farben' },
+        hype: { name: 'Online-Buchung & Werbung', sub: 'No-Show-Schutz & Bewertungen' },
+        people: { name: 'Stylisten- & Meister-Team', sub: 'Meisterbrief & Ausbildung' },
+        cafe: { name: 'Salon-Lounge & Kaffee', sub: 'Stammkunden-Pflege' },
+        impact: { name: 'Bio-Salon & Nachhaltigkeit', sub: 'Naturkosmetik & Ökostrom' },
+        bank: { name: 'Kasse, Steuer & Kanzlei', sub: 'TSE-Kasse & Finanzamt' }
+      },
+      labMethods: null, roles: null, channels: null
+    };
+  }
+  if (ideaId === 'autohandel') {
+    return {
+      isImmo: false, customerNoun: 'Fahrzeug-Käufer', priceNoun: 'Marge / Service-Satz', productNoun: 'Autohaus-Qualität', capacityNoun: 'Stellplatz-Kapazität',
+      rooms: {
+        chef: { name: 'Einkauf & Kalkulation', sub: 'Standzeit & Marge' },
+        scale: { name: 'Hof- & Filial-Ausbau', sub: 'Mehr Stellplätze & E-Lader' },
+        studio: { name: 'Probefahrt- & Video-PR', sub: 'Fahrzeug-Präsentation' },
+        lab: { name: 'Aufbereitung & Werkstatt', sub: 'Smart-Repair & Dekra-Check' },
+        hype: { name: 'Auto-Portale & Inserate', sub: '360°-Fotos & Finanzierung' },
+        people: { name: 'Verkaufs- & Werkstatt-Team', sub: 'Kfz-Meister & Berater' },
+        cafe: { name: 'Kunden-Lounge & Übergabe', sub: 'Weiterempfehlung & Service' },
+        impact: { name: 'E-Mobilität & Wallbox-Park', sub: 'Gebrauchte E-Autos & Solar' },
+        bank: { name: 'Einkaufs-Finanzierung & Bank', sub: 'Händler-Kredit & Steuern' }
+      },
+      labMethods: null, roles: null, channels: null
+    };
+  }
+  if (ideaId === 'taxi-zentrale') {
+    return {
+      isImmo: false, customerNoun: 'Stammfahrgäste & Firmen', priceNoun: 'Fahrt-Tarif / Pauschale', productNoun: 'Flotten- & App-Qualität', capacityNoun: 'Fahrzeug-Kapazität',
+      rooms: {
+        chef: { name: 'Zentrale & Disposition', sub: 'Schichten & Tarife' },
+        scale: { name: 'Konzessionen & Regionen', sub: 'Flughafen & Nachbarstädte' },
+        studio: { name: 'Hotel- & Messe-PR', sub: 'VIP-Partnerschaften' },
+        lab: { name: 'Buchungs-App & E-Flotte', sub: 'Fiskaltaxameter & Schnellladen' },
+        hype: { name: 'Firmenkunden & Kassen', sub: 'Krankenfahrten & Business' },
+        people: { name: 'Fahrer- & Schicht-Team', sub: 'P-Schein & Servicequalität' },
+        cafe: { name: 'Fahrer-Treff & Dialog', sub: 'Zufriedenheit & Pünktlichkeit' },
+        impact: { name: '100 % E-Taxi-Flotte', sub: 'Emissionsfrei in der Stadt' },
+        bank: { name: 'Leasing, Versicherung & Kanzlei', sub: 'Konzessions-Finanzierung' }
+      },
+      labMethods: null, roles: null, channels: null
+    };
+  }
+  if (ideaId === 'landwirtschaft') {
+    return {
+      isImmo: false, customerNoun: 'Abo-Kisten & Händler', priceNoun: 'Ernte- / Kistenpreis', productNoun: 'Hof- & Boden-Qualität', capacityNoun: 'Hektar- & Lagerkapazität',
+      rooms: {
+        chef: { name: 'Hof-Steuerung & Anbauplan', sub: 'Fruchtfolge & Preise' },
+        scale: { name: 'Flächen- & Pacht-Ausbau', sub: 'Neue Hektar & Gewächshäuser' },
+        studio: { name: 'Hof-Fest & Direkt-PR', sub: 'Tag des offenen Hofes' },
+        lab: { name: 'GPS-Agrartechnik & Zucht', sub: 'Präzisions-Saat & Drohnen' },
+        hype: { name: 'Hofladen & Abo-Kisten', sub: 'Direktvermarktung & Supermärkte' },
+        people: { name: 'Hof- & Ernte-Team', sub: 'Agrarwirte & Saisonkräfte' },
+        cafe: { name: 'Hofladen-Café', sub: 'Regionale Stammkunden' },
+        impact: { name: 'Bio-Anbau, Agri-PV & Biogas', sub: 'Humusaufbau & grüne Energie' },
+        bank: { name: 'Agrar-Förderung & Kanzlei', sub: 'EU-Prämien, Pacht & Steuern' }
+      },
+      labMethods: null, roles: null, channels: null
     };
   }
 

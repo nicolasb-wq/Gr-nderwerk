@@ -269,6 +269,65 @@ const DRAMA_EVENTS = [
     })
   },
   {
+    id: 'salon-wedding-rush',
+    kind: 'luck',
+    when: (s) => hasBigCo(s) && s.ideaId === 'frisoer-salon',
+    build: () => ({
+      emoji: '✂️', category: 'Salon-Highlight', title: 'Große Promi-Hochzeit bucht deinen kompletten Salon!',
+      description: 'Braut, Familie und 14 Gäste wollen Styling & Pflege — inklusive Social-Media-Erwähnung.',
+      choices: [
+        { label: '✨ Exklusiv-Tag öffnen (+3.200 €)', text: 'Traumhafte Fotos gehen lokal viral! Neue Stammkunden buchen wochenlang im Voraus.', fx: { cash: 3200, hype: 14, customersAdd: 12, fame: 15 } },
+        { label: '📅 Reguläre Kunden vorziehen', text: 'Deine treuen Stammkunden danken es dir mit hoher Loyalität.', fx: { happiness: 6, fame: 5 } }
+      ]
+    })
+  },
+  {
+    id: 'auto-warranty-claim',
+    kind: 'crisis',
+    when: (s) => hasBigCo(s) && s.ideaId === 'autohandel',
+    build: (s) => {
+      const cost = money(s, 3200);
+      return {
+        emoji: '🚗', category: 'Autohaus · Gewährleistung', title: 'Kunde meldet Getriebeschaden nach 4 Monaten!',
+        description: 'Bei einem verkauften Gebrauchtwagen greift die gesetzliche Sachmängelhaftung.',
+        choices: [
+          { label: `🔧 Kulant in eigener Werkstatt reparieren (-${eur(cost)})`, text: 'Der Kunde ist begeistert von deiner Fairness und schreibt eine 5-Sterne-Bewertung!', fx: { cash: -cost, hype: 8, fame: 10 } },
+          { label: '⚖️ Gutachten anfordern & streiten (Risiko)', gamble: { chance: 0.45,
+            win: { text: 'Das Gutachten bestätigt Verschleiß — keine Zahlung nötig.', fx: { knowledge: 1 } },
+            lose: { text: 'Du verlierst den Streit und zahlst Reparatur + Anwaltskosten!', fx: { cash: -Math.round(cost * 1.8), hype: -10 } } } }
+        ]
+      };
+    }
+  },
+  {
+    id: 'taxi-mega-fair',
+    kind: 'luck',
+    when: (s) => hasBigCo(s) && s.ideaId === 'taxi-zentrale',
+    build: () => ({
+      emoji: '🚕', category: 'Taxi-Zentrale · Boom', title: 'Internationale Messe & Stadion-Konzert am selben Wochenende!',
+      description: 'Die ganze Stadt sucht dringend Taxis und Flughafen-Shuttles.',
+      choices: [
+        { label: '⚡ Volle Sonderschicht fahren (+4.200 €)', text: 'Rekord-Wochenende! Zwei Top-Hotels schließen direkt Rahmenverträge mit dir ab.', fx: { cash: 4200, customersAdd: 10, hype: 10, fame: 12 } },
+        { label: '🤝 Normale Schichten & Team schonen', text: 'Guter Umsatz und entspannte Fahrer.', fx: { cash: 1800, happiness: 5 } }
+      ]
+    })
+  },
+  {
+    id: 'farm-weather-harvest',
+    kind: 'dilemma',
+    when: (s) => hasBigCo(s) && s.ideaId === 'landwirtschaft',
+    build: () => ({
+      emoji: '🚜', category: 'Agrar · Erntezeit', title: 'Goldener Herbst — Rekordernte steht auf den Feldern!',
+      description: 'Die Bio-Qualität ist spitze, aber in 48 Stunden zieht ein Gewitter auf.',
+      choices: [
+        { label: '🌾 Nachtschicht mit Lohn-Mähdrescher (-1.800 €)', text: 'Alles trocken eingebracht! Regional-Supermärkte zahlen Spitzenpreise (+6.500 €).', fx: { cash: 4700, hype: 8, fame: 14 } },
+        { label: '🍀 Mit eigenen Maschinen auf gutes Wetter hoffen (Risiko)', gamble: { chance: 0.55,
+          win: { text: 'Das Gewitter zieht vorbei — volle Rekordernte ohne Extrakosten (+6.500 €)!', fx: { cash: 6500, happiness: 8, fame: 15 } },
+          lose: { text: 'Hagel schlägt ein Teil der Ernte nieder (-2.500 €).', fx: { cash: -2500, happiness: -6 } } } }
+      ]
+    })
+  },
+  {
     id: 'lucky-find',
     kind: 'luck',
     when: (s) => !hasBigCo(s),

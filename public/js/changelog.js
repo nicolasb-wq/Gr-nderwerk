@@ -1,7 +1,16 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '16.0.0';
+export const CURRENT_APP_VERSION = '17.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '17.0.0',
+    title: 'BitLife-20-Paket & 4 neue Branchen (Frisör, Autohändler, Taxi, Landwirt)',
+    highlights: [
+      '✂️ Frisör-Salon, 🚗 Autohändler, 🚕 Taxi-Zentrale & 🚜 Landwirt — alle 4 mit eigenen Räumen, Events & Spezial-Cockpits (jetzt 25 Branchen!)',
+      '🎭 Neuer Privatleben-Tab „BitLife & Lizenzen“: 18 Lebens-Ribbons, Lebens-Timeline, 4 Charakter-Grundwerte & 5 Führerscheine/Lizenzen (inkl. Privatpilot & Meisterbrief)',
+      '🌍 Auswandern in alle 11 Länder, 🩺 Arzt & Reha-Kur, 🌟 Buch-Tantiemen & TV-Talkshows sowie 🕶️ Grauzonen-Deals mit ⚖️ Anwalt & Gericht'
+    ]
+  },
   {
     version: '16.0.0',
     title: 'Jahres-Vorspulen (1J–10J), Finanzamt-Prüfungen & alle 13 Gesellschaftsformen',

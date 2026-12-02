@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '16.0.0');
+  assert.equal(info.currentVersion, '17.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,7 +1000,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '16.0.0');
+  assert.equal(CURRENT_APP_VERSION, '17.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1206,4 +1206,38 @@ test('v16.0 Jahres-Vorspulen (bis 10J), alle 13 Gesellschaftsformen & Finanzamt-
   const res = advanceMonthsBatch(g, 120);
   assert.ok(res.monthsAdvanced >= 1);
   assert.ok(g.month > startMonth);
+});
+
+test('v17.0 BitLife-20-Paket & 4 neue Branchen (Frisör, Autohandel, Taxi, Landwirt)', async () => {
+  const { performBitlifeAction, performCraftOpAction, evaluateLifeRibbons, LIFE_RIBBONS } = await import('../public/js/bitlife_pack.js');
+  const { initEngagement } = await import('../public/js/engagement.js');
+
+  assert.equal(LIFE_RIBBONS.length, 18);
+  assert.ok(STARTUP_IDEAS.length >= 25, 'Mindestens 25 Branchen');
+
+  for (const [id, op] of [['frisoer-salon', 'salon_chair'], ['autohandel', 'auto_buy_lot'], ['taxi-zentrale', 'taxi_buy'], ['landwirtschaft', 'farm_land']]) {
+    const g = createNewGame({ mode: 'ceo', founderName: 'Craft', companyName: id, ideaId: id, archetypeId: 'visionary', groupCode: `CR-${id}` });
+    g.cash = 100000;
+    initEngagement(g);
+    assert.equal(performCraftOpAction(g, op).ok, true, `Spezial-Cockpit ${id}/${op}`);
+    assert.ok(getSectorLabels(id).rooms.chef.name.length > 3);
+  }
+
+  // BitLife-Aktionen testen
+  const gB = createNewGame({ mode: 'casual', founderName: 'Bit', companyName: 'Bit AG', ideaId: 'frisoer-salon', archetypeId: 'visionary', groupCode: 'BIT17' });
+  gB.privateLife.savings = 50000;
+  gB.cash = 50000;
+  initEngagement(gB);
+  gB.engagement.fame = 40;
+  assert.equal(performBitlifeAction(gB, 'buy-license', 'ppl').ok, true);
+  assert.equal(performBitlifeAction(gB, 'doctor-check').ok, true);
+  assert.equal(performBitlifeAction(gB, 'emigrate', 'ch').ok, true);
+  assert.equal(performBitlifeAction(gB, 'fame-book').ok, true);
+  assert.equal(performBitlifeAction(gB, 'fame-tv').ok, true);
+  assert.equal(performBitlifeAction(gB, 'gray-deal').ok, true);
+  if (gB.bitlife.pendingLawsuit) {
+    assert.equal(performBitlifeAction(gB, 'resolve-lawsuit', 'star-lawyer').ok, true);
+  }
+  const ribs = evaluateLifeRibbons(gB);
+  assert.ok(ribs.some((r) => r.id === 'rib_pilot') && ribs.some((r) => r.id === 'rib_expat'));
 });
