@@ -55,6 +55,7 @@ import {
   getHardwareTier,
   getSoftwareTier
 } from './v18_realism.js';
+import { checkSectorQualification } from './v19_features.js';
 import { isRealEstateSector, getSectorLabels } from './sector_profiles.js';
 import {
   INVESTOR_SEARCH_PROFILES,
@@ -3352,6 +3353,10 @@ export function launchBigCompanyFromLifecycle(state, ideaId, companyName = '', i
   if (ageYears < 18) return { ok: false, message: 'Ein vollwertiges Unternehmen (UG/GmbH) kannst du ab dem 18. Geburtstag gründen!' };
 
   const idea = STARTUP_IDEAS.find((i) => i.id === ideaId) || STARTUP_IDEAS[0];
+  const qualCheck = checkSectorQualification(state, idea.id);
+  if (!qualCheck.allowed) {
+    return { ok: false, message: qualCheck.missingText };
+  }
   const invest = clamp(Math.round(Number(investFromSavings) || 0), 0, Math.max(0, state.privateLife.savings));
   const minCapital = idea.isRealEstateStartup ? 15000 : 2500;
   const effectiveSeed = invest + (extras.bonusCash || 0);
@@ -3800,7 +3805,8 @@ function tickLifecycleMonth(state) {
 }
 
 // ==================== MONATSWECHSEL ====================
-export function advanceMonth(state) {
+export function advanceMonth(state, opts = {}) {
+  const suppressMinorEvents = Boolean(opts?.suppressMinorEvents);
   ensureV6State(state);
   if (state.gameOver) return { ok: false };
 
@@ -4093,7 +4099,19 @@ export function advanceMonth(state) {
   if (runBigCompany) checkMilestonesAndRaces(state);
   recordSnapshot(state);
 
-  if (runBigCompany && state.job.employed && !state.job.bossNotified && state.month === 2) {
+  // v19.0: Schwere Krankheit mit Kind -> Wahl: Therapie, Als Kind weiterspielen oder Komplett neues Spiel!
+  const hasAnyChild = (state.privateLife?.children || 0) >= 1 || (state.privateLife?.childrenRoster?.length || 0) >= 1 || (state.lifecycle?.childrenProfiles?.length || 0) >= 1;
+  const curHealth = isLc ? (lc.health ?? 80) : Math.max(0, 100 - Math.round((state.privateLife?.deep?.stress || 20) * 0.85));
+  if (hasAnyChild && curHealth <= 25 && !state.pendingIllnessChoice && !state.gameOver && state.month - (state.lastIllnessPromptMonth || -24) >= 12) {
+    state.lastIllnessPromptMonth = state.month;
+    state.pendingIllnessChoice = {
+      title: isLc ? 'Schwere Erkrankung — kritischer Gesundheitszustand!' : 'Schwere Gesundheitskrise & Burnout!',
+      health: Math.round(curHealth)
+    };
+    return { ok: true, gameOver: false };
+  }
+
+  if (!suppressMinorEvents && runBigCompany && state.job.employed && !state.job.bossNotified && state.month === 2) {
     state.pendingEventModal = {
       id: 'boss-know-event',
       title: 'Weiß deine Führungskraft im Hauptberuf Bescheid?',
@@ -4109,6 +4127,7 @@ export function advanceMonth(state) {
   }
 
   if (
+    !suppressMinorEvents &&
     runBigCompany &&
     state.legalForm &&
     state.month >= 12 &&
@@ -4128,7 +4147,7 @@ export function advanceMonth(state) {
     return { ok: true, gameOver: false };
   }
 
-  if (runBigCompany && !state.pendingEventModal) {
+  if (!suppressMinorEvents && runBigCompany && !state.pendingEventModal) {
     const openEvents = WORLD_EVENTS.filter((ev) => {
       if (state.usedEventIds.includes(ev.id)) return false;
       if (state.isRealEstateStartup) {
@@ -4149,19 +4168,33 @@ export function advanceMonth(state) {
 
 export function advanceMonthsBatch(state, count = 3) {
   const steps = clamp(Math.round(Number(count) || 1), 1, 120);
+  const isYearlyJump = steps >= 12;
   let monthsAdvanced = 0;
   let stoppedForEvent = false;
   let lastRes = { ok: true, gameOver: false };
 
   for (let i = 0; i < steps; i++) {
-    if (state.gameOver || state.pendingEventModal || state.pendingInvestorModal) {
+    if (state.gameOver || state.pendingIllnessChoice) {
+      stoppedForEvent = Boolean(state.pendingIllnessChoice);
+      break;
+    }
+    if (!isYearlyJump && (state.pendingEventModal || state.pendingInvestorModal)) {
       stoppedForEvent = true;
       break;
     }
-    lastRes = advanceMonth(state);
+    lastRes = advanceMonth(state, { suppressMinorEvents: isYearlyJump });
     monthsAdvanced += 1;
-    if (lastRes.gameOver || state.pendingEventModal || state.pendingInvestorModal) {
-      stoppedForEvent = Boolean(state.pendingEventModal || state.pendingInvestorModal);
+    if (lastRes.gameOver || state.pendingIllnessChoice) {
+      stoppedForEvent = Boolean(state.pendingIllnessChoice);
+      break;
+    }
+    if (!isYearlyJump && (state.pendingEventModal || state.pendingInvestorModal)) {
+      stoppedForEvent = true;
+      break;
+    }
+    // Bei Jahres-Vorspulen nur bei echten Lebens-Meilensteinen (Schulabschluss) stoppen
+    if (isYearlyJump && state.pendingEventModal && state.lifecycle?.enabled && !state.lifecycle.hasBigCompany) {
+      stoppedForEvent = true;
       break;
     }
   }

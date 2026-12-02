@@ -153,3 +153,102 @@ export function renderCharacterAvatar(key, emojiFallback = '🚀', bg = '#dcd7fe
     </svg>
   `;
 }
+
+// ==================== ALTERS-ADAPTIVER SPIELER-AVATAR (v19.0) ====================
+const FOUNDER_SVG_BASE = {
+  'nacht-architekt': { skin: '#f1c39d', hair: '#1e293b', hairStyle: 'quiff', shirt: '#38bdf8', outer: '#0f172a', glasses: true, beard: false, badge: '💻' },
+  'buehnen-magnet': { skin: '#f5ccb0', hair: '#7c2d12', hairStyle: 'wavy', shirt: '#fdf2f8', outer: '#db2777', glasses: false, beard: false, badge: '🎤' }
+};
+
+export function getFounderAgeYears(state) {
+  if (!state) return 26;
+  if (state.lifecycle?.enabled && typeof state.lifecycle.ageMonths === 'number') {
+    return Math.max(14, Math.floor(state.lifecycle.ageMonths / 12));
+  }
+  return 26 + Math.floor(Math.max(0, (state.month || 1) - 1) / 12);
+}
+
+export function getAgeStageInfo(ageYears = 26) {
+  if (ageYears < 23) return { id: 'youth', label: 'Jugend', icon: '🌱', border: '#10b981', bg: '#dcfce7' };
+  if (ageYears < 40) return { id: 'young', label: 'Gründerzeit', icon: '🚀', border: '#6366f1', bg: '#e0e7ff' };
+  if (ageYears < 55) return { id: 'mature', label: 'Etabliert', icon: '💼', border: '#0284c7', bg: '#e0f2fe' };
+  if (ageYears < 70) return { id: 'senior', label: 'Senior', icon: '🏛️', border: '#d97706', bg: '#fef3c7' };
+  return { id: 'elder', label: 'Legende', icon: '👑', border: '#b45309', bg: '#fef08a' };
+}
+
+export function renderFounderAvatarWithAge(archetypeId, ageYears = 26, sizePx = 44) {
+  const stage = getAgeStageInfo(ageYears);
+  const base = PRESETS[archetypeId] || FOUNDER_SVG_BASE[archetypeId] || PRESETS['serien-profi'];
+  // Haare ergrauen realistisch mit dem Alter
+  const hairColor =
+    ageYears >= 70 ? '#e2e8f0'
+      : ageYears >= 55 ? '#94a3b8'
+        : ageYears >= 44 ? '#64748b'
+          : base.hair;
+  // Kleidung passt sich Lebensphase an (Jugend: frischer Hoodie, ab 40: eleganterer Blazer, ab 70: Gold-Akzent)
+  const outerColor =
+    ageYears < 23 ? '#10b981'
+      : ageYears >= 70 ? '#78350f'
+        : base.outer;
+  const showGlasses = base.glasses || ageYears >= 55;
+  const showBeard = base.beard && ageYears >= 21;
+  const showWrinkles = ageYears >= 45;
+  const showDeepWrinkles = ageYears >= 65;
+  const uid = `fav-${hashString(`${archetypeId}-${stage.id}-${sizePx}`).toString(36)}`;
+
+  return `
+    <div class="founder-age-avatar" style="width:${sizePx}px;height:${sizePx}px;border-radius:14px;overflow:hidden;border:2.5px solid ${stage.border};flex-shrink:0;position:relative;background:${stage.bg};" title="${stage.icon} ${stage.label} (${ageYears} Jahre)">
+      <svg viewBox="0 0 120 120" class="clay-avatar-svg" aria-hidden="true" style="width:100%;height:100%;display:block;">
+        <defs>
+          <radialGradient id="${uid}-bg" cx="32%" cy="22%" r="80%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88" />
+            <stop offset="100%" stop-color="${stage.bg}" />
+          </radialGradient>
+          <radialGradient id="${uid}-skin" cx="36%" cy="28%" r="72%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35" />
+            <stop offset="42%" stop-color="${base.skin}" />
+            <stop offset="100%" stop-color="#a86d49" />
+          </radialGradient>
+        </defs>
+        <rect width="120" height="120" rx="20" fill="url(#${uid}-bg)" />
+        <!-- Oberkörper -->
+        <path d="M20 122 C22 85, 98 85, 100 122 Z" fill="${outerColor}" />
+        <path d="M45 90 L60 115 L75 90 Z" fill="${base.shirt}" />
+        ${ageYears < 23 ? `<path d="M48 92 L50 110 M72 92 L70 110" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>` : ''}
+        ${ageYears >= 70 ? `<circle cx="60" cy="104" r="4" fill="#facc15" />` : ''}
+        <!-- Hals & Ohren & Kopf -->
+        <rect x="51" y="71" width="18" height="19" rx="8" fill="url(#${uid}-skin)" />
+        <circle cx="34" cy="56" r="6" fill="url(#${uid}-skin)" />
+        <circle cx="86" cy="56" r="6" fill="url(#${uid}-skin)" />
+        <rect x="35" y="27" width="50" height="53" rx="25" fill="url(#${uid}-skin)" />
+        <!-- Haare -->
+        ${buildHairPath(base.hairStyle, hairColor)}
+        ${ageYears >= 40 && ageYears < 55 ? `<path d="M35 45 L41 42 M85 45 L79 42" stroke="#cbd5e1" stroke-width="2.6" stroke-linecap="round"/>` : ''}
+        <!-- Augenbrauen & Augen -->
+        <path d="M43 46 Q49 43 54 46" fill="none" stroke="${hairColor}" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M66 46 Q71 43 77 46" fill="none" stroke="${hairColor}" stroke-width="2.2" stroke-linecap="round" />
+        <circle cx="49" cy="53" r="3.5" fill="#1e1b4b" />
+        <circle cx="71" cy="53" r="3.5" fill="#1e1b4b" />
+        <circle cx="47.8" cy="51.7" r="1.2" fill="#ffffff" />
+        <circle cx="69.8" cy="51.7" r="1.2" fill="#ffffff" />
+        <!-- Alters-Linien (ab 45 / 65) -->
+        ${showWrinkles ? `<path d="M48 39 Q60 37 72 39" fill="none" stroke="#9a6b4c" stroke-width="1.3" opacity="0.48" stroke-linecap="round"/>` : ''}
+        ${showDeepWrinkles ? `<path d="M40 56 Q37 59 41 62 M80 56 Q83 59 79 62 M46 42 Q60 40 74 42" fill="none" stroke="#9a6b4c" stroke-width="1.3" opacity="0.52" stroke-linecap="round"/>` : ''}
+        <!-- Nase -->
+        <ellipse cx="60" cy="58" rx="3" ry="2.2" fill="#bd7b52" opacity="0.42" />
+        ${showGlasses
+          ? `<rect x="40" y="47" width="17" height="12" rx="5" fill="rgba(255,255,255,0.18)" stroke="#334155" stroke-width="2.2"/>
+             <rect x="63" y="47" width="17" height="12" rx="5" fill="rgba(255,255,255,0.18)" stroke="#334155" stroke-width="2.2"/>
+             <line x1="57" y1="53" x2="63" y2="53" stroke="#334155" stroke-width="2.2"/>`
+          : ''}
+        ${showBeard ? `<path d="M41 64 C44 79, 76 79, 79 64 C70 69, 50 69, 41 64 Z" fill="${hairColor}" opacity="0.86"/>` : ''}
+        <!-- Lächeln -->
+        <path d="M52 65 Q60 72 68 65" fill="none" stroke="#7c2d12" stroke-width="2.6" stroke-linecap="round" />
+        <!-- Alters-Badge -->
+        <circle cx="98" cy="98" r="16" fill="#ffffff" opacity="0.95" />
+        <text x="98" y="103" text-anchor="middle" font-size="14">${stage.icon}</text>
+      </svg>
+    </div>
+  `;
+}
+

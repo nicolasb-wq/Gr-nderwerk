@@ -515,7 +515,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '18.0.0');
+  assert.equal(info.currentVersion, '19.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1005,7 +1005,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '18.0.0');
+  assert.equal(CURRENT_APP_VERSION, '19.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1372,4 +1372,68 @@ test('v18.0 Realismus: Auswandern/Wegzugssteuer, Familienrat, Kind+Erbe beider E
   assert.equal(t2.inherited, true, 'Erbe geht nach Tod BEIDER Eltern über');
   assert.ok(childGame.privateLife.savings > savingsBefore + 500_000, 'Netto-Erbe dem Privatkonto gutgeschrieben');
 });
+
+test('v19.0 Alternder Avatar, echtes Jahres-Vorspulen (2J/5J), Meister-/Studienpflicht & Umschulung, Krankheits-Wahl & Live-Bestenliste', async () => {
+  const { renderFounderAvatarWithAge, getFounderAgeYears, getAgeStageInfo } = await import('../public/js/avatars.js');
+  const {
+    checkSectorQualification,
+    performRetraining,
+    performFortbildung,
+    switchSectorWithQualification,
+    buildLiveLeaderboard
+  } = await import('../public/js/v19_features.js');
+  const { launchBigCompanyFromLifecycle } = await import('../public/js/engine.js');
+
+  // 1) Alternder Avatar passt sich über die Jahre an
+  const youthSvg = renderFounderAvatarWithAge('serien-profi', 16, 40);
+  const seniorSvg = renderFounderAvatarWithAge('serien-profi', 62, 40);
+  const elderSvg = renderFounderAvatarWithAge('serien-profi', 75, 40);
+  assert.equal(getAgeStageInfo(16).id, 'youth');
+  assert.equal(getAgeStageInfo(62).id, 'senior');
+  assert.equal(getAgeStageInfo(75).id, 'elder');
+  assert.notEqual(youthSvg, seniorSvg, 'Avatar verändert sich sichtbar mit dem Alter');
+  assert.ok(elderSvg.includes('#e2e8f0'), 'Mit 75+ silberweiße Haare');
+
+  // 2) Echtes Jahres-Vorspulen (2J = 24 Mon. & 5J = 60 Mon. ohne Stopp bei 10 Mon.)
+  const gFast = createNewGame({ mode: 'casual', founderName: 'Skipper', companyName: 'Skip AG', ideaId: 'ecom-marke', archetypeId: 'serien-profi', groupCode: 'SKIP19' });
+  gFast.cash = 500_000;
+  const r2y = advanceMonthsBatch(gFast, 24);
+  assert.equal(r2y.monthsAdvanced, 24, '2J-Vorspulen springt volle 24 Monate');
+  const r5y = advanceMonthsBatch(gFast, 60);
+  assert.equal(r5y.monthsAdvanced, 60, '5J-Vorspulen springt volle 60 Monate');
+  assert.ok(getFounderAgeYears(gFast) >= 33, 'Gründer altert mit den übersprungenen Jahren');
+
+  // 3) Meisterpflicht & Studienpflicht + Umschulung + Fortbildung + Branchenwechsel
+  const gLc = createNewGame({ mode: 'casual', founderName: 'Azubi', archetypeId: 'serien-profi', ultimateLifePath: true, generation: 1 });
+  gLc.lifecycle.ageMonths = 22 * 12;
+  gLc.privateLife.savings = 30000;
+  // Frisör hat Meisterpflicht -> ohne Meisterbrief blockiert!
+  const blocked = launchBigCompanyFromLifecycle(gLc, 'frisoer-salon', 'Mein Salon', 5000);
+  assert.equal(blocked.ok, false, 'Frisör ohne Meisterbrief blockiert');
+  assert.equal(checkSectorQualification(gLc, 'frisoer-salon').allowed, false);
+  // Meisterkurs / Umschulung absolvieren -> jetzt erlaubt!
+  const retr = performRetraining(gLc, 'meister');
+  assert.equal(retr.ok, true);
+  assert.equal(checkSectorQualification(gLc, 'frisoer-salon').allowed, true);
+  assert.equal(launchBigCompanyFromLifecycle(gLc, 'frisoer-salon', 'Meister-Salon', 5000).ok, true);
+  // Fortbildung + Branchenwechsel (IT-Studium nötig für cyber-abwehr)
+  assert.equal(performFortbildung(gLc, 'fb_sales').ok, true);
+  assert.equal(switchSectorWithQualification(gLc, 'cyber-abwehr').ok, false, 'Cyber-Abwehr ohne IT-Studium blockiert');
+  assert.equal(performRetraining(gLc, 'it_studium').ok, true);
+  gLc.cash = 20000;
+  assert.equal(switchSectorWithQualification(gLc, 'cyber-abwehr').ok, true, 'Branchenwechsel nach IT-Umschulung erfolgreich');
+
+  // 4) Schwere Krankheit mit Kind triggert Wahl-Modal (Therapie / Als Kind weiterspielen / Neues Spiel)
+  gLc.privateLife.children = 1;
+  gLc.lifecycle.health = 18;
+  advanceMonth(gLc);
+  assert.ok(gLc.pendingIllnessChoice, 'Krankheits-Entscheidungs-Modal wird bei kritischer Gesundheit mit Kind geöffnet');
+
+  // 5) Globale Bestenliste listet Spieler IMMER mit Spielernamen und genauem Platz #X
+  const lb = buildLiveLeaderboard([], gFast, computeMetrics(gFast), { displayName: 'NicoPro' });
+  assert.ok(lb.totalPlayers >= 10, 'Bestenliste enthält globale Spieler');
+  assert.ok(lb.myRank >= 1 && lb.myRank <= lb.totalPlayers, 'Exakter Platz #X berechnet');
+  assert.equal(lb.myEntry.username, 'NicoPro', 'Eigener Spielername gelistet');
+});
+
 

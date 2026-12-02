@@ -1,7 +1,18 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '18.0.0';
+export const CURRENT_APP_VERSION = '19.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '19.0.0',
+    title: 'Alternder Avatar, echtes Jahres-Vorspulen, Meister-/Studienpflicht, Umschulung & Live-Bestenliste',
+    highlights: [
+      '👤 Dein gewählter Avatar ist jetzt dauerhaft in der Topbar sichtbar und altert realistisch mit den Jahren (Jugend → Gründerzeit → Etabliert → Senior → Legende mit grauem/weißem Haar & Brille)!',
+      '⏩ Jahresweises Vorspulen (1J / 2J / 5J / 10J) komplett repariert: überspringt jetzt zuverlässig die volle Jahreszahl ohne dauerndes Stoppen bei Klein-Events!',
+      '🏅 Meisterpflicht, Studienpflicht & IHK-Fachkunde für zulassungspflichtige Branchen + 7 Umschulungen, 4 Fortbildungen & Branchenwechsel!',
+      '🏥 Bei schwerer Krankheit oder Tod mit Kind hast du ab sofort immer die freie Wahl: Therapie, als Kind weiterspielen oder komplett neues Spiel starten!',
+      '🏆 Globale Bestenliste für alle Spieler: Du bist ab sofort immer live mit deinem Spielernamen und deinem exakten Platz (#X von Y) gelistet — inkl. Live-Rang-Anzeige in der Topbar!'
+    ]
+  },
   {
     version: '18.0.0',
     title: 'Realismus- & Tiefen-Update: Auswandern, Familienrat, Kinder-Übernahme, Zeitarbeit & IT-Start',

@@ -159,10 +159,10 @@ import {
   renderLifeHubView,
   renderSchoolAndJobsView,
   renderCareerAndEduView
-} from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=18.0.0';
+} from './lifecycle_views.js?v=19.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=19.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
-import { renderCharacterAvatar } from './avatars.js';
+import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=19.0.0';
 import {
   renderPrivateLifeSceneSVG,
   renderEmploymentSceneSVG,
@@ -316,6 +316,17 @@ import {
   upgradeHardwareTier,
   upgradeSoftwareTier
 } from './v18_realism.js';
+import {
+  RETRAINING_CATALOG,
+  FORTBILDUNG_CATALOG,
+  ensureQualifications,
+  getQualificationInfo,
+  checkSectorQualification,
+  performRetraining,
+  performFortbildung,
+  switchSectorWithQualification,
+  buildLiveLeaderboard
+} from './v19_features.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -408,8 +419,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '18.0.0',
-    latestVersion: '18.0.0',
+    currentVersion: '19.0.0',
+    latestVersion: '19.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1026,7 +1037,7 @@ function renderIdeasScreen() {
             <input id="inp-company-name" class="clean-input" style="max-width:260px;padding:7px 12px;" value="${esc(ui.setup.companyName)}" maxlength="28" />
           </div>
           <div style="font-size:0.79rem;color:var(--text-body);">
-            🧭 <strong>Angepasster Pfad für ${esc(selectedIdea.name)}:</strong>
+            🧭 <strong>Angepasster Pfad für ${esc(selectedIdea.name)}</strong> <span class="rank-badge" style="margin-left:4px;">${esc(getQualificationInfo(selectedIdea.id).badge)}</span>:
             ${
               selLabels.isImmo
                 ? 'Immobilien-Kalkulation (Faktor/DSCR) · Notar-Wahl (vvGmbH / Holding / Bauträger-GmbH) · +235.000 € Objekt-EK-Pool'
@@ -1212,15 +1223,21 @@ function renderTopGameBar(g, m) {
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'privatelife' ? 'active' : ''}" data-action="open-view" data-view="privatelife">🏡 Privat (${formatCompactEUR(g.privateLife.savings)})</button>`);
   }
 
+  const founderAge = getFounderAgeYears(g);
+  const ageStage = getAgeStageInfo(founderAge);
+  const liveLb = buildLiveLeaderboard(ui.leaderboardEntries, g, m, ui.mp.user);
+
   return `
     <header class="game-topbar modern-topbar">
       <div class="topbar-brand">
-        <button type="button" class="mini-rocket" style="border:none;" data-action="back-to-tower" title="Zur Übersicht">${hasBigCo ? idea.emoji : '🌱'}</button>
+        <button type="button" style="border:none;background:none;padding:0;cursor:pointer;" data-action="back-to-tower" title="${esc(g.founderName)} · ${founderAge} J. (${ageStage.label})">
+          ${renderFounderAvatarWithAge(g.archetypeId, founderAge, 40)}
+        </button>
         <div>
           ${(() => {
             const yr = getCalendarYear(g);
             const era = getCurrentEra(yr);
-            return `<div class="topbar-title">${esc(hasBigCo ? g.companyName : g.founderName)} <span class="topbar-meta" title="${esc(era.name)}: ${esc(era.bonus)}">${era.icon} ${yr} · ${isLc ? `🎂 ${ageLabel} · ` : ''}Mon. ${g.month}</span></div>`;
+            return `<div class="topbar-title">${esc(hasBigCo ? g.companyName : g.founderName)} <span class="topbar-meta" title="${esc(era.name)}: ${esc(era.bonus)}">${era.icon} ${yr} · 🎂 ${founderAge} J. (${ageStage.label}) · Mon. ${g.month}</span></div>`;
           })()}
           <div class="topbar-kpis">
             <span class="kpi-cash">💶 ${formatCompactEUR(hasBigCo ? g.cash : g.privateLife.savings)}</span>
@@ -1238,7 +1255,7 @@ function renderTopGameBar(g, m) {
 
       <div class="topbar-utils">
         <button type="button" class="util-btn ${ui.mp.user ? 'active' : ''}" data-action="open-modal" data-modal="multiplayer" title="${ui.mp.user ? `Multiplayer (${ui.mp.user.displayName})` : 'Multiplayer & Konto'}">🌐</button>
-        <button type="button" class="util-btn" data-action="open-leaderboard" title="Bestenliste vergleichen">🏆</button>
+        <button type="button" class="util-btn" style="width:auto;padding:0 9px;font-weight:800;font-size:0.76rem;gap:4px;" data-action="open-leaderboard" title="Bestenliste — Dein Platz: #${liveLb.myRank || '-'} von ${liveLb.totalPlayers}">🏆 #${liveLb.myRank || '-'}</button>
         <button type="button" class="util-btn ${g.smartphone?.isOpen ? 'active' : ''}" data-action="toggle-phone" title="GründerPhone & Spieler-Chat">
           📱${unreadPhone > 0 ? `<span class="util-dot">${unreadPhone}</span>` : ''}
         </button>
@@ -2195,6 +2212,41 @@ function renderPrivateDeepSubTab(g, tab) {
             </div>`;
           }).join('')}
         </div>
+
+        ${(() => {
+          const quals = ensureQualifications(g);
+          const fbs = g.fortbildungenDone || [];
+          return `<h3 style="margin:14px 0 6px;">🎓 Umschulung, Meisterkurs &amp; Studien-Zulassung (${quals.length}/${RETRAINING_CATALOG.length})</h3>
+          <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:6px;">Für zulassungspflichtige Branchen (Meisterpflicht, Studienpflicht, IHK-Fachkunde) brauchst du den passenden Abschluss!</div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
+            ${RETRAINING_CATALOG.map((c) => {
+              const has = quals.includes(c.id);
+              return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:${has ? '#ecfdf5' : 'var(--surface-soft)'};border:1px solid ${has ? '#6ee7b7' : 'var(--border-light)'};font-size:0.77rem;">
+                <div><strong>${c.icon} ${esc(c.name)}</strong><div style="font-size:0.71rem;color:var(--text-muted);">${esc(c.desc)}</div></div>
+                ${has ? '<span class="perk-owned-badge">✅ Qualifiziert</span>' : `<button type="button" class="btn-soft" data-action="retrain-course" data-course="${c.id}">-${formatCompactEUR(c.cost)}</button>`}
+              </div>`;
+            }).join('')}
+          </div>
+          <h3 style="margin:10px 0 6px;">📚 Berufliche Fortbildungen (${fbs.length}/${FORTBILDUNG_CATALOG.length})</h3>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
+            ${FORTBILDUNG_CATALOG.map((f) => {
+              const has = fbs.includes(f.id);
+              return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:${has ? '#eef2ff' : 'var(--surface-soft)'};border:1px solid ${has ? '#818cf8' : 'var(--border-light)'};font-size:0.77rem;">
+                <div><strong>${f.icon} ${esc(f.name)}</strong><div style="font-size:0.71rem;color:var(--text-muted);">${esc(f.desc)}</div></div>
+                ${has ? '<span class="perk-owned-badge">✅ Erledigt</span>' : `<button type="button" class="btn-soft" data-action="take-fortbildung" data-fb="${f.id}">-${formatCompactEUR(f.cost)}</button>`}
+              </div>`;
+            }).join('')}
+          </div>
+          ${(!g.lifecycle?.enabled || g.lifecycle?.hasBigCompany) ? `<h3 style="margin:10px 0 6px;">🔄 Branchenwechsel mit deinen Abschlüssen (-5.000 €)</h3>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${STARTUP_IDEAS.slice(0, 12).map((idea) => {
+              const qInfo = getQualificationInfo(idea.id);
+              const qCheck = checkSectorQualification(g, idea.id);
+              const cur = g.ideaId === idea.id;
+              return `<button type="button" class="btn-soft" style="font-size:0.71rem;padding:4px 8px;${cur ? 'background:#059669;color:#fff;' : !qCheck.allowed ? 'opacity:0.6;' : ''}" data-action="switch-sector" data-idea="${idea.id}" title="${esc(qInfo.label)}" ${cur ? 'disabled' : ''}>${idea.emoji} ${esc(idea.name.slice(0, 18))} ${qCheck.allowed ? '' : '🔒'}</button>`;
+            }).join('')}
+          </div>` : ''}`;
+        })()}
       </div>
 
       <div class="white-panel">
@@ -3787,13 +3839,22 @@ function renderGameOverScreen() {
           <button type="button" class="btn-soft" data-action="copy-career-text">📋 Bilanz kopieren</button>
           <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="open-modal" data-modal="dynasty">🏛️ Dynastie &amp; Vermächtnis</button>
           <button type="button" class="btn-soft" data-action="open-leaderboard">🏆 Bestenliste</button>
-          ${
-            isLc
-              ? `<button type="button" class="btn-cta" style="max-width:340px;margin:0;background:linear-gradient(135deg,#059669,#10b981);" data-action="start-next-generation">🔄 Generation ${g.lifecycle.generation + 1} starten (als 14-jähriges Kind/Enkelkind)</button>`
-              : ''
-          }
-          <button type="button" class="btn-cta" style="max-width:280px;margin:0;" data-action="restart-fresh">🚀 Neues Spiel starten</button>
         </div>
+        ${(() => {
+          const roster = ensureChildrenRoster(g);
+          const hasChild = roster.length > 0 || (g.privateLife?.children || 0) >= 1 || (g.lifecycle?.childrenProfiles?.length || 0) >= 1;
+          const childName = roster[0]?.name || g.lifecycle?.childrenProfiles?.[0]?.name || `${g.founderName} Jr.`;
+          if (!hasChild && !isLc) {
+            return `<div style="margin-top:14px;display:flex;justify-content:center;"><button type="button" class="btn-cta" style="max-width:300px;margin:0;" data-action="restart-fresh">🚀 Komplett neues Spiel starten</button></div>`;
+          }
+          return `<div style="margin-top:16px;padding:14px 16px;border-radius:16px;background:#ecfdf5;border:2px solid #10b981;text-align:center;">
+            <div style="font-weight:800;font-size:0.95rem;color:#065f46;margin-bottom:8px;">🌳 Wie möchtest du weitermachen?</div>
+            <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn-cta" style="max-width:340px;margin:0;background:linear-gradient(135deg,#059669,#10b981);" data-action="play-as-child-gameover">👶 Als dein Kind (${esc(childName)}) weiterspielen</button>
+              <button type="button" class="btn-cta" style="max-width:280px;margin:0;" data-action="restart-fresh">🆕 Komplett neues Spiel starten</button>
+            </div>
+          </div>`;
+        })()}
       </div>
     </main>
   `;
@@ -3802,6 +3863,29 @@ function renderGameOverScreen() {
 // ==================== 10. MODALS (INKL. NOVA-DELEGATION, KÜNDIGUNGS-DIALOG & PERSONALAKTE!) ====================
 function renderOverlays() {
   const g = ui.game;
+
+  // -1) SCHWERE KRANKHEIT MIT KIND -> WAHL: THERAPIE, ALS KIND WEITERSPIELEN ODER NEUES SPIEL!
+  if (ui.screen === 'play' && g?.pendingIllnessChoice) {
+    const ill = g.pendingIllnessChoice;
+    const roster = ensureChildrenRoster(g);
+    const childName = roster[0]?.name || g.lifecycle?.childrenProfiles?.[0]?.name || `${g.founderName} Jr.`;
+    return `
+      <div class="overlay-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width:560px;text-align:center;">
+          <div style="font-size:2.4rem;">🏥</div>
+          <h2 style="margin:6px 0 8px;color:#b91c1c;">${esc(ill.title)}</h2>
+          <p style="font-size:0.9rem;color:var(--text-body);margin-bottom:16px;">
+            Dein Gesundheitszustand ist kritisch (<strong>${ill.health}%</strong>). Da du ein Kind (<strong>${esc(childName)}</strong>) hast, kannst du jetzt frei entscheiden:
+          </p>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            <button type="button" class="btn-primary" data-action="illness-treat">🩺 Intensiv-Therapie &amp; weiterkämpfen (+30 % Gesundheit · -1.200 €)</button>
+            <button type="button" class="btn-cta" style="margin:0;background:linear-gradient(135deg,#059669,#10b981);" data-action="illness-play-child">👶 Als dein Kind (${esc(childName)}) weiterspielen</button>
+            <button type="button" class="btn-soft" style="border-color:#dc2626;color:#b91c1c;" data-action="restart-fresh">🆕 Komplett neues Spiel starten</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   // 0) ASSISTENTIN NOVA DELEGATIONS- & BERATUNGS-MODAL
   if (ui.showNovaModal && g) {
@@ -4579,30 +4663,34 @@ function renderOverlays() {
   if (ui.modal === 'leaderboard') {
     const wcCode = getWeeklyChallenge().code;
     const myGroup = g?.groupCode || ui.setup.groupCode || '';
-    const meName = ui.mp.user?.displayName || g?.founderName || '';
+    const liveLb = buildLiveLeaderboard(ui.leaderboardEntries, g, g ? computeMetrics(g) : null, ui.mp.user);
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:720px;max-height:86vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <h2 style="margin:0;">🏆 GründerWerk-Bestenliste</h2>
+        <h2 style="margin:0;">🏆 Globale Bestenliste (Alle Spieler)</h2>
         <div style="display:flex;gap:6px;">
-          ${g ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="submit-live-score">📤 Aktuellen Stand einreichen</button>` : ''}
+          ${g ? `<button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="submit-live-score">📤 Stand speichern</button>` : ''}
           <button type="button" class="btn-soft" data-action="close-modal">✕</button>
         </div>
       </div>
+      ${liveLb.myEntry ? `<div style="margin:10px 0;padding:10px 14px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#ecfdf5);border:1.5px solid #6366f1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div><strong>📍 Dein aktueller Platz: #${liveLb.myRank} von ${liveLb.totalPlayers}</strong> · Spieler: <strong>${esc(liveLb.myEntry.username)}</strong></div>
+        <div style="font-weight:800;color:var(--brand-indigo);">${formatNumber(liveLb.myEntry.finalScore)} Pkt. (${formatCompactEUR(liveLb.myEntry.founderWealth)})</div>
+      </div>` : ''}
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">
-        <button type="button" class="btn-soft" style="${ui.lbFilter === 'global' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="lb-filter" data-filter="global">🌍 Global</button>
+        <button type="button" class="btn-soft" style="${ui.lbFilter === 'global' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="lb-filter" data-filter="global">🌍 Global (${liveLb.totalPlayers})</button>
         <button type="button" class="btn-soft" style="${ui.lbFilter === 'weekly' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="lb-filter" data-filter="weekly">📅 Woche (${esc(wcCode)})</button>
         ${myGroup ? `<button type="button" class="btn-soft" style="${ui.lbFilter === 'group' ? 'background:#4f46e5;color:#fff;' : ''}" data-action="lb-filter" data-filter="group">👥 Gruppe (${esc(myGroup)})</button>` : ''}
       </div>
-      ${ui.leaderboardEntries.length === 0
-        ? `<p style="color:var(--text-muted);margin-top:14px;">Noch keine Einträge in dieser Ansicht — reiche deinen Stand ein und setze Platz #1!</p>`
-        : `<div style="margin-top:8px;display:flex;flex-direction:column;gap:7px;">${ui.leaderboardEntries.slice(0, 20).map((e, idx) => {
-            const isMe = meName && (e.username === meName || e.founderName === meName);
-            const league = e.league || getPrestigeLeague(e.finalScore).label;
-            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:${isMe ? '#eef2ff' : 'var(--surface-soft)'};border:${isMe ? '1.5px solid #6366f1' : '1px solid transparent'};border-radius:12px;">
-              <div><strong>#${idx + 1} ${esc(e.companyName)}</strong> <span style="font-size:0.78rem;color:var(--text-muted);">(${esc(e.username || e.founderName)} · ${esc(league)})</span></div>
-              <div style="text-align:right;"><strong style="color:var(--brand-indigo);">${formatNumber(e.finalScore)} Pkt.</strong><div style="font-size:0.72rem;color:var(--text-muted);">${formatCompactEUR(e.founderWealth || 0)}</div></div>
-            </div>`;
-          }).join('')}</div>`}
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:7px;">
+        ${liveLb.entries.slice(0, 30).map((e, idx) => {
+          const isMe = Boolean(e.isCurrentPlayer);
+          const league = e.league || getPrestigeLeague(e.finalScore).label;
+          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:${isMe ? '#eef2ff' : 'var(--surface-soft)'};border:${isMe ? '2px solid #6366f1' : '1px solid transparent'};border-radius:12px;">
+            <div><strong>#${idx + 1} ${esc(e.username || e.founderName)}</strong> ${isMe ? '<span class="rank-badge" style="background:#4f46e5;color:#fff;">👤 DU</span>' : ''} <span style="font-size:0.78rem;color:var(--text-muted);">· ${esc(e.companyName)} (${esc(league)})</span></div>
+            <div style="text-align:right;"><strong style="color:var(--brand-indigo);">${formatNumber(e.finalScore)} Pkt.</strong><div style="font-size:0.72rem;color:var(--text-muted);">${formatCompactEUR(e.founderWealth || 0)}</div></div>
+          </div>`;
+        }).join('')}
+      </div>
     </div></div>`;
   }
   if (ui.modal === 'update') {
@@ -6260,16 +6348,107 @@ document.addEventListener('click', async (e) => {
         } else {
           playTone('month');
           const engTxt = applyEngagementEffects(engReport);
-          const ageTxt = (ui.game.lifecycle?.enabled ? ` · 🎂 ${formatAgeLabel(ui.game.lifecycle.ageMonths)}` : '') + engTxt;
+          const yrsLabel = res.monthsAdvanced >= 12 && res.monthsAdvanced % 12 === 0
+            ? `+${res.monthsAdvanced / 12} ${res.monthsAdvanced === 12 ? 'Jahr' : 'Jahre'}`
+            : `+${res.monthsAdvanced} Mon.`;
+          const ageTxt = ` · 🎂 ${getFounderAgeYears(ui.game)} J.${engTxt}`;
           showToast(
             res.stoppedForEvent
-              ? `⏩ +${res.monthsAdvanced} Mon. (gestoppt für wichtiges Ereignis!)${ageTxt}`
-              : `⏩ +${res.monthsAdvanced} Monate vorgespult (Monat ${ui.game.month}${ageTxt})!`
+              ? `⏩ ${yrsLabel} (gestoppt für wichtiges Ereignis!)${ageTxt}`
+              : `⏩ ${yrsLabel} vorgespult (Monat ${ui.game.month}${ageTxt})!`
           );
         }
         render();
       }
       break;
+    case 'retrain-course':
+      if (ui.game) {
+        const res = performRetraining(ui.game, el.dataset.course);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'take-fortbildung':
+      if (ui.game) {
+        const res = performFortbildung(ui.game, el.dataset.fb);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'switch-sector':
+      if (ui.game) {
+        const res = switchSectorWithQualification(ui.game, el.dataset.idea);
+        playTone(res.ok ? 'win' : 'warn');
+        if (res.confetti) spawnConfetti();
+        showToast(res.message);
+        saveGame();
+        render();
+      }
+      break;
+    case 'illness-treat':
+      if (ui.game) {
+        const cost = 1200;
+        if (ui.game.privateLife.savings >= cost) ui.game.privateLife.savings -= cost;
+        else ui.game.cash = Math.max(0, ui.game.cash - cost);
+        if (ui.game.lifecycle?.enabled) ui.game.lifecycle.health = Math.min(100, (ui.game.lifecycle.health || 25) + 32);
+        if (ui.game.privateLife?.deep) ui.game.privateLife.deep.stress = Math.max(10, (ui.game.privateLife.deep.stress || 80) - 38);
+        ui.game.pendingIllnessChoice = null;
+        playTone('win');
+        showToast('🩺 Intensiv-Therapie erfolgreich! Gesundheit stabilisiert (+32 %).');
+        saveGame();
+        render();
+      }
+      break;
+    case 'illness-play-child':
+    case 'play-as-child-gameover': {
+      if (ui.game) {
+        playTone('win');
+        const prev = ui.game;
+        const mPrev = computeMetrics(prev);
+        const roster = ensureChildrenRoster(prev);
+        const child = roster[0];
+        const nextGen = (prev.lifecycle?.generation || 1) + 1;
+        recordFamilyTreeMember(prev, ui.dynasty, undefined, saveDynasty);
+        const nextStartYear = getCalendarYear(prev);
+        const prevVictoryGoal = prev.engagement?.victoryGoal || 'sandbox';
+        const heirBonuses = getHeirInheritanceBonuses(prev);
+        const heirName = child?.name || prev.lifecycle?.childrenProfiles?.[0]?.name || `${prev.founderName} Jr.`;
+        const isDead = action === 'play-as-child-gameover';
+        const parentLegacy = buildParentLegacyFromState(prev, mPrev, isDead);
+        const startYouthCash = Math.max(500, 800 + (heirBonuses.extraSavings || 0));
+        ui.game = createNewGame({
+          mode: prev.mode,
+          founderName: heirName,
+          archetypeId: prev.archetypeId,
+          groupCode: prev.groupCode,
+          ultimateLifePath: true,
+          lifecycleDifficulty: prev.lifecycle?.difficulty || 'realistic',
+          generation: nextGen,
+          carryWealth: startYouthCash,
+          parentLegacy,
+          familyLegacyNote: `Du spielst jetzt als ${heirName} (Gen. ${nextGen})! Das Eltern-Erbe geht erst nach dem Tod beider Eltern über.`
+        });
+        initEngagement(ui.game);
+        ui.game.engagement.startYear = nextStartYear;
+        ui.game.engagement.victoryGoal = prevVictoryGoal;
+        if (heirBonuses.extraKnowledge) ui.game.knowledge = (ui.game.knowledge || 0) + heirBonuses.extraKnowledge;
+        if (heirBonuses.extraFame) ui.game.engagement.fame = (ui.game.engagement.fame || 0) + heirBonuses.extraFame;
+        applyDynastyBonusesToNewGame(ui.game, ui.dynasty);
+        ui.scoreSubmitted = false;
+        ui.screen = 'play';
+        saveGame();
+        spawnConfetti();
+        showToast(`👶 Generation ${nextGen}: Du spielst jetzt als ${heirName} weiter!`);
+        render();
+      }
+      break;
+    }
     case 'end-month':
       if (ui.game) {
         // Aktuelle Seite bleibt erhalten, damit man auf jeder Ansicht nahtlos den Monat abschließen kann!
