@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url));
 export const GITHUB_REPO = 'nicolasb-wq/Gr-nderwerk';
+export const GITHUB_TARBALL_URL = `https://github.com/${GITHUB_REPO}/archive/refs/heads/main.tar.gz`;
 const RAW_PKG_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/package.json`;
 const COMMIT_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/commits/main`;
 
@@ -47,7 +48,7 @@ export function compareSemver(a = '0.0.0', b = '0.0.0') {
 }
 
 export async function getLocalVersionInfo() {
-  let currentVersion = '7.0.0';
+  let currentVersion = '8.0.0';
   try {
     const raw = await readFile(join(ROOT_DIR, 'package.json'), 'utf8');
     const pkg = JSON.parse(raw);
@@ -63,13 +64,14 @@ export async function getLocalVersionInfo() {
     if (res.ok && res.stdout) localSha = res.stdout.slice(0, 12);
   }
 
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   return {
     installMode: isGitRepo ? 'git' : 'npm',
     currentVersion,
     localSha,
     updateCommand: isGitRepo
       ? 'git pull origin main'
-      : `npm install -g github:${GITHUB_REPO}`
+      : `${npmBin} install -g ${GITHUB_TARBALL_URL} --force`
   };
 }
 
@@ -141,7 +143,7 @@ export async function applyUpdateNow() {
       res = await runExec('git', ['pull', '--ff-only', 'origin', 'main']);
     } else {
       const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-      res = await runExec(npmBin, ['install', '-g', `github:${GITHUB_REPO}`], {
+      res = await runExec(npmBin, ['install', '-g', GITHUB_TARBALL_URL, '--force'], {
         shell: process.platform === 'win32'
       });
     }
