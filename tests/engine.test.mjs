@@ -511,7 +511,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '8.4.0');
+  assert.equal(info.currentVersion, '8.5.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -608,3 +608,34 @@ test('GruenderPhone v8: FunkChat & Co-Founder, ClipStrom Social Media, Online-Hu
   assert.ok(computeMetrics(g).priv.depotTotal > 0);
 });
 
+
+test('Engagement: Ziele, Serie, Onboarding und Ticker', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth, markEngagementFlag, isOnboardingDone, getLiveTicker } = await import('../public/js/engagement.js');
+  const g = createNewGame({ mode: 'casual', founderName: 'T', companyName: 'T GmbH', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: 'ENG1' });
+  initEngagement(g);
+  assert.equal(g.engagement.goals.length, 2);
+  assert.ok(getLiveTicker(g).length >= 1);
+
+  const before = snapshotForEngagement(g);
+  g.cash += 5000;
+  g.month += 1;
+  const rep = processEngagementAfterMonth(g, before);
+  assert.equal(rep.cashDelta, 5000);
+  assert.equal(g.engagement.streak, 1);
+  assert.equal(rep.onboarding.length, 1);
+  assert.equal(g.engagement.goals.length, 2);
+
+  const cashBefore = g.cash;
+  assert.ok(markEngagementFlag(g, 'phone'));
+  assert.equal(markEngagementFlag(g, 'phone'), null);
+  assert.equal(g.cash, cashBefore + 300);
+  markEngagementFlag(g, 'world3d');
+  assert.ok(isOnboardingDone(g));
+
+  const b2 = snapshotForEngagement(g);
+  g.cash -= 100;
+  g.month += 1;
+  processEngagementAfterMonth(g, b2);
+  assert.equal(g.engagement.streak, 0);
+  assert.equal(g.engagement.bestStreak, 1);
+});

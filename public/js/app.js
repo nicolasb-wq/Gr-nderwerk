@@ -172,6 +172,15 @@ import {
 } from './scenes.js';
 import { renderCapTablePieSVG, renderHistoryChartSVG } from './charts.js';
 import { playTone, isSoundEnabled, toggleSound } from './audio.js';
+import {
+  ONBOARDING_STEPS,
+  initEngagement,
+  snapshotForEngagement,
+  processEngagementAfterMonth,
+  markEngagementFlag,
+  isOnboardingDone,
+  getLiveTicker
+} from './engagement.js';
 import { WORLD_LOCATIONS, CUSTOM_MODEL_SLOTS, mountWorld3D } from './world3d.js';
 
 let activeWorld3D = null;
@@ -250,8 +259,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '8.4.0',
-    latestVersion: '8.4.0',
+    currentVersion: '8.5.0',
+    latestVersion: '8.5.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1011,7 +1020,71 @@ function renderTopGameBar(g, m) {
         <button type="button" class="icon-pill-btn" data-action="go-home">🏠</button>
       </div>
     </header>
+    ${renderEngagementStrip(g)}
   `;
+}
+
+function renderEngagementStrip(g) {
+  const e = g.engagement;
+  if (!e) return '';
+  const ticker = getLiveTicker(g);
+  const onboarding = !isOnboardingDone(g)
+    ? `<div class="eng-onboarding" aria-label="Startziele">
+        <strong>🚀 Deine ersten Ziele</strong>
+        ${ONBOARDING_STEPS.map((s) => {
+          const done = e.onboardingDone.includes(s.id);
+          return `<span class="eng-step ${done ? 'done' : ''}">${done ? '✅' : s.icon} ${esc(s.label)} <em>+${s.reward} €</em></span>`;
+        }).join('')}
+      </div>`
+    : '';
+  const chips = ticker
+    .map((t) => `<span class="eng-chip eng-${t.tone}">${t.icon} ${esc(t.text)}</span>`)
+    .join('');
+  if (!onboarding && !chips) return '';
+  return `<div class="eng-strip">${onboarding}<div class="eng-ticker">${chips}<span class="eng-fame" title="Ruhmpunkte aus Zielen und Serien">🏆 ${e.fame}</span></div></div>`;
+}
+
+function spawnFloatText(text, kind = 'gain') {
+  const el = document.createElement('div');
+  el.className = `float-text float-${kind}`;
+  el.textContent = text;
+  el.style.left = `${40 + Math.random() * 20}vw`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1900);
+}
+
+function shakeScreen() {
+  document.body.classList.add('screen-shake');
+  setTimeout(() => document.body.classList.remove('screen-shake'), 450);
+}
+
+// Juice: fliegende Zahlen, Konfetti, Sounds und kurzer Monatsbericht
+function applyEngagementEffects(report) {
+  if (!report) return '';
+  const parts = [];
+  if (report.cashDelta > 0) spawnFloatText(`+${formatNumber(report.cashDelta)} €`, 'gain');
+  else if (report.cashDelta < 0) {
+    spawnFloatText(`${formatNumber(report.cashDelta)} €`, 'loss');
+    if (report.cashDelta < -20000) shakeScreen();
+  }
+  report.completed.forEach((goal, i) => {
+    setTimeout(() => {
+      spawnFloatText(`🎯 Ziel erreicht! +${formatNumber(goal.reward)} €`, 'goal');
+      playTone('win');
+    }, 500 + i * 700);
+    parts.push(`🎯 ${goal.label}`);
+  });
+  if (report.completed.length) spawnConfetti();
+  if (report.streakReward) {
+    spawnFloatText(`🔥 ${report.streak} Monate im Plus! +${formatNumber(report.streakReward)} €`, 'goal');
+    spawnConfetti();
+    parts.push(`🔥 Serie ${report.streak}`);
+  }
+  report.onboarding.forEach((s) => {
+    spawnFloatText(`${s.icon} Startziel geschafft! +${s.reward} €`, 'goal');
+    parts.push(`${s.icon} ${s.label}`);
+  });
+  return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
 function renderRoomFooterHint(room, g, m, labels) {
@@ -3448,6 +3521,7 @@ function render() {
   else if (ui.screen === 'workshop') html = renderWorkshopScreen();
   else if (ui.screen === 'bank-result') html = renderBankResultScreen();
   else if (ui.screen === 'play' && ui.game) {
+    initEngagement(ui.game);
     const m = computeMetrics(ui.game);
     playMetrics = m;
     if (ui.game.view === 'world3d') html = renderWorld3DView(ui.game, m);
@@ -4016,6 +4090,10 @@ document.addEventListener('click', async (e) => {
       if (ui.game) {
         playTone('click');
         ui.game.view = el.dataset.view;
+        if (ui.game.view === 'world3d' && markEngagementFlag(ui.game, 'world3d')) {
+          spawnFloatText('🌍 Startziel geschafft! +300 €', 'goal');
+          saveGame();
+        }
         render();
       }
       break;
@@ -4938,7 +5016,9 @@ document.addEventListener('click', async (e) => {
     case 'fast-forward':
       if (ui.game) {
         const months = Number(el.dataset.months || 3);
+        const engBefore = snapshotForEngagement(ui.game);
         const res = advanceMonthsBatch(ui.game, months);
+        const engReport = processEngagementAfterMonth(ui.game, engBefore);
         saveGame();
         if (res.gameOver) {
           playTone('warn');
@@ -4947,7 +5027,8 @@ document.addEventListener('click', async (e) => {
           await submitScoreOnce();
         } else {
           playTone('month');
-          const ageTxt = ui.game.lifecycle?.enabled ? ` · 🎂 ${formatAgeLabel(ui.game.lifecycle.ageMonths)}` : '';
+          const engTxt = applyEngagementEffects(engReport);
+          const ageTxt = (ui.game.lifecycle?.enabled ? ` · 🎂 ${formatAgeLabel(ui.game.lifecycle.ageMonths)}` : '') + engTxt;
           showToast(
             res.stoppedForEvent
               ? `⏩ +${res.monthsAdvanced} Mon. (gestoppt für wichtiges Ereignis!)${ageTxt}`
@@ -4960,7 +5041,9 @@ document.addEventListener('click', async (e) => {
     case 'end-month':
       if (ui.game) {
         // Aktuelle Seite bleibt erhalten, damit man auf jeder Ansicht nahtlos den Monat abschließen kann!
+        const engBefore = snapshotForEngagement(ui.game);
         const res = advanceMonth(ui.game);
+        const engReport = processEngagementAfterMonth(ui.game, engBefore);
         saveGame();
         if (res.gameOver) {
           playTone('warn');
@@ -4970,7 +5053,8 @@ document.addEventListener('click', async (e) => {
         } else {
           playTone('month');
           const ageTxt = ui.game.lifecycle?.enabled ? ` · 🎂 ${formatAgeLabel(ui.game.lifecycle.ageMonths)}` : '';
-          showToast(`🗓️ Monat ${ui.game.month} gestartet${ageTxt}!`);
+          const engTxt = applyEngagementEffects(engReport);
+          showToast(`🗓️ Monat ${ui.game.month} gestartet${ageTxt}${engTxt}!`);
         }
         render();
       }
@@ -5047,6 +5131,9 @@ document.addEventListener('click', async (e) => {
       if (ui.game) {
         playTone('click');
         toggleSmartphoneOpen(ui.game);
+        if (ui.game.smartphone?.isOpen && markEngagementFlag(ui.game, 'phone')) {
+          spawnFloatText('📱 Startziel geschafft! +300 €', 'goal');
+        }
         saveGame();
         render();
       }
