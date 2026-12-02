@@ -6,6 +6,7 @@ import { ensureProgression, processProgressionAfterMonth } from './progression.j
 import { maybeTriggerSeasonEvent } from './dynasty.js';
 import { ensureSectorOps, processSectorOpsMonth, evaluateVictoryGoal, processMarketCycleAndFlash } from './expansions.js';
 import { ensureMasterplan, processMasterplanMonth } from './masterplan.js';
+import { ensurePrivateDeep, processPrivateDeepMonth } from './privatelife_deep.js';
 
 export const ONBOARDING_STEPS = [
   { id: 'month', icon: '🗓️', label: 'Schließe deinen ersten Monat ab', reward: 500 },
@@ -173,6 +174,7 @@ export function processEngagementAfterMonth(state, before) {
   processSectorOpsMonth(state, report);
   processMarketCycleAndFlash(state);
   processMasterplanMonth(state, report);
+  processPrivateDeepMonth(state, report);
   maybeTriggerSeasonEvent(state, report);
   processDramaAfterMonth(state, report);
 
@@ -213,6 +215,7 @@ export function initEngagement(state) {
   ensureProgression(state);
   ensureSectorOps(state);
   ensureMasterplan(state);
+  ensurePrivateDeep(state);
   initDrama(state);
 }
 

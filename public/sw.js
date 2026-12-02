@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v13.1.2';
+const CACHE_NAME = 'gruenderwerk-app-v14.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -29,12 +29,15 @@ const CORE_ASSETS = [
   './js/changelog.js',
   './js/masterplan.js',
   './js/crashguard.js',
+  './js/privatelife_deep.js',
   './js/changelog.js',
   './js/masterplan.js',
   './js/crashguard.js',
+  './js/privatelife_deep.js',
   './js/changelog.js',
   './js/masterplan.js',
-  './js/crashguard.js'
+  './js/crashguard.js',
+  './js/privatelife_deep.js'
 ];
 
 self.addEventListener('install', (event) => {

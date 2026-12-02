@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '13.1.2');
+  assert.equal(info.currentVersion, '14.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,7 +1000,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '13.1.2');
+  assert.equal(CURRENT_APP_VERSION, '14.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1079,4 +1079,39 @@ test('v13.1.1 Fix: renderSmartphoneDrawer auf Homescreen & allen Apps ohne Refer
     const html = renderSmartphoneDrawer(g, m, { user: null, coops: [], users: [], messages: [] });
     assert.ok(html.length > 50, `Handy-App ${app} rendert sauber`);
   }
+});
+
+test('v14.0 Tiefes Privatleben: Haushalt, Partner, Kinder-Erziehung, Routinen, Haustiere, Hobbys, Urlaub, ETF & Bucket-List', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth } = await import('../public/js/engagement.js');
+  const { performPrivateDeepAction, getHeirInheritanceBonuses, computeHouseholdBudget } = await import('../public/js/privatelife_deep.js');
+
+  const g = createNewGame({ mode: 'casual', founderName: 'Clara', companyName: 'Clara GmbH', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: 'PRIV14' });
+  g.privateLife.savings = 25000;
+  g.privateLife.relationshipStage = 2;
+  g.privateLife.children = 1;
+  initEngagement(g);
+
+  assert.ok(g.privateLife.deep.partner, 'Partner automatisch generiert');
+  assert.equal(performPrivateDeepAction(g, 'set-lifestyle', 'upscale').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'toggle-routine', 'sport').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'adopt-pet', 'dog').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'practice-hobby', 'tennis').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'buy-home-upgrade', 'home_office').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'take-vacation', 'city').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'foster-child', 'coding_camp').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'set-etf', 1000).ok, true);
+  assert.equal(performPrivateDeepAction(g, 'toggle-ins', 'bu').ok, true);
+  assert.equal(performPrivateDeepAction(g, 'set-will', 'split').ok, true);
+
+  const bud = computeHouseholdBudget(g);
+  assert.ok(bud.partnerIncome > 0 && bud.etfMonthly === 1000);
+
+  const b = snapshotForEngagement(g);
+  advanceMonth(g);
+  processEngagementAfterMonth(g, b);
+  assert.ok(g.privateLife.deep.etfBalance >= 1000, 'ETF-Sparplan wächst automatisch');
+  assert.ok(g.privateLife.deep.bucketDone.includes('bl_pet'), 'Bucket-List automatisch abgehakt');
+
+  const heir = getHeirInheritanceBonuses(g);
+  assert.ok(heir.extraKnowledge >= 1, 'Kinder-Förderung wird an Generation 2 vererbt');
 });

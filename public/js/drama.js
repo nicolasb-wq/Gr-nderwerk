@@ -243,6 +243,32 @@ const DRAMA_EVENTS = [
     }
   },
   {
+    id: 'aunt-inheritance',
+    kind: 'luck',
+    when: (s) => s.month >= 12,
+    build: () => ({
+      emoji: '💌', category: 'Privatleben · Familie', title: 'Überraschung: Großtante Erna hinterlässt dir ein Sparbuch!',
+      description: 'Der Notar ruft an — deine Großtante mochte deinen Fleiß und hat dir 4.500 € vermacht.',
+      choices: [
+        { label: '📈 Direkt ins private Ersparte legen (+4.500 €)', text: 'Ein wunderbares privates Polster in Ehren an Tante Erna!', fx: { savings: 4500, happiness: 6 } },
+        { label: '🌿 Die Hälfte an ein lokales Jugendprojekt spenden (+2.250 €)', text: 'Großzügig! Dein Gemeinwohl und dein Ruf im Kiez steigen.', fx: { savings: 2250, impactAdd: 0.12, fame: 15, happiness: 10 } }
+      ]
+    })
+  },
+  {
+    id: 'child-school-play',
+    kind: 'luck',
+    when: (s) => (s.privateLife?.children || 0) >= 1,
+    build: () => ({
+      emoji: '🎭', category: 'Privatleben · Familie', title: 'Heute Abend ist die Schul-Aufführung deines Kindes!',
+      description: 'Gleichzeitig bittet ein wichtiger Geschäftspartner um ein spätes Abend-Meeting.',
+      choices: [
+        { label: '❤️ Zur Aufführung gehen — Familie geht vor!', text: 'Strahlende Kinderaugen in der ersten Reihe — unbezahlbar!', fx: { happiness: 14, fame: 5 } },
+        { label: '💼 Zum Geschäfts-Meeting gehen (+2.500 €)', text: 'Guter Deal, aber zu Hause hängt der Haussegen kurz schief.', fx: { cash: 2500, happiness: -8 } }
+      ]
+    })
+  },
+  {
     id: 'lucky-find',
     kind: 'luck',
     when: (s) => !hasBigCo(s),

@@ -1,7 +1,18 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '13.1.2';
+export const CURRENT_APP_VERSION = '14.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '14.0.0',
+    title: 'Tiefes Privatleben: Familie, Alltag, Hobbys, Reisen & ETF-Vorsorge',
+    highlights: [
+      '🏡 Aufgeräumte 4-Tab-Struktur im Privatleben (Zuhause & Haushalt · Familie & Haustiere · Alltag, Hobbys & Reisen · Privat-Finanzen & Erbe)',
+      '❤️ Partner:in mit eigenem Beruf & Haushaltseinkommen, Qualitätszeit, Ehevertrag & Kinder-Erziehung mit echten Talenten für Generation 2',
+      '💪 Stress- & Burnout-Barometer, 4 dauerhafte Routinen (Sport, Ernährung, Meditation, Schlaf), 4 Haustiere & 6 levelbare Hobbys',
+      '✈️ 5 Urlaube (Camping bis Weltreise), Führerschein & 8-Punkte-Bucket-List',
+      '📈 Automatischer privater ETF-Sparplan (Zinseszins), Ferienhaus/Oldtimer/Kunst, BU-/Zusatzversicherung & Testament'
+    ]
+  },
   {
     version: '13.1.2',
     title: 'Absturz-Schutz, Selbstheilung & Freeze-Watchdog',

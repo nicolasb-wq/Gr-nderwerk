@@ -2876,3 +2876,4 @@ body.dark-mode #mp-chat-input {
 .flash-deal-btn { cursor: pointer; background: linear-gradient(90deg, #fef3c7, #fde68a) !important; border-color: #f59e0b !important; color: #78350f !important; animation: engPulse 1.8s ease-in-out infinite; }
 .mp45-panel { padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border-light); margin: 10px 0; }
 .crash-banner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-radius: 14px; background: #fef2f2; border: 2px solid #ef4444; color: #991b1b; font-size: 0.82rem; box-shadow: 0 10px 26px rgba(0,0,0,0.18); }
+.priv-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px; margin-bottom: 14px; border-radius: 14px; background: var(--surface-soft); border: 1px solid var(--border-light); }
