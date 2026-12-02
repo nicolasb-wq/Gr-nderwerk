@@ -193,6 +193,20 @@ import {
   getMentorAdvice,
   buyPerkWithFame
 } from './progression.js';
+import {
+  LEGACY_UPGRADES,
+  ALBUM_TROPHIES,
+  loadDynasty,
+  buyLegacyUpgrade,
+  applyDynastyBonusesToNewGame,
+  recordRunInHallOfFame,
+  syncAlbumFromState,
+  getAlbumStats,
+  getWeeklyChallenge,
+  buildWelcomeBackNote,
+  buildShareSummaryText,
+  renderCareerCardDataUrl
+} from './dynasty.js';
 import { WORLD_LOCATIONS, CUSTOM_MODEL_SLOTS, mountWorld3D } from './world3d.js';
 
 let activeWorld3D = null;
@@ -263,6 +277,9 @@ const ui = {
   glossaryKey: 'startup',
   leaderboardEntries: [],
   scoreSubmitted: false,
+  dynasty: loadDynasty(),
+  welcomeBack: null,
+  lastEarnedLegacy: 0,
   deferredInstallPrompt: null,
   update: {
     checking: false,
@@ -271,8 +288,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '8.7.0',
-    latestVersion: '8.7.0',
+    currentVersion: '9.0.0',
+    latestVersion: '9.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -457,6 +474,8 @@ window.addEventListener('beforeinstallprompt', (e) => {
 
 function saveGame() {
   if (!ui.game) return;
+  ui.game.lastSavedAt = Date.now();
+  syncAlbumFromState(ui.game, ui.dynasty);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(ui.game));
   } catch {
@@ -628,6 +647,9 @@ function renderStartScreen() {
                   : `🔄 Updates prüfen (v${esc(ui.update.currentVersion)})`
               }
             </button>
+            <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;background:#fffbeb;box-shadow:var(--shadow-soft);" data-action="open-modal" data-modal="dynasty">
+              🏛️ Dynastie &amp; Album (${getAlbumStats(ui.dynasty).done}/${getAlbumStats(ui.dynasty).total} · ✨ ${ui.dynasty.legacyPoints || 0})
+            </button>
             ${
               ui.deferredInstallPrompt
                 ? `<button type="button" class="btn-soft" style="border-color:var(--brand-indigo);color:var(--brand-indigo);background:#ffffff;box-shadow:var(--shadow-soft);" data-action="install-pwa">
@@ -636,6 +658,17 @@ function renderStartScreen() {
                 : ''
             }
           </div>
+          ${(() => {
+            const wc = getWeeklyChallenge();
+            return `<div class="weekly-card">
+              <div>
+                <span class="weekly-badge">📅 WÖCHENTLICHE HERAUSFORDERUNG · ${esc(wc.code)}</span>
+                <div style="font-weight:800;font-size:0.95rem;margin-top:3px;">${esc(wc.title)}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">${esc(wc.desc)} · Branche: ${esc(wc.ideaName)}</div>
+              </div>
+              <button type="button" class="btn-soft" style="border-color:#7c3aed;color:#6d28d9;white-space:nowrap;" data-action="start-weekly-challenge">⚔️ Starten</button>
+            </div>`;
+          })()}
 
           ${
             saved && !saved.gameOver
@@ -1066,8 +1099,12 @@ function renderEngagementStrip(g) {
   const phase = COMPANY_PHASES[e.phaseIdx || 0] || COMPANY_PHASES[0];
   const synCount = getActiveSynergies(g).length;
   const perkCount = (e.perks || []).length;
-  const stratBtn = `<button type="button" class="eng-strat-btn" data-action="open-modal" data-modal="strategy" title="Mentor, Unternehmensphase & Perk-Synergien öffnen">${phase.icon} ${phase.name} · 🃏 ${perkCount} · ⚡ ${synCount} · 🏆 ${e.fame}</button>`;
-  return `<div class="eng-strip">${onboarding}<div class="eng-ticker">${chips}${stratBtn}</div><div class="eng-ticker">${charChips}${review}</div></div>`;
+  const welcomeHtml = ui.welcomeBack
+    ? `<div class="welcome-banner"><span><strong>${esc(ui.welcomeBack.title)}</strong> ${esc(ui.welcomeBack.detail)}</span><button type="button" class="btn-soft" style="padding:2px 8px;font-size:0.75rem;" data-action="dismiss-welcome">OK</button></div>`
+    : '';
+  const albumSt = getAlbumStats(ui.dynasty);
+  const stratBtn = `<button type="button" class="eng-strat-btn" data-action="open-modal" data-modal="strategy" title="Mentor, Unternehmensphase & Perk-Synergien öffnen">${phase.icon} ${phase.name} · 🃏 ${perkCount} · ⚡ ${synCount} · 🏆 ${e.fame}</button><button type="button" class="eng-album-btn" data-action="open-modal" data-modal="dynasty" title="Dynastie, Hall of Fame & Sammelalbum öffnen">🏛️ ${albumSt.done}/${albumSt.total}</button>`;
+  return `<div class="eng-strip">${welcomeHtml}${onboarding}<div class="eng-ticker">${chips}${stratBtn}</div><div class="eng-ticker">${charChips}${review}</div></div>`;
 }
 
 function spawnFloatText(text, kind = 'gain') {
@@ -2999,6 +3036,8 @@ function renderGameOverScreen() {
   const g = ui.game;
   const m = computeMetrics(g);
   const dip = buildFounderDiploma(g);
+  const rec = recordRunInHallOfFame(g, dip, ui.dynasty);
+  if (rec.earnedPoints > 0) ui.lastEarnedLegacy = rec.earnedPoints;
   const isLc = Boolean(g.lifecycle?.enabled);
   return `
     <main class="wizard-wrap">
@@ -3033,7 +3072,11 @@ function renderGameOverScreen() {
             }
           </div>
         </div>
-        <div style="margin-top:20px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+        ${ui.lastEarnedLegacy > 0 ? `<div class="legacy-earned-banner">✨ <strong>+${ui.lastEarnedLegacy} Vermächtnispunkte</strong> für deine Dynastie gesichert! (Gesamt: ${ui.dynasty.legacyPoints || 0} ✨)</div>` : ''}
+        <div style="margin-top:20px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn-soft" data-action="download-career-card">📸 Lebenslauf-Karte (PNG)</button>
+          <button type="button" class="btn-soft" data-action="copy-career-text">📋 Bilanz kopieren</button>
+          <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="open-modal" data-modal="dynasty">🏛️ Dynastie &amp; Vermächtnis</button>
           <button type="button" class="btn-soft" data-action="open-leaderboard">🏆 Bestenliste</button>
           ${
             isLc
@@ -3401,6 +3444,60 @@ function renderOverlays() {
     const m = computeMetrics(g);
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏁 Marktrennen gegen ${esc(g.rival.name)}</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${RIVAL_RACES.map((r) => { const st = g.raceResults[r.id]; const myV = r.metric === 'valuation' ? m.valuation : g[r.metric]; const rv = g.rival.active ? g.rival[r.metric] : 0; return `<div style="padding:10px 13px;background:var(--surface-soft);border-radius:12px;display:flex;justify-content:space-between;"><div><strong>${esc(r.label)}</strong> (+${formatEUR(r.rewardCash)})<div style="font-size:0.75rem;color:var(--text-muted);">Du: ${formatNumber(myV)} · Rivale: ${formatNumber(rv)} / ${formatNumber(r.goal)}</div></div><strong>${st === 'won' ? '🏆 Sieg' : st === 'lost' ? '😤 Zweiter' : '⏳ Offen'}</strong></div>`; }).join('')}</div></div></div>`;
   }
+  if (ui.modal === 'dynasty') {
+    const dyn = ui.dynasty;
+    const st = getAlbumStats(dyn);
+    const unlocked = new Set(dyn.unlockedUpgrades || []);
+    const gotTrophies = new Set(dyn.album?.trophies || []);
+    const gotPerks = new Set(dyn.album?.perks || []);
+    const gotIdeas = new Set(dyn.album?.ideas || []);
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:780px;max-height:88vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 style="margin:0;">🏛️ Dynastie, Hall of Fame &amp; Sammelalbum</h2>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="eng-chip eng-streak">✨ ${dyn.legacyPoints || 0} Vermächtnispunkte</span>
+          <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+        </div>
+      </div>
+
+      <h3 style="margin:14px 0 6px;font-size:0.95rem;">✨ Vermächtnis-Shop (dauerhafte Boni für jedes neue Spiel)</h3>
+      <div class="perk-grid">
+        ${LEGACY_UPGRADES.map((u) => {
+          const has = unlocked.has(u.id);
+          const canBuy = !has && (dyn.legacyPoints || 0) >= u.cost;
+          return `<div class="perk-card ${has ? 'owned' : ''}">
+            <div class="perk-top"><strong>${u.icon} ${esc(u.name)}</strong></div>
+            <div style="font-size:0.78rem;color:var(--text-body);margin:4px 0 8px;">${esc(u.desc)}</div>
+            ${has ? `<span class="perk-owned-badge">✅ Dauerhaft aktiv</span>` : `<button type="button" class="btn-soft perk-buy-btn" data-action="buy-legacy" data-upgrade="${u.id}" ${canBuy ? '' : 'disabled'}>✨ ${u.cost} Punkte</button>`}
+          </div>`;
+        }).join('')}
+      </div>
+
+      <h3 style="margin:16px 0 6px;font-size:0.95rem;">📖 Sammelalbum (${st.done}/${st.total} · ${st.pct} %)</h3>
+      <div class="album-bar"><div class="album-bar-fill" style="width:${st.pct}%;"></div></div>
+      <div class="album-section-title">🏆 Trophäen (${gotTrophies.size}/${ALBUM_TROPHIES.length})</div>
+      <div class="album-grid">
+        ${ALBUM_TROPHIES.map((t) => {
+          const has = gotTrophies.has(t.id);
+          return `<div class="album-slot ${has ? 'got' : 'locked'}" title="${esc(t.hint)}"><span>${has ? t.icon : '🔒'}</span><div><strong>${has ? esc(t.name) : '???'}</strong><small>${esc(t.hint)}</small></div></div>`;
+        }).join('')}
+      </div>
+      <div class="album-section-title">🃏 Entdeckte Perks (${gotPerks.size}/${PERK_CATALOG.length})</div>
+      <div class="album-pills">
+        ${PERK_CATALOG.map((pk) => `<span class="album-pill ${gotPerks.has(pk.id) ? 'got' : 'locked'}">${gotPerks.has(pk.id) ? `${pk.icon} ${esc(pk.name)}` : '🔒 ???'}</span>`).join('')}
+      </div>
+      <div class="album-section-title">🏢 Gespielte Branchen (${gotIdeas.size}/${STARTUP_IDEAS.length})</div>
+      <div class="album-pills">
+        ${STARTUP_IDEAS.map((id) => `<span class="album-pill ${gotIdeas.has(id.id) ? 'got' : 'locked'}">${gotIdeas.has(id.id) ? `${id.emoji} ${esc(id.name)}` : '🔒 ???'}</span>`).join('')}
+      </div>
+
+      <h3 style="margin:16px 0 6px;font-size:0.95rem;">🏅 Hall of Fame (${dyn.hallOfFame.length} abgeschlossene Leben)</h3>
+      ${dyn.hallOfFame.length === 0
+        ? `<p style="font-size:0.84rem;color:var(--text-muted);">Schließe dein erstes Leben ab (Exit, Rente oder Neubeginn), um dich hier zu verewigen und Vermächtnispunkte zu sammeln!</p>`
+        : `<div style="display:flex;flex-direction:column;gap:6px;">${dyn.hallOfFame.slice(0, 8).map((r, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--surface-soft);font-size:0.83rem;"><div><strong>#${i + 1} ${esc(r.founderName)} · ${esc(r.companyName)}</strong> <span style="color:var(--text-muted);">(${esc(r.rankTitle)} · ${r.months} Mon. · ${esc(r.phase)})</span></div><strong>${formatEUR(r.wealth)}</strong></div>`).join('')}</div>`}
+      ${g ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn-soft" data-action="download-career-card">📸 Aktuelle Lebenslauf-Karte (PNG)</button><button type="button" class="btn-soft" data-action="copy-career-text">📋 Aktuelle Bilanz kopieren</button></div>` : ''}
+    </div></div>`;
+  }
   if (ui.modal === 'strategy' && g && g.engagement) {
     const e = g.engagement;
     const phaseIdx = e.phaseIdx || 0;
@@ -3586,10 +3683,19 @@ function renderWorld3DView(g, m) {
       ${renderTopGameBar(g, m)}
       <div class="world3d-stage">
         <div id="world3d-canvas-host" class="world3d-canvas-host"></div>
-        <div class="world3d-top-hint">
-          <span>🌍 <strong>GründerKiez 3D</strong> · ${esc(season.label)} · <span id="world3d-kit-status">⏳ Prüfe 3D-Modelle...</span></span>
-          <span>🖱️ Klick auf Möbel/Boden = Hinlaufen &amp; Benutzen · Ziehen = Kamera · WASD = Laufen</span>
-        </div>
+        ${(() => {
+          const ph = COMPANY_PHASES[g.engagement?.phaseIdx || 0] || COMPANY_PHASES[0];
+          const syns = getActiveSynergies(g);
+          const buzz = syns.length > 0
+            ? `💬 Passant: „Alle reden über ${g.companyName} — eure ${syns[0].name}-Strategie ist genial!“`
+            : g.engagement?.rivalLeading
+              ? `💬 Passant: „Respekt! ${g.companyName} hat ${g.rival?.name || 'die Konkurrenz'} abgehängt.“`
+              : `💬 Passant: „Schau mal, das HQ von ${g.companyName} (${ph.icon} ${ph.name}) im ${season.label}!“`;
+          return `<div class="world3d-top-hint">
+            <span>🌍 <strong>GründerKiez 3D</strong> · ${esc(season.label)} · ${ph.icon} ${ph.name} · <span id="world3d-kit-status">⏳ Prüfe 3D-Modelle...</span></span>
+            <span>${esc(buzz)}</span>
+          </div>`;
+        })()}
         <div id="world3d-hover-tip" class="world3d-hover-tip" style="display:none;"></div>
         <div id="world3d-near-slot">${nearHtml}</div>
         <div class="world3d-quickbar">
@@ -3826,6 +3932,10 @@ function startGameFromSetup(incorporateImmediate = false, turnaroundMode = false
     serialBonus: ui.serialBonusNext
   });
   ui.serialBonusNext = 0;
+  ui.lastEarnedLegacy = 0;
+  ui.welcomeBack = null;
+  initEngagement(ui.game);
+  applyDynastyBonusesToNewGame(ui.game, ui.dynasty);
   ui.elevatorFloor = 1;
   ui.scoreSubmitted = false;
   ui.screen = 'play';
@@ -3894,6 +4004,8 @@ document.addEventListener('click', async (e) => {
       if (saved) {
         playTone('action');
         ui.game = saved;
+        initEngagement(ui.game);
+        ui.welcomeBack = saved.gameOver ? null : buildWelcomeBackNote(ui.game, saved.lastSavedAt);
         ui.screen = saved.gameOver ? 'gameover' : 'play';
         render();
       }
@@ -5220,6 +5332,70 @@ document.addEventListener('click', async (e) => {
     case 'open-modal':
       ui.modal = el.dataset.modal;
       render();
+      break;
+    case 'dismiss-welcome':
+      ui.welcomeBack = null;
+      render();
+      break;
+    case 'buy-legacy': {
+      const res = buyLegacyUpgrade(ui.dynasty, el.dataset.upgrade);
+      if (!res.ok) {
+        playTone('warn');
+        showToast(res.message);
+      } else {
+        playTone('win');
+        spawnConfetti();
+        showToast(`✨ Vermächtnis „${res.upgrade.name}“ dauerhaft freigeschaltet!`);
+        render();
+      }
+      break;
+    }
+    case 'start-weekly-challenge': {
+      const wc = getWeeklyChallenge();
+      playTone('win');
+      ui.game = createNewGame({
+        mode: wc.mode || 'ceo',
+        ultimateLifePath: Boolean(wc.ultimateLifePath),
+        turnaroundMode: Boolean(wc.turnaroundMode),
+        founderName: ui.setup.founderName || 'Gründer:in',
+        companyName: `${ui.setup.companyName || 'GründerWerk'} (${wc.code})`,
+        ideaId: wc.ideaId,
+        archetypeId: ui.setup.archetypeId || 'visionary',
+        groupCode: wc.code
+      });
+      initEngagement(ui.game);
+      applyDynastyBonusesToNewGame(ui.game, ui.dynasty);
+      ui.welcomeBack = null;
+      ui.lastEarnedLegacy = 0;
+      ui.scoreSubmitted = false;
+      ui.screen = 'play';
+      saveGame();
+      showToast(`⚔️ Wöchentliche Herausforderung ${wc.code}: ${wc.title}!`);
+      render();
+      break;
+    }
+    case 'download-career-card':
+      if (ui.game) {
+        const dip = buildFounderDiploma(ui.game);
+        const url = renderCareerCardDataUrl(ui.game, dip);
+        if (url) {
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `gruenderwerk-${(ui.game.companyName || 'karte').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+          a.click();
+          playTone('win');
+          showToast('📸 Lebenslauf-Karte als PNG gespeichert!');
+        }
+      }
+      break;
+    case 'copy-career-text':
+      if (ui.game) {
+        const dip = buildFounderDiploma(ui.game);
+        const txt = buildShareSummaryText(ui.game, dip);
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+        playTone('action');
+        showToast('📋 Lebenslauf-Bilanz in die Zwischenablage kopiert!');
+      }
       break;
     case 'buy-perk':
       if (ui.game) {

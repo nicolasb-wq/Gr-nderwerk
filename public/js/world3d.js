@@ -1132,7 +1132,8 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
       const boundUrl = customBindings[loc.id]?.url || kits.buildings?.[loc.id];
       if (!boundUrl) continue;
       const facingRot = loc.z > 0 ? Math.PI : 0;
-      const tSize = loc.id === 'hq' ? 22 : loc.id === 'schule' ? 19 : 15;
+      const hqBoost = 1 + (state?.engagement?.phaseIdx || 0) * 0.14;
+      const tSize = loc.id === 'hq' ? Math.round(22 * hqBoost) : loc.id === 'schule' ? 19 : 15;
       loadCustom3DModel(boundUrl, {
         targetSize: Number(customBindings[loc.id]?.scale) || tSize,
         position: [loc.x, 0, loc.z],
@@ -1525,8 +1526,9 @@ export function mountWorld3D(containerEl, state, callbacks = {}) {
 
       const targetAngle = Math.atan2(moveVec.x, moveVec.z);
       let diff = targetAngle - char.root.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Number.isFinite(diff)) {
+        diff = ((diff + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      } else diff = 0;
       char.root.rotation.y += diff * Math.min(1, 12 * dt);
 
       walkCycle += dt * 11;

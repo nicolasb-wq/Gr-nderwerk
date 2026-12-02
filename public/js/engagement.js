@@ -3,6 +3,7 @@
 import { computeMetrics } from './engine.js';
 import { processDramaAfterMonth, initDrama, wishProgress, getFearInfo, getMarketShare } from './drama.js';
 import { ensureProgression, processProgressionAfterMonth } from './progression.js';
+import { maybeTriggerSeasonEvent } from './dynasty.js';
 
 export const ONBOARDING_STEPS = [
   { id: 'month', icon: '🗓️', label: 'Schließe deinen ersten Monat ab', reward: 500 },
@@ -158,6 +159,7 @@ export function processEngagementAfterMonth(state, before) {
   e.goals = remaining;
   fillGoals(state);
   processProgressionAfterMonth(state, report);
+  maybeTriggerSeasonEvent(state, report);
   processDramaAfterMonth(state, report);
 
   const step = markEngagementFlag(state, 'month');

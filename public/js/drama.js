@@ -309,6 +309,7 @@ function processWishesAndFears(state, report) {
       if (e.fear.safeMonths >= FEAR_CONQUER_MONTHS) {
         e.fame += 30;
         state.cash += money(state, 2000);
+        e.fearsConquered = (e.fearsConquered || 0) + 1;
         report.fearConquered = fear;
         newFear(state);
       }

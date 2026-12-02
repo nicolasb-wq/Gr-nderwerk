@@ -511,7 +511,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '8.7.0');
+  assert.equal(info.currentVersion, '9.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -752,4 +752,69 @@ test('Phase C: Phasen-Weggabelungen, Perk-Synergien, Mentor & Mitarbeiter-Geschi
   }
   assert.equal(storySeen, true, 'Mitarbeiter-Geschichte ausgelöst');
   JSON.stringify(g);
+});
+
+test('Phase D: Dynastie, Hall of Fame, Vermächtnis-Shop, Sammelalbum, Saison-Events & Wochen-Challenge', async () => {
+  const { initEngagement, snapshotForEngagement, processEngagementAfterMonth } = await import('../public/js/engagement.js');
+  const {
+    loadDynasty,
+    buyLegacyUpgrade,
+    applyDynastyBonusesToNewGame,
+    recordRunInHallOfFame,
+    syncAlbumFromState,
+    getAlbumStats,
+    getWeeklyChallenge,
+    buildWelcomeBackNote,
+    buildShareSummaryText
+  } = await import('../public/js/dynasty.js');
+
+  // Mock-Storage für isolierten Test
+  const memStore = new Map();
+  const storage = { getItem: (k) => memStore.get(k) ?? null, setItem: (k, v) => memStore.set(k, v) };
+
+  const dyn = loadDynasty(storage);
+  assert.equal(dyn.legacyPoints, 0);
+
+  // Saison-Event prüfen (Monat 4 -> Frühling)
+  const g = createNewGame({ mode: 'casual', founderName: 'Clara', companyName: 'Clara GmbH', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: 'PHASE-D' });
+  initEngagement(g);
+  g.month = 3;
+  g.cash = 40000; g.engagement.phaseIdx = 1;
+  const b = snapshotForEngagement(g);
+  advanceMonth(g); // -> Monat 4
+  const rep = processEngagementAfterMonth(g, b);
+  assert.equal(rep.seasonEvent, 'spring');
+  assert.ok(g.pendingEventModal?.id.startsWith('season-spring'));
+  assert.equal(resolveWorldEvent(g, 0).ok, true);
+
+  // Hall of Fame + Vermächtnispunkte + Sammelalbum
+  const rec = recordRunInHallOfFame(g, { rankTitle: 'Visionärin', grade: 'A', emoji: '🏆' }, dyn, storage);
+  assert.ok(rec.earnedPoints >= 10);
+  assert.equal(dyn.hallOfFame.length, 1);
+  // Doppeltes Aufzeichnen wird verhindert
+  const rec2 = recordRunInHallOfFame(g, { rankTitle: 'Visionärin', grade: 'A' }, dyn, storage);
+  assert.equal(rec2.earnedPoints, 0);
+
+  const st = getAlbumStats(dyn);
+  assert.ok(st.done >= 2 && st.total >= 30);
+
+  // Vermächtnis-Upgrade kaufen & auf neues Spiel anwenden
+  dyn.legacyPoints = 60;
+  const buy = buyLegacyUpgrade(dyn, 'leg_cash', storage);
+  assert.equal(buy.ok, true);
+  const g2 = createNewGame({ mode: 'casual', founderName: 'Clara II', companyName: 'Clara 2 GmbH', ideaId: STARTUP_IDEAS[1].id, archetypeId: 'visionary', groupCode: 'PHASE-D2' });
+  initEngagement(g2);
+  const cashBefore = g2.cash;
+  applyDynastyBonusesToNewGame(g2, dyn);
+  assert.equal(g2.cash, cashBefore + 5000);
+
+  // Wochen-Challenge, Rückkehr-Hinweis & Share-Text
+  const wc = getWeeklyChallenge(new Date('2026-12-02T12:00:00Z'));
+  assert.ok(wc.code.startsWith('KW2026-'));
+  const wb = buildWelcomeBackNote(g2, Date.now() - 3 * 3600 * 1000);
+  assert.ok(wb.title.includes('Willkommen zurück'));
+  const txt = buildShareSummaryText(g2, { rankTitle: 'Gründerin', grade: 'A' });
+  assert.ok(txt.includes('Clara 2 GmbH'));
+  syncAlbumFromState(g2, dyn, storage);
+  assert.ok(dyn.album.ideas.includes(STARTUP_IDEAS[1].id));
 });
