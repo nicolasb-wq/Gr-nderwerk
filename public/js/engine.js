@@ -1120,9 +1120,10 @@ export function computeMetrics(state) {
   const totalMonthlyAfa = buildingAfaMonthly + hardwareAfaMonthly;
 
   const kstRate = 0.15825;
-  const hasGewStExemption = state.legalForm === 'vvgmbh' || state.legalForm === 'holding';
+  const hasGewStExemption = state.legalForm === 'vvgmbh' || state.legalForm === 'holding' || state.legalForm === 'ggmbh';
   const gewstRate = hasGewStExemption ? 0 : 0.035 * (hq.gewerbesteuerHebesatz / 100);
-  const effectiveTaxRate = +((kstRate + gewstRate) * (1 - taxAdvisor.taxSavingPct)).toFixed(4);
+  const formTaxMult = state.legalForm === 'ggmbh' ? 0.25 : state.legalForm === 'einzel' ? 1.08 : state.legalForm === 'se' || state.legalForm === 'eg' ? 0.90 : state.legalForm === 'gmbh_co_kg' ? 0.92 : 1.0;
+  const effectiveTaxRate = +((kstRate + gewstRate) * formTaxMult * (1 - taxAdvisor.taxSavingPct)).toFixed(4);
 
   const operatingExpenses =
     fixedOverhead +
@@ -4041,7 +4042,7 @@ export function advanceMonth(state) {
 }
 
 export function advanceMonthsBatch(state, count = 3) {
-  const steps = clamp(Math.round(Number(count) || 1), 1, 12);
+  const steps = clamp(Math.round(Number(count) || 1), 1, 120);
   let monthsAdvanced = 0;
   let stoppedForEvent = false;
   let lastRes = { ok: true, gameOver: false };

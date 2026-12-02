@@ -160,7 +160,7 @@ import {
   renderSchoolAndJobsView,
   renderCareerAndEduView
 } from './lifecycle_views.js';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=15.1.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=16.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
 import { renderCharacterAvatar } from './avatars.js';
 import {
@@ -279,6 +279,13 @@ import {
   fundMegaProject,
   performFamilyInteraction
 } from './global_empire.js';
+import {
+  LEGAL_FORMS_CATALOG,
+  getLegalFormDef,
+  switchLegalForm,
+  ensureTaxOffice,
+  runTaxOfficeAction
+} from './legal_and_tax.js';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -367,8 +374,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '15.1.0',
-    latestVersion: '15.1.0',
+    currentVersion: '16.0.0',
+    latestVersion: '16.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1122,9 +1129,8 @@ function renderApDots(current, max) {
 
 function formatLegalFormBadge(g) {
   if (g.isPublicIpo) return 'REIT/AG 🔔';
-  if (g.legalForm === 'vvgmbh') return 'vvGmbH (§9)';
-  if (g.legalForm === 'holding') return 'Holding (§8b)';
-  return g.legalForm ? g.legalForm.toUpperCase() : '';
+  if (!g.legalForm) return '';
+  return getLegalFormDef(g.legalForm).short;
 }
 
 function renderTopGameBar(g, m) {
@@ -1148,7 +1154,7 @@ function renderTopGameBar(g, m) {
     }
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'costs' ? 'active' : ''}" data-action="open-view" data-view="costs">💸 Kosten</button>`);
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'people' ? 'active' : ''}" data-action="quick-nav" data-room="people">👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})</button>`);
-    subLinks.push(`<button type="button" class="sub-pill" data-action="quick-bank-tab" data-tab="taxes">🧾 Steuern (${(m.effectiveTaxRate * 100).toFixed(0)}%)</button>`);
+    subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'legal-tax' ? 'active' : ''}" data-action="open-modal" data-modal="legal-tax">⚖️ Rechtsform &amp; Finanzamt (${(m.effectiveTaxRate * 100).toFixed(0)}%)</button>`);
     subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'world-empire' ? 'active' : ''}" data-action="open-modal" data-modal="world-empire">🌍 Weltkarte &amp; M&amp;A</button>`);
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'penthouse' ? 'active' : ''}" data-action="open-view" data-view="penthouse">🏙️ Imperium</button>`);
   } else if (inLife) {
@@ -3869,6 +3875,57 @@ function renderOverlays() {
     const m = computeMetrics(g);
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🏁 Marktrennen gegen ${esc(g.rival.name)}</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${RIVAL_RACES.map((r) => { const st = g.raceResults[r.id]; const myV = r.metric === 'valuation' ? m.valuation : g[r.metric]; const rv = g.rival.active ? g.rival[r.metric] : 0; return `<div style="padding:10px 13px;background:var(--surface-soft);border-radius:12px;display:flex;justify-content:space-between;"><div><strong>${esc(r.label)}</strong> (+${formatEUR(r.rewardCash)})<div style="font-size:0.75rem;color:var(--text-muted);">Du: ${formatNumber(myV)} · Rivale: ${formatNumber(rv)} / ${formatNumber(r.goal)}</div></div><strong>${st === 'won' ? '🏆 Sieg' : st === 'lost' ? '😤 Zweiter' : '⏳ Offen'}</strong></div>`; }).join('')}</div></div></div>`;
   }
+  if (ui.modal === 'legal-tax' && g) {
+    const to = ensureTaxOffice(g);
+    const curForm = getLegalFormDef(g.legalForm);
+    const shieldLeft = Math.max(0, (to.shieldUntilMonth || 0) - g.month);
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:900px;max-height:90vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;">⚖️ Gesellschaftsformen &amp; Finanzamt</h2>
+          <span style="font-size:0.8rem;color:var(--text-muted);">Aktuelle Rechtsform: <strong>${curForm.emoji} ${esc(curForm.name)}</strong> · Kasse: <strong>${formatCompactEUR(g.cash)}</strong></span>
+        </div>
+        <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+      </div>
+
+      <div style="margin:12px 0;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#fffbeb,#eff6ff);border:1.5px solid #f59e0b;color:#0f172a;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <strong>🧾 Finanzamt &amp; Betriebsprüfungen</strong>
+          <span style="font-size:0.82rem;">Compliance: <strong style="color:${to.compliance >= 75 ? '#047857' : to.compliance >= 50 ? '#b45309' : '#dc2626'};">${to.compliance}%</strong>${shieldLeft > 0 ? ` · 🛡️ Rechtssicherheit: ${shieldLeft} Mon.` : ''}</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn-soft" data-action="tax-office-act" data-op="self-audit">📋 Beleg- &amp; Vorab-Steuercheck (-600 € · +18 % Compliance)</button>
+          <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;" data-action="tax-office-act" data-op="binding-ruling">⚖️ Verbindliche Auskunft (-1.500 € · 12 M. Schutz)</button>
+          <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="tax-office-act" data-op="trigger-voluntary-audit">🧾 Finanzamt-Prüfung jetzt anstoßen</button>
+          <button type="button" class="btn-soft" data-action="quick-bank-tab" data-tab="taxes">📊 Steuer-Cockpit (AfA/IAB)</button>
+        </div>
+      </div>
+
+      <h3 style="margin:12px 0 8px;font-size:0.98rem;">🏛️ Alle 13 deutschen Gesellschaftsformen (mit allen Vor- &amp; Nachteilen)</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(390px,1fr));gap:10px;">
+        ${LEGAL_FORMS_CATALOG.map((lf) => {
+          const isCur = g.legalForm === lf.id;
+          return `<div class="legal-card ${isCur ? 'current' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+              <strong>${lf.emoji} ${esc(lf.name)}</strong>
+              ${isCur ? '<span class="focus-badge" style="background:#d1fae5;color:#065f46;">AKTIV</span>' : `<button type="button" class="btn-soft" style="padding:4px 9px;font-size:0.74rem;" data-action="switch-legal-form" data-form="${lf.id}">Wechseln (-${formatCompactEUR(lf.setupFee)})</button>`}
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px;">
+              Mindestkapital: <strong>${formatCompactEUR(lf.minCash)}</strong> · Gebühren: <strong>${formatCompactEUR(lf.setupFee)}</strong> · Haftung: <strong>${esc(lf.liability)}</strong>
+            </div>
+            <div style="font-size:0.74rem;margin-bottom:4px;">
+              <strong style="color:#047857;">✅ Vorteile:</strong>
+              <ul style="margin:2px 0 4px;padding-left:16px;">${lf.pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+            </div>
+            <div style="font-size:0.74rem;">
+              <strong style="color:#b91c1c;">⚠️ Nachteile:</strong>
+              <ul style="margin:2px 0 0;padding-left:16px;">${lf.cons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div></div>`;
+  }
   if (ui.modal === 'world-empire' && g) {
     const ge = ensureGlobalEmpire(g);
     const wTab = ui.worldTab || 'map';
@@ -5842,6 +5899,26 @@ document.addEventListener('click', async (e) => {
         saveGame();
       }
       render();
+      break;
+    case 'switch-legal-form':
+      if (ui.game) {
+        const res = switchLegalForm(ui.game, el.dataset.form);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else { playTone('win'); spawnConfetti(); saveGame(); showToast(res.message); render(); }
+      }
+      break;
+    case 'tax-office-act':
+      if (ui.game) {
+        const res = runTaxOfficeAction(ui.game, el.dataset.op);
+        if (!res.ok) { playTone('warn'); showToast(res.message); }
+        else {
+          if (el.dataset.op === 'trigger-voluntary-audit') ui.modal = null;
+          if (res.confetti) { playTone('win'); spawnConfetti(); } else playTone('action');
+          saveGame();
+          showToast(res.message);
+          render();
+        }
+      }
       break;
     case 'world-tab':
       ui.worldTab = el.dataset.tab || 'map';

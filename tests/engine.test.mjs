@@ -510,7 +510,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '15.1.0');
+  assert.equal(info.currentVersion, '16.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1000,7 +1000,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '15.1.0');
+  assert.equal(CURRENT_APP_VERSION, '16.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1175,4 +1175,35 @@ test('v15.0 Global Empire: Billiarden-Formatierung, Weltkarte (7 Aktionen), M&A-
   advanceMonth(g);
   const rep = processEngagementAfterMonth(g, b);
   assert.ok(rep.globalCash > 1_000_000, 'Mega-Projekt & M&A liefern Millionen-Cashflow');
+});
+
+test('v16.0 Jahres-Vorspulen (bis 10J), alle 13 Gesellschaftsformen & Finanzamt-Prüfungen', async () => {
+  const { advanceMonthsBatch } = await import('../public/js/engine.js');
+  const { LEGAL_FORMS_CATALOG, switchLegalForm, runTaxOfficeAction } = await import('../public/js/legal_and_tax.js');
+
+  assert.equal(LEGAL_FORMS_CATALOG.length, 13, 'Alle 13 Gesellschaftsformen enthalten');
+  for (const lf of LEGAL_FORMS_CATALOG) {
+    assert.ok(lf.pros.length >= 3 && lf.cons.length >= 3, `${lf.id} hat Vor- und Nachteile`);
+  }
+
+  const g = createNewGame({ mode: 'ceo', founderName: 'Steuer', companyName: 'Test AG', ideaId: STARTUP_IDEAS[0].id, archetypeId: 'visionary', groupCode: 'TAX16' });
+  g.cash = 200000;
+  assert.equal(switchLegalForm(g, 'gmbh_co_kg').ok, true);
+  assert.equal(g.legalForm, 'gmbh_co_kg');
+  assert.equal(switchLegalForm(g, 'se').ok, true);
+  assert.equal(g.legalForm, 'se');
+
+  // Finanzamt-Aktionen & freiwillige Prüfung
+  assert.equal(runTaxOfficeAction(g, 'self-audit').ok, true);
+  assert.equal(runTaxOfficeAction(g, 'binding-ruling').ok, true);
+  assert.equal(runTaxOfficeAction(g, 'trigger-voluntary-audit').ok, true);
+  assert.ok(g.pendingEventModal?.id.startsWith('tax-audit-'));
+  assert.equal(resolveWorldEvent(g, 0).ok, true);
+
+  // Jahresweise vorspulen: bis 120 Monate (10 Jahre)
+  g.cash = 5_000_000;
+  const startMonth = g.month;
+  const res = advanceMonthsBatch(g, 120);
+  assert.ok(res.monthsAdvanced >= 1);
+  assert.ok(g.month > startMonth);
 });

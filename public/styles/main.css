@@ -2884,3 +2884,7 @@ body.dark-mode #mp-chat-input {
 .world-prop-card { padding: 10px; border-radius: 12px; background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; display: flex; flex-direction: column; }
 body.dark-mode .world-prop-card { background: #1e293b; border-color: #334155; color: #f8fafc; }
 body.dark-mode .world-prop-card div[style*="color:#475569"] { color: #cbd5e1 !important; }
+.dock-ff-group { display: inline-flex; align-items: center; gap: 3px; }
+.legal-card { padding: 11px 12px; border-radius: 12px; background: var(--surface-soft); border: 1.5px solid var(--border-light); }
+.legal-card.current { border-color: #10b981; background: #ecfdf5; color: #0f172a; }
+body.dark-mode .legal-card.current { background: #064e3b; color: #ecfdf5; border-color: #34d399; }

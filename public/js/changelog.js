@@ -1,7 +1,16 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '15.1.0';
+export const CURRENT_APP_VERSION = '16.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '16.0.0',
+    title: 'Jahres-Vorspulen (1J–10J), Finanzamt-Prüfungen & alle 13 Gesellschaftsformen',
+    highlights: [
+      '⏩ Jahresweise vorspulen direkt im Dock: 1 Jahr, 2 Jahre, 5 Jahre oder 10 Jahre (stoppt automatisch bei wichtigen Events!)',
+      '🧾 Echtes Finanzamt & Prüfungen: Compliance-Score, USt-Sonderprüfung, Lohnsteuer-Prüfung, Große Betriebsprüfung & Kassen-Nachschau + Vorab-Check & Verbindliche Auskunft',
+      '⚖️ Alle 13 deutschen Gesellschaftsformen (e.K., GbR, OHG, KG, GmbH & Co. KG, UG, GmbH, vvGmbH, Holding, AG, SE, eG, gGmbH) mit vollständigen Vor- & Nachteilen'
+    ]
+  },
   {
     version: '15.1.0',
     title: 'Weltkarte, M&A-Fusionen, 5 Zukunfts-Branchen, Billiarden-Skala & Familien-Interaktionen',

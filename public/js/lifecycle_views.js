@@ -55,20 +55,13 @@ export function renderFloatingControlDock(g, m) {
       <div class="dock-ap-pill" title="Verbleibende Aktionspunkte in diesem Monat">
         ⚡ <strong>${g.actionsLeft}/${m.maxAp}</strong> AP
       </div>
-      ${
-        isLc
-          ? `<button type="button" class="dock-ff-btn" data-action="fast-forward" data-months="3" title="3 Monate (1 Quartal) vorspulen — stoppt automatisch bei Events!">
-              ⏩ +3 M.
-            </button>
-            ${
-              ageYears >= 25
-                ? `<button type="button" class="dock-ff-btn" data-action="fast-forward" data-months="6" title="6 Monate vorspulen — stoppt automatisch bei Events!">
-                    ⏩ +6 M.
-                  </button>`
-                : ''
-            }`
-          : ''
-      }
+      <div class="dock-ff-group" title="Jahresweise vorspulen — stoppt automatisch bei wichtigen Events & Prüfungen!">
+        ${isLc ? `<button type="button" class="dock-ff-btn" data-action="fast-forward" data-months="3">+3M</button>` : ''}
+        <button type="button" class="dock-ff-btn" data-action="fast-forward" data-months="12">⏩ 1J</button>
+        <button type="button" class="dock-ff-btn" data-action="fast-forward" data-months="24">2J</button>
+        <button type="button" class="dock-ff-btn" data-action="fast-forward" data-months="60">5J</button>
+        <button type="button" class="dock-ff-btn" data-action="fast-forward" data-months="120">10J</button>
+      </div>
       <button type="button" class="dock-end-month-btn ${hasFreeAp ? 'has-ap' : 'ready'}" data-action="end-month" title="Aktuellen Monat abschließen (${hasFreeAp ? `noch ${g.actionsLeft} AP verfügbar` : 'alle AP genutzt'})">
         <span>🗓️ Monat abschließen</span>
         ${hasFreeAp ? `<span class="dock-ap-hint">${g.actionsLeft} AP frei</span>` : '<span class="dock-ready-dot">✓</span>'}
