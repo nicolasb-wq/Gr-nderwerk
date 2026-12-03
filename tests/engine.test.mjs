@@ -1462,7 +1462,7 @@ test('v20.0 Assistentin Nora, situative Rechtsform-Empfehlung & BitLife/Auswande
 });
 
 test('v21.0 In-Game Feedback, Anregungen & Erweiterungs-Vorschläge', async () => {
-  const { FEEDBACK_CATEGORIES, saveFeedbackEntry, formatFeedbackText } = await import('../public/js/feedback.js');
+  const { FEEDBACK_CATEGORIES, saveFeedbackEntry, formatFeedbackText, buildGoogleFormPrefillUrl, GOOGLE_FORM_CONFIG } = await import('../public/js/feedback.js');
   assert.equal(FEEDBACK_CATEGORIES.length, 4);
   assert.ok(FEEDBACK_CATEGORIES.some((c) => c.id === 'extension'));
   assert.equal(saveFeedbackEntry({ text: 'hi' }).ok, false, 'Zu kurzes Feedback abgelehnt');
@@ -1471,11 +1471,18 @@ test('v21.0 In-Game Feedback, Anregungen & Erweiterungs-Vorschläge', async () =
     rating: 5,
     author: 'Nico',
     text: 'Bitte baut noch eine eigene Fluggesellschaft als Branche ein!',
-    version: '21.0.0'
+    version: '21.0.0',
+    context: 'AeroWerk · Mon. 24 · tech'
   });
   assert.equal(res.ok, true);
   const formatted = formatFeedbackText(res.entry);
   assert.ok(formatted.includes('Erweiterungs-Vorschlag') && formatted.includes('Fluggesellschaft'));
+
+  const gUrl = buildGoogleFormPrefillUrl(res.entry);
+  assert.ok(gUrl.includes(GOOGLE_FORM_CONFIG.formId));
+  for (const fieldKey of Object.values(GOOGLE_FORM_CONFIG.fields)) {
+    assert.ok(gUrl.includes(`${fieldKey}=`), `Feld ${fieldKey} fehlt in Google-Form-URL`);
+  }
 });
 
 

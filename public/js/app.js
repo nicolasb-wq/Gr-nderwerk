@@ -7034,11 +7034,15 @@ document.addEventListener('click', async (e) => {
         showToast(saved.message);
         break;
       }
-      await submitFeedbackToServer(saved.entry);
+      const delivery = await submitFeedbackToServer(saved.entry);
       ui.feedbackDraft = { category: ui.feedbackDraft.category, rating: ui.feedbackDraft.rating, author, text: '' };
       playTone('win');
       spawnConfetti();
-      showToast('🙏 Danke! Dein Feedback & Erweiterungs-Vorschlag wurde gespeichert (du kannst ihn auch direkt für itch.io kopieren)!');
+      showToast(
+        delivery?.ok
+          ? '🙏 Vielen Dank! Dein Feedback & Erweiterungs-Vorschlag wurde direkt an uns übermittelt!'
+          : '🙏 Danke! Dein Feedback wurde lokal gespeichert (offline — du kannst es auch kopieren oder als .txt exportieren).'
+      );
       render();
       break;
     }

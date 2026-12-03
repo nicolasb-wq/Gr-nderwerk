@@ -58,15 +58,70 @@ export function formatFeedbackText(entry) {
   ].filter(Boolean).join('\n');
 }
 
-export async function submitFeedbackToServer(entry) {
+export const GOOGLE_FORM_CONFIG = {
+  formId: '1FAIpQLScBm4cC1nOa3gQsQ2elhJebWkaYeabIikjGymRU2Kit8Z1Dtw',
+  fields: {
+    category: 'entry.2062898858',
+    rating: 'entry.1809257891',
+    author: 'entry.1065446495',
+    text: 'entry.1452277542',
+    version: 'entry.169215574',
+    context: 'entry.809816665'
+  }
+};
+
+function buildGoogleFormParams(entry) {
+  const cat = FEEDBACK_CATEGORIES.find((c) => c.id === entry.category) || FEEDBACK_CATEGORIES[0];
+  const f = GOOGLE_FORM_CONFIG.fields;
+  const params = new URLSearchParams();
+  params.set(f.category, `${cat.icon} ${cat.label}`);
+  params.set(f.rating, `${entry.rating || 5}/5`);
+  params.set(f.author, entry.author || 'Anonym');
+  params.set(f.text, entry.text || '');
+  params.set(f.version, entry.version || '21.0.0');
+  params.set(f.context, entry.context || 'Startbildschirm');
+  return params;
+}
+
+export function buildGoogleFormPrefillUrl(entry) {
+  const params = buildGoogleFormParams(entry);
+  params.set('usp', 'pp_url');
+  return `https://docs.google.com/forms/d/e/${GOOGLE_FORM_CONFIG.formId}/viewform?${params.toString()}`;
+}
+
+export async function submitFeedbackToGoogleForm(entry) {
+  if (typeof fetch !== 'function') return false;
   try {
-    const res = await fetch('./api/feedback', {
+    const url = `https://docs.google.com/forms/d/e/${GOOGLE_FORM_CONFIG.formId}/formResponse`;
+    const body = buildGoogleFormParams(entry).toString();
+    await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(entry)
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body
     });
-    return res.ok;
+    return true;
   } catch {
     return false;
   }
 }
+
+export async function submitFeedbackToServer(entry) {
+  const [googleSent, serverSent] = await Promise.all([
+    submitFeedbackToGoogleForm(entry),
+    (async () => {
+      try {
+        const res = await fetch('./api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(entry)
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    })()
+  ]);
+  return { googleSent, serverSent, ok: googleSent || serverSent };
+}
+
