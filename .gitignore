@@ -1,0 +1,11 @@
+# Build-Artefakte (jederzeit per `npm run build:itch` neu erzeugbar)
+dist/
+
+# Lokale Nutzer- & Feedback-Daten
+data/
+
+# Abhängigkeiten & Systemdateien
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

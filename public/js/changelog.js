@@ -1,7 +1,16 @@
 // Release-Notes & automatische Update-Zusammenfassung ("Was ist neu?")
-export const CURRENT_APP_VERSION = '20.0.1';
+export const CURRENT_APP_VERSION = '21.0.0';
 
 export const RELEASE_NOTES = [
+  {
+    version: '21.0.0',
+    title: 'itch.io Release-Paket, In-Game Feedback & Erweiterungs-Vorschläge',
+    highlights: [
+      '💬 Neues Feedback- & Ideen-Center (überall erreichbar in Topbar, Startbildschirm & Urkunde): Reiche direkt Erweiterungs-Vorschläge, Anregungen, Bug-Meldungen & Sterne-Bewertungen ein (inkl. 1-Klick-Kopie für itch.io-Kommentare & .txt-Export)!',
+      '🚀 Vollständige itch.io HTML5-Kompatibilität (iframe-sicherer Service Worker, relative Pfade & fertige ZIP-Pakete via npm run build:itch)',
+      '💻 Verbesserte All-OS-Installer für Windows (x64/ARM64), macOS (Intel/Apple Silicon) & Linux mit automatischer Node.js LTS & Git Einrichtung'
+    ]
+  },
   {
     version: '20.0.1',
     title: 'Assistentin Nora, situative Rechtsform-Empfehlung, Vollbild-Layout & BitLife/Auswandern-Fix',

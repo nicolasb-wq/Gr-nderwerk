@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gruenderwerk-app-v20.0.1';
+const CACHE_NAME = 'gruenderwerk-app-v21.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -36,6 +36,7 @@ const CORE_ASSETS = [
   './js/bitlife_pack.js',
   './js/v18_realism.js',
   './js/v19_features.js',
+  './js/feedback.js',
   './js/changelog.js',
   './js/masterplan.js',
   './js/crashguard.js',

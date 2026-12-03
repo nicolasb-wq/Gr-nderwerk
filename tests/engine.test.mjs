@@ -515,7 +515,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '20.0.1');
+  assert.equal(info.currentVersion, '21.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1005,7 +1005,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '20.0.1');
+  assert.equal(CURRENT_APP_VERSION, '21.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1460,6 +1460,24 @@ test('v20.0 Assistentin Nora, situative Rechtsform-Empfehlung & BitLife/Auswande
   const appSrc = await readFile(new URL('../public/js/app.js', import.meta.url), 'utf8');
   assert.ok(appSrc.includes('function renderPrivateDeepSubTab(g, tab) {\n  const d = ensurePrivateDeep(g);\n  const life = g.privateLife;\n  const m = computeMetrics(g);'));
 });
+
+test('v21.0 In-Game Feedback, Anregungen & Erweiterungs-Vorschläge', async () => {
+  const { FEEDBACK_CATEGORIES, saveFeedbackEntry, formatFeedbackText } = await import('../public/js/feedback.js');
+  assert.equal(FEEDBACK_CATEGORIES.length, 4);
+  assert.ok(FEEDBACK_CATEGORIES.some((c) => c.id === 'extension'));
+  assert.equal(saveFeedbackEntry({ text: 'hi' }).ok, false, 'Zu kurzes Feedback abgelehnt');
+  const res = saveFeedbackEntry({
+    category: 'extension',
+    rating: 5,
+    author: 'Nico',
+    text: 'Bitte baut noch eine eigene Fluggesellschaft als Branche ein!',
+    version: '21.0.0'
+  });
+  assert.equal(res.ok, true);
+  const formatted = formatFeedbackText(res.entry);
+  assert.ok(formatted.includes('Erweiterungs-Vorschlag') && formatted.includes('Fluggesellschaft'));
+});
+
 
 
 

@@ -1,6 +1,6 @@
 {
   "name": "gruenderwerk-simulation",
-  "version": "20.0.1",
+  "version": "21.0.0",
   "description": "GründerWerk — Interaktive Unternehmens-, Immobilien-, Steuer-, Team- & Lebens-Simulation",
   "type": "module",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "update": "node ./bin/gruenderwerk.mjs --update",
     "shortcut": "node ./bin/create-shortcut.mjs",
     "postinstall": "node ./bin/create-shortcut.mjs",
+    "build:itch": "node ./bin/build-itch.mjs",
     "dev": "node server.mjs",
     "test": "node --test tests/*.test.mjs"
   }

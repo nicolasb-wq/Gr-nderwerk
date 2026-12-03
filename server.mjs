@@ -265,6 +265,47 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
+    if (url.pathname === '/api/feedback' && req.method === 'GET') {
+      const fbFile = join(DATA_DIR, 'feedback.json');
+      let entries = [];
+      try { entries = JSON.parse(await readFile(fbFile, 'utf8')); } catch {}
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, entries: Array.isArray(entries) ? entries.slice(0, 100) : [] }));
+      return;
+    }
+
+    if (url.pathname === '/api/feedback' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) { body += chunk; if (body.length > 32_000) break; }
+      let payload = {};
+      try { payload = JSON.parse(body || '{}'); } catch {}
+      const text = String(payload.text || '').trim().slice(0, 1500);
+      if (text.length < 4) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Feedback zu kurz.' }));
+        return;
+      }
+      const fbFile = join(DATA_DIR, 'feedback.json');
+      let entries = [];
+      try { entries = JSON.parse(await readFile(fbFile, 'utf8')); if (!Array.isArray(entries)) entries = []; } catch {}
+      const item = {
+        id: `fb_${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        category: String(payload.category || 'extension').slice(0, 24),
+        rating: Math.max(1, Math.min(5, Math.round(safeNum(payload.rating, 5)))),
+        author: String(payload.author || 'Anonym').trim().slice(0, 40),
+        version: String(payload.version || '').slice(0, 16),
+        context: String(payload.context || '').slice(0, 120),
+        text
+      };
+      entries.unshift(item);
+      await mkdir(DATA_DIR, { recursive: true });
+      await writeFile(fbFile, JSON.stringify(entries.slice(0, 300), null, 2), 'utf8');
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, entry: item }));
+      return;
+    }
+
     if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
       const group = (url.searchParams.get('gruppe') || '').trim().toUpperCase();
       const all = await readLeaderboard();

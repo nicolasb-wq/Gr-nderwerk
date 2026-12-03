@@ -159,10 +159,10 @@ import {
   renderLifeHubView,
   renderSchoolAndJobsView,
   renderCareerAndEduView
-} from './lifecycle_views.js?v=20.0.1';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=20.0.1';
+} from './lifecycle_views.js?v=21.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=21.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
-import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=20.0.1';
+import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=21.0.0';
 import {
   renderPrivateLifeSceneSVG,
   renderEmploymentSceneSVG,
@@ -286,7 +286,7 @@ import {
   ensureTaxOffice,
   runTaxOfficeAction,
   getNoraLegalFormAdvice
-} from './legal_and_tax.js?v=20.0.1';
+} from './legal_and_tax.js?v=21.0.0';
 import {
   LIFE_RIBBONS,
   LICENSES_CATALOG,
@@ -296,7 +296,7 @@ import {
   ensureCraftOps,
   computeCraftMonthly,
   performCraftOpAction
-} from './bitlife_pack.js?v=20.0.1';
+} from './bitlife_pack.js?v=21.0.0';
 import {
   getCountryProfile,
   ensureEmigrationState,
@@ -316,7 +316,7 @@ import {
   getSoftwareTier,
   upgradeHardwareTier,
   upgradeSoftwareTier
-} from './v18_realism.js?v=20.0.1';
+} from './v18_realism.js?v=21.0.0';
 import {
   RETRAINING_CATALOG,
   FORTBILDUNG_CATALOG,
@@ -327,7 +327,14 @@ import {
   performFortbildung,
   switchSectorWithQualification,
   buildLiveLeaderboard
-} from './v19_features.js?v=20.0.1';
+} from './v19_features.js?v=21.0.0';
+import {
+  FEEDBACK_CATEGORIES,
+  loadSubmittedFeedback,
+  saveFeedbackEntry,
+  formatFeedbackText,
+  submitFeedbackToServer
+} from './feedback.js?v=21.0.0';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -348,6 +355,7 @@ const ui = {
   serialBonusNext: 0,
   emigrateTarget: 'ch',
   emigrateCompanyMode: 'move',
+  feedbackDraft: { category: 'extension', rating: 5, author: '', text: '' },
   setup: {
     founderName: 'Alex',
     mode: 'ceo',
@@ -420,8 +428,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '20.0.1',
-    latestVersion: '20.0.1',
+    currentVersion: '21.0.0',
+    latestVersion: '21.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -588,7 +596,10 @@ async function applyAppUpdate() {
   setTimeout(() => clearAppCachesAndReload(), 500);
 }
 
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+const isEmbeddedItch = (() => {
+  try { return window.self !== window.top || /itch\.zone|itch\.io/i.test(location.hostname || ''); } catch { return true; }
+})();
+if (!isEmbeddedItch && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
@@ -847,6 +858,9 @@ function renderStartScreen() {
             </button>
             <button type="button" class="btn-soft" style="border-color:#4f46e5;color:#3730a3;background:#eef2ff;box-shadow:var(--shadow-soft);" data-action="open-modal" data-modal="multiplayer">
               🌐 ${ui.mp.user ? `${esc(ui.mp.user.avatar)} ${esc(ui.mp.user.displayName)} · Koop (${ui.mp.coops.length})` : 'Multiplayer & Konto'}
+            </button>
+            <button type="button" class="btn-soft" style="border-color:#0284c7;color:#0369a1;background:#f0f9ff;box-shadow:var(--shadow-soft);" data-action="open-modal" data-modal="feedback">
+              💬 Feedback &amp; Erweiterungs-Ideen
             </button>
             <button type="button" class="btn-soft" style="border-color:#059669;color:#047857;background:#ecfdf5;box-shadow:var(--shadow-soft);" data-action="open-leaderboard">
               🏆 Bestenliste
@@ -1257,6 +1271,7 @@ function renderTopGameBar(g, m) {
       <div class="topbar-utils">
         <button type="button" class="util-btn ${ui.mp.user ? 'active' : ''}" data-action="open-modal" data-modal="multiplayer" title="${ui.mp.user ? `Multiplayer (${ui.mp.user.displayName})` : 'Multiplayer & Konto'}">🌐</button>
         <button type="button" class="util-btn" style="width:auto;padding:0 9px;font-weight:800;font-size:0.76rem;gap:4px;" data-action="open-leaderboard" title="Bestenliste — Dein Platz: #${liveLb.myRank || '-'} von ${liveLb.totalPlayers}">🏆 #${liveLb.myRank || '-'}</button>
+        <button type="button" class="util-btn" data-action="open-modal" data-modal="feedback" title="Feedback, Anregungen & Erweiterungs-Vorschläge">💬</button>
         <button type="button" class="util-btn ${g.smartphone?.isOpen ? 'active' : ''}" data-action="toggle-phone" title="GründerPhone & Spieler-Chat">
           📱${unreadPhone > 0 ? `<span class="util-dot">${unreadPhone}</span>` : ''}
         </button>
@@ -3850,6 +3865,7 @@ function renderGameOverScreen() {
           <button type="button" class="btn-soft" data-action="copy-career-text">📋 Bilanz kopieren</button>
           <button type="button" class="btn-soft" style="border-color:#d97706;color:#92400e;" data-action="open-modal" data-modal="dynasty">🏛️ Dynastie &amp; Vermächtnis</button>
           <button type="button" class="btn-soft" data-action="open-leaderboard">🏆 Bestenliste</button>
+          <button type="button" class="btn-soft" style="border-color:#0284c7;color:#0369a1;background:#f0f9ff;" data-action="open-modal" data-modal="feedback">💬 Feedback &amp; Erweiterung vorschlagen</button>
         </div>
         ${(() => {
           const roster = ensureChildrenRoster(g);
@@ -4691,6 +4707,57 @@ function renderOverlays() {
   }
   if (ui.modal === 'milestones' && g) {
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🎯 Deine Aufbau-Etappen</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${MILESTONES.map((ms) => { const done = g.completedMilestones.includes(ms.id); return `<div style="padding:9px 13px;border-radius:12px;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};"><strong>${done ? '✅' : '🎯'} ${esc(ms.title)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">Prämie: ${esc(ms.rewardText)}</div></div>`; }).join('')}</div></div></div>`;
+  }
+  if (ui.modal === 'feedback') {
+    const draft = ui.feedbackDraft || { category: 'extension', rating: 5, author: '', text: '' };
+    const defaultAuthor = draft.author || ui.mp.user?.displayName || g?.founderName || '';
+    const savedList = loadSubmittedFeedback();
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:680px;max-height:88vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <span class="rank-badge">💬 Community &amp; Mitgestalten</span>
+          <h2 style="margin:4px 0 0;">Feedback, Anregungen &amp; Erweiterungs-Vorschläge</h2>
+        </div>
+        <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+      </div>
+      <div style="margin:10px 0 12px;padding:10px 13px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#ecfdf5);border:1.5px solid #818cf8;font-size:0.82rem;color:var(--text-body);">
+        🚀 <strong>Deine Ideen bauen GründerWerk weiter!</strong> Welche neue Branche, Spielmechanik, Erweiterung oder Verbesserung wünschst du dir als Nächstes? Wir freuen uns über jede Anregung und jeden Erweiterungs-Vorschlag!
+      </div>
+
+      <div style="font-size:0.78rem;font-weight:800;margin-bottom:6px;">1. Worum geht es?</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        ${FEEDBACK_CATEGORIES.map((c) => `<button type="button" class="btn-soft" style="font-size:0.76rem;${draft.category === c.id ? 'background:#4f46e5;color:#fff;border-color:#4f46e5;' : ''}" data-action="fb-cat" data-cat="${c.id}" title="${esc(c.hint)}">${c.icon} ${esc(c.label)}</button>`).join('')}
+      </div>
+
+      <div style="font-size:0.78rem;font-weight:800;margin-bottom:6px;">2. Wie gefällt dir GründerWerk aktuell?</div>
+      <div style="display:flex;gap:6px;margin-bottom:12px;">
+        ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="btn-soft" style="font-size:0.86rem;padding:5px 10px;${draft.rating === n ? 'background:#fef3c7;border-color:#f59e0b;color:#92400e;font-weight:800;' : ''}" data-action="fb-rate" data-stars="${n}">${'⭐'.repeat(n)}</button>`).join('')}
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+        <input id="inp-fb-author" class="clean-input" placeholder="Dein Spielername / Kontakt (optional)" value="${esc(defaultAuthor)}" maxlength="40" />
+        <textarea id="inp-fb-text" class="clean-input" rows="4" style="resize:vertical;font-family:inherit;" placeholder="Beschreibe hier deine Idee, deinen Erweiterungs-Vorschlag, eine Anregung oder einen Fehler..." maxlength="1500">${esc(draft.text || '')}</textarea>
+      </div>
+
+      <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px;">
+        <button type="button" class="btn-primary" data-action="submit-feedback">📨 Feedback &amp; Vorschlag absenden</button>
+        <button type="button" class="btn-soft" style="border-color:#0284c7;color:#0369a1;" data-action="copy-feedback">📋 Text für itch.io-Kommentare kopieren</button>
+        <button type="button" class="btn-soft" data-action="download-feedback">💾 Als .txt exportieren</button>
+      </div>
+
+      ${savedList.length > 0 ? `<div style="border-top:1px solid var(--border-light);padding-top:10px;">
+        <div style="font-size:0.8rem;font-weight:800;margin-bottom:6px;">📬 Deine eingereichten Vorschläge (${savedList.length})</div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto;">
+          ${savedList.slice(0, 8).map((item) => {
+            const cat = FEEDBACK_CATEGORIES.find((c) => c.id === item.category) || FEEDBACK_CATEGORIES[0];
+            return `<div style="padding:7px 10px;border-radius:10px;background:var(--surface-soft);font-size:0.76rem;">
+              <div style="display:flex;justify-content:space-between;gap:6px;"><strong>${cat.icon} ${esc(cat.label)} · ${'⭐'.repeat(item.rating || 5)}</strong><span style="color:var(--text-muted);">${esc(item.author)}</span></div>
+              <div style="color:var(--text-body);margin-top:3px;">${esc(item.text)}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>` : ''}
+    </div></div>`;
   }
   if (ui.modal === 'leaderboard') {
     const wcCode = getWeeklyChallenge().code;
@@ -6928,6 +6995,95 @@ document.addEventListener('click', async (e) => {
       a.click();
       playTone('action');
       showToast('💾 Spielstand & Dynastie als JSON-Backup gespeichert!');
+      break;
+    }
+    case 'fb-cat': {
+      const aInp = document.getElementById('inp-fb-author');
+      const tInp = document.getElementById('inp-fb-text');
+      if (aInp) ui.feedbackDraft.author = aInp.value;
+      if (tInp) ui.feedbackDraft.text = tInp.value;
+      ui.feedbackDraft.category = el.dataset.cat || 'extension';
+      playTone('click');
+      render();
+      break;
+    }
+    case 'fb-rate': {
+      const aInp = document.getElementById('inp-fb-author');
+      const tInp = document.getElementById('inp-fb-text');
+      if (aInp) ui.feedbackDraft.author = aInp.value;
+      if (tInp) ui.feedbackDraft.text = tInp.value;
+      ui.feedbackDraft.rating = Number(el.dataset.stars || 5);
+      playTone('click');
+      render();
+      break;
+    }
+    case 'submit-feedback': {
+      const author = document.getElementById('inp-fb-author')?.value || ui.feedbackDraft.author || '';
+      const text = document.getElementById('inp-fb-text')?.value || ui.feedbackDraft.text || '';
+      const ctx = ui.game ? `${ui.game.companyName} · Mon. ${ui.game.month} · ${ui.game.ideaId}` : 'Startbildschirm';
+      const saved = saveFeedbackEntry({
+        category: ui.feedbackDraft.category,
+        rating: ui.feedbackDraft.rating,
+        author,
+        text,
+        version: CURRENT_APP_VERSION,
+        context: ctx
+      });
+      if (!saved.ok) {
+        playTone('warn');
+        showToast(saved.message);
+        break;
+      }
+      await submitFeedbackToServer(saved.entry);
+      ui.feedbackDraft = { category: ui.feedbackDraft.category, rating: ui.feedbackDraft.rating, author, text: '' };
+      playTone('win');
+      spawnConfetti();
+      showToast('🙏 Danke! Dein Feedback & Erweiterungs-Vorschlag wurde gespeichert (du kannst ihn auch direkt für itch.io kopieren)!');
+      render();
+      break;
+    }
+    case 'copy-feedback': {
+      const author = document.getElementById('inp-fb-author')?.value || ui.feedbackDraft.author || 'Spieler:in';
+      const text = document.getElementById('inp-fb-text')?.value || ui.feedbackDraft.text || '';
+      const list = loadSubmittedFeedback();
+      const target = text.trim().length >= 4
+        ? { category: ui.feedbackDraft.category, rating: ui.feedbackDraft.rating, author, text, version: CURRENT_APP_VERSION }
+        : list[0];
+      if (!target) {
+        playTone('warn');
+        showToast('Schreibe zuerst dein Feedback oder deinen Vorschlag ins Textfeld!');
+        break;
+      }
+      const formatted = formatFeedbackText(target);
+      try {
+        await navigator.clipboard.writeText(formatted);
+        playTone('action');
+        showToast('📋 Feedback-Text kopiert — einfach auf itch.io in die Kommentare einfügen!');
+      } catch {
+        showToast('Bitte kopiere den Text manuell aus dem Textfeld.');
+      }
+      break;
+    }
+    case 'download-feedback': {
+      const author = document.getElementById('inp-fb-author')?.value || ui.feedbackDraft.author || 'Spieler:in';
+      const text = document.getElementById('inp-fb-text')?.value || ui.feedbackDraft.text || '';
+      const list = loadSubmittedFeedback();
+      const entries = text.trim().length >= 4
+        ? [{ category: ui.feedbackDraft.category, rating: ui.feedbackDraft.rating, author, text, version: CURRENT_APP_VERSION }, ...list]
+        : list;
+      if (!entries.length) {
+        playTone('warn');
+        showToast('Noch kein Feedback zum Exportieren vorhanden.');
+        break;
+      }
+      const content = entries.map(formatFeedbackText).join('\n\n==============================\n\n');
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `gruenderwerk-feedback-v${CURRENT_APP_VERSION}.txt`;
+      a.click();
+      playTone('action');
+      showToast('💾 Feedback als .txt-Datei heruntergeladen!');
       break;
     }
     case 'mp-switch-auth':
