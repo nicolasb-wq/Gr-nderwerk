@@ -56,6 +56,7 @@ import {
   getSoftwareTier
 } from './v18_realism.js';
 import { checkSectorQualification } from './v19_features.js';
+import { ensureV22State, processV22Monthly } from './v22_onboarding_rivals.js';
 import { isRealEstateSector, getSectorLabels } from './sector_profiles.js';
 import {
   INVESTOR_SEARCH_PROFILES,
@@ -4096,7 +4097,10 @@ export function advanceMonth(state, opts = {}) {
       : `+++ 📅 Monat ${state.month}: ${state.customers} Kunden · Kosten ${mNext.totalCashOutflow.toLocaleString('de-DE')} €/M. · ${mNext.maxAp} AP +++`;
   }
 
-  if (runBigCompany) checkMilestonesAndRaces(state);
+  if (runBigCompany) {
+    checkMilestonesAndRaces(state);
+    processV22Monthly(state, mNext);
+  }
   recordSnapshot(state);
 
   // v19.0: Schwere Krankheit mit Kind -> Wahl: Therapie, Als Kind weiterspielen oder Komplett neues Spiel!

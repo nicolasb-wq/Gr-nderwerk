@@ -79,14 +79,32 @@ export function installCrashGuard({ getContext, onCrash }) {
     handle('promise-rejection', r?.message || String(r || 'Promise-Fehler'), r?.stack || '');
   });
 
-  // Freeze-Watchdog: Prüft alle 2 Sekunden, ob der Haupt-Thread >4,5s blockiert war (nur wenn Tab sichtbar)
+  // Freeze-Watchdog: Prüft alle 2 Sekunden auf echte Haupt-Thread-Hänger (>6s),
+  // ignoriert aber Tab-Wechsel, Hintergrund-Drosselung und Energiesparmodus zuverlässig!
   let lastBeat = Date.now();
+  let resumeGraceUntil = 0;
+  const resetWatchdog = () => {
+    lastBeat = Date.now();
+    resumeGraceUntil = lastBeat + 3500;
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', resetWatchdog);
+  }
+  window.addEventListener('focus', resetWatchdog);
+  window.addEventListener('blur', resetWatchdog);
+  window.addEventListener('pageshow', resetWatchdog);
+
   setInterval(() => {
     const now = Date.now();
     const gap = now - lastBeat;
     lastBeat = now;
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible' && gap > 4500) {
+    const isVisibleAndFocused =
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      (typeof document.hasFocus !== 'function' || document.hasFocus());
+    if (isVisibleAndFocused && now > resumeGraceUntil && gap > 6000) {
       handle('freeze-detected', `Spiel-Oberfläche war ${Math.round(gap / 1000)} Sekunden blockiert`, '');
     }
   }, 2000);
 }
+

@@ -515,7 +515,7 @@ test('Auto-Updater: Semver-Vergleich & lokale Installations-Erkennung funktionie
   assert.equal(compareSemver('8.3.0', '8.4.0'), -1);
   assert.equal(compareSemver('8.4.0', '8.4.0'), 0);
   const info = await getLocalVersionInfo();
-  assert.equal(info.currentVersion, '21.0.0');
+  assert.equal(info.currentVersion, '22.0.0');
   assert.ok(info.installMode === 'git' || info.installMode === 'npm');
   assert.ok(info.updateCommand.length > 5);
 });
@@ -1005,7 +1005,7 @@ test('v12.0 Multiplayer (Konten, Koop-Firmen, Spieler-Chat), Suchtfaktor-Turbo &
   const stObj = { getItem: (k) => mockStore.get(k) ?? null, setItem: (k, v) => mockStore.set(k, v) };
   assert.equal(claimDailyCheckin(g, stObj).fame, 10);
   assert.equal(claimDailyCheckin(g, stObj), null);
-  assert.equal(CURRENT_APP_VERSION, '21.0.0');
+  assert.equal(CURRENT_APP_VERSION, '22.0.0');
   assert.ok(RELEASE_NOTES.length >= 3);
 });
 
@@ -1484,6 +1484,70 @@ test('v21.0 In-Game Feedback, Anregungen & Erweiterungs-Vorschläge', async () =
     assert.ok(gUrl.includes(`${fieldKey}=`), `Feld ${fieldKey} fehlt in Google-Form-URL`);
   }
 });
+
+test('v22.0 Einsteiger-/Klartext-Modus, Roter Faden (10 Kapitel), Tutorial, Rivalen Attack/Defend, Gilden & Freeze-Fix', async () => {
+  const {
+    FINANCE_GLOSSARY,
+    TUTORIAL_STEPS,
+    STORY_CHAPTERS,
+    ensureV22State,
+    isBeginnerMode,
+    isPlainMode,
+    labelPlain,
+    getCurrentStoryChapter,
+    claimStoryChapter,
+    runRivalAttack,
+    activateRivalDefense,
+    joinGuild,
+    contributeGuildProject,
+    getGuildBonuses
+  } = await import('../public/js/v22_onboarding_rivals.js');
+
+  assert.equal(FINANCE_GLOSSARY.length, 12);
+  assert.equal(TUTORIAL_STEPS.length, 5);
+  assert.equal(STORY_CHAPTERS.length, 10);
+
+  const g = createNewGame({ mode: 'ceo', founderName: 'Tester', companyName: 'Fokus GmbH', ideaId: 'ki-saas', archetypeId: 'tech-visionaer' });
+  const v22 = ensureV22State(g);
+  assert.equal(isBeginnerMode(g), true);
+  assert.equal(isPlainMode(g), true);
+  assert.equal(labelPlain(g, 'Kosten', 'Ausgaben'), 'Ausgaben');
+
+  // Roter Faden Kapitel 1 -> nach 1 Monat abschließbar & belohnt
+  let st = getCurrentStoryChapter(g, computeMetrics(g));
+  assert.equal(st.chapter.chapter, 1);
+  assert.equal(st.ready, false);
+  advanceMonth(g);
+  st = getCurrentStoryChapter(g, computeMetrics(g));
+  assert.equal(st.ready, true);
+  const cashBefore = g.cash;
+  const claimed = claimStoryChapter(g, computeMetrics(g), st.chapter.id);
+  assert.equal(claimed.ok, true);
+  assert.ok(g.cash > cashBefore);
+
+  // Rivalen Attack & Defend + Gilde
+  g.cash = 50000;
+  g.actionsLeft = 4;
+  const atk = runRivalAttack(g, 'rival-local', 'poach-customers');
+  assert.equal(atk.ok, true);
+  const def = activateRivalDefense(g, 'loyalty-shield');
+  assert.equal(def.ok, true);
+  assert.ok(v22.rivals.defenseMonths > 0);
+
+  const joined = joinGuild(g, 'hanse-bund');
+  assert.equal(joined.ok, true);
+  assert.ok(getGuildBonuses(g).incomeBonus > 0);
+  const contrib1 = contributeGuildProject(g);
+  assert.equal(contrib1.ok, true);
+  const contrib2 = contributeGuildProject(g);
+  assert.equal(contrib2.ok, true);
+  assert.equal(v22.guild.level, 2);
+
+  // Freeze-Fix Regressionsschutz: crashguard.js reagiert auf visibilitychange/focus
+  const cgSrc = await readFile(new URL('../public/js/crashguard.js', import.meta.url), 'utf8');
+  assert.ok(cgSrc.includes('visibilitychange') && cgSrc.includes('resumeGraceUntil'));
+});
+
 
 
 

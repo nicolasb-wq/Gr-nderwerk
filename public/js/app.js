@@ -159,10 +159,10 @@ import {
   renderLifeHubView,
   renderSchoolAndJobsView,
   renderCareerAndEduView
-} from './lifecycle_views.js?v=21.0.0';
-import { renderSmartphoneDrawer } from './smartphone_views.js?v=21.0.0';
+} from './lifecycle_views.js?v=22.0.0';
+import { renderSmartphoneDrawer } from './smartphone_views.js?v=22.0.0';
 import { formatEUR, formatCompactEUR, formatNumber } from './prng.js';
-import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=21.0.0';
+import { renderCharacterAvatar, getFounderAgeYears, getAgeStageInfo, renderFounderAvatarWithAge } from './avatars.js?v=22.0.0';
 import {
   renderPrivateLifeSceneSVG,
   renderEmploymentSceneSVG,
@@ -286,7 +286,7 @@ import {
   ensureTaxOffice,
   runTaxOfficeAction,
   getNoraLegalFormAdvice
-} from './legal_and_tax.js?v=21.0.0';
+} from './legal_and_tax.js?v=22.0.0';
 import {
   LIFE_RIBBONS,
   LICENSES_CATALOG,
@@ -296,7 +296,7 @@ import {
   ensureCraftOps,
   computeCraftMonthly,
   performCraftOpAction
-} from './bitlife_pack.js?v=21.0.0';
+} from './bitlife_pack.js?v=22.0.0';
 import {
   getCountryProfile,
   ensureEmigrationState,
@@ -316,7 +316,7 @@ import {
   getSoftwareTier,
   upgradeHardwareTier,
   upgradeSoftwareTier
-} from './v18_realism.js?v=21.0.0';
+} from './v18_realism.js?v=22.0.0';
 import {
   RETRAINING_CATALOG,
   FORTBILDUNG_CATALOG,
@@ -327,14 +327,33 @@ import {
   performFortbildung,
   switchSectorWithQualification,
   buildLiveLeaderboard
-} from './v19_features.js?v=21.0.0';
+} from './v19_features.js?v=22.0.0';
 import {
   FEEDBACK_CATEGORIES,
   loadSubmittedFeedback,
   saveFeedbackEntry,
   formatFeedbackText,
   submitFeedbackToServer
-} from './feedback.js?v=21.0.0';
+} from './feedback.js?v=22.0.0';
+import {
+  FINANCE_GLOSSARY,
+  TUTORIAL_STEPS,
+  STORY_CHAPTERS,
+  RIVAL_ATTACKS,
+  RIVAL_DEFENSES,
+  GUILD_CATALOG,
+  ensureV22State,
+  isPlainMode,
+  isBeginnerMode,
+  labelPlain,
+  getGuildBonuses,
+  getCurrentStoryChapter,
+  claimStoryChapter,
+  runRivalAttack,
+  activateRivalDefense,
+  joinGuild,
+  contributeGuildProject
+} from './v22_onboarding_rivals.js?v=22.0.0';
 const THEME_KEY = 'gruenderwerk_theme_v1';
 function loadDarkMode() {
   try { return localStorage.getItem(THEME_KEY) === 'dark'; } catch { return false; }
@@ -428,8 +447,8 @@ const ui = {
     serverSupported: false,
     online: false,
     installMode: 'pwa',
-    currentVersion: '21.0.0',
-    latestVersion: '21.0.0',
+    currentVersion: '22.0.0',
+    latestVersion: '22.0.0',
     localSha: null,
     latestSha: null,
     latestCommitMsg: null,
@@ -1217,17 +1236,26 @@ function renderTopGameBar(g, m) {
   const inCompany = companyViews.has(g.view);
   const inLife = lifeViews.has(g.view);
 
+  const v22 = ensureV22State(g);
+  const beginner = isBeginnerMode(g);
+  const plain = isPlainMode(g);
+
   const subLinks = [];
   if (hasBigCo && inCompany) {
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'tower' ? 'active' : ''}" data-action="open-view" data-view="tower">🏛️ Zentrale</button>`);
     if (g.isRealEstateStartup || m.pf.buildingCount > 0 || g.realEstate.devProjects.length > 0) {
       subLinks.push(`<button type="button" class="sub-pill ${g.view === 'immo-hub' ? 'active' : ''}" data-action="open-immo-hub">🏘️ Portfolio (${m.pf.totalUnits})</button>`);
     }
-    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'costs' ? 'active' : ''}" data-action="open-view" data-view="costs">💸 Kosten</button>`);
+    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'costs' ? 'active' : ''}" data-action="open-view" data-view="costs">💸 ${labelPlain(g, 'Kosten', 'Ausgaben')}</button>`);
     subLinks.push(`<button type="button" class="sub-pill ${g.view === 'people' ? 'active' : ''}" data-action="quick-nav" data-room="people">👥 Team (${g.employees.length}${g.employeeIdeas?.length ? ` · 💡${g.employeeIdeas.length}` : ''})</button>`);
-    subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'legal-tax' ? 'active' : ''}" data-action="open-modal" data-modal="legal-tax">⚖️ Rechtsform &amp; Finanzamt (${(m.effectiveTaxRate * 100).toFixed(0)}%)</button>`);
-    subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'world-empire' ? 'active' : ''}" data-action="open-modal" data-modal="world-empire">🌍 Weltkarte &amp; M&amp;A</button>`);
-    subLinks.push(`<button type="button" class="sub-pill ${g.view === 'penthouse' ? 'active' : ''}" data-action="open-view" data-view="penthouse">🏙️ Imperium</button>`);
+    subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'rivals' ? 'active' : ''}" data-action="open-modal" data-modal="rivals">⚔️ Rivalen &amp; Allianz${v22.rivals.defenseMonths > 0 ? ` · 🛡️` : ''}</button>`);
+    if (!beginner) {
+      subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'legal-tax' ? 'active' : ''}" data-action="open-modal" data-modal="legal-tax">⚖️ ${labelPlain(g, 'Rechtsform & Finanzamt', 'Firmen-Art & Steuern')} (${(m.effectiveTaxRate * 100).toFixed(0)}%)</button>`);
+      subLinks.push(`<button type="button" class="sub-pill ${ui.modal === 'world-empire' ? 'active' : ''}" data-action="open-modal" data-modal="world-empire">🌍 Weltkarte &amp; M&amp;A</button>`);
+      subLinks.push(`<button type="button" class="sub-pill ${g.view === 'penthouse' ? 'active' : ''}" data-action="open-view" data-view="penthouse">🏙️ Imperium</button>`);
+    } else {
+      subLinks.push(`<button type="button" class="sub-pill" style="opacity:0.82;border-style:dashed;" data-action="toggle-ui-mode" title="Alle Experten-Menüs (Steuern, Weltkarte, Börse, Dynastie) einblenden">⚡ Profi-Menüs (+3)</button>`);
+    }
   } else if (inLife) {
     if (isLc) {
       subLinks.push(`<button type="button" class="sub-pill ${g.view === 'life-hub' ? 'active' : ''}" data-action="open-view" data-view="life-hub">🌱 Übersicht</button>`);
@@ -1252,11 +1280,11 @@ function renderTopGameBar(g, m) {
           ${(() => {
             const yr = getCalendarYear(g);
             const era = getCurrentEra(yr);
-            return `<div class="topbar-title">${esc(hasBigCo ? g.companyName : g.founderName)} <span class="topbar-meta" title="${esc(era.name)}: ${esc(era.bonus)}">${era.icon} ${yr} · 🎂 ${founderAge} J. (${ageStage.label}) · Mon. ${g.month}</span></div>`;
+            return `<div class="topbar-title">${esc(hasBigCo ? g.companyName : g.founderName)} <span class="topbar-meta" title="${esc(era.name)}: ${esc(era.bonus)}">${era.icon} ${yr} · 🎂 ${founderAge} J. · Mon. ${g.month}</span></div>`;
           })()}
           <div class="topbar-kpis">
-            <span class="kpi-cash">💶 ${formatCompactEUR(hasBigCo ? g.cash : g.privateLife.savings)}</span>
-            ${hasBigCo ? `<span class="kpi-flow ${netFlow >= 0 ? 'pos' : 'neg'}">${netFlow >= 0 ? '+' : ''}${formatCompactEUR(netFlow)}/M.</span>` : ''}
+            <span class="kpi-cash" title="Dein verfügbares Geld">💶 ${plain ? 'Konto: ' : ''}${formatCompactEUR(hasBigCo ? g.cash : g.privateLife.savings)}</span>
+            ${hasBigCo ? `<span class="kpi-flow ${netFlow >= 0 ? 'pos' : 'neg'}" title="${plain ? 'So viel Geld bleibt am Monatsende wirklich übrig' : 'Monatlicher Netto-Cashflow'}">${plain ? (netFlow >= 0 ? '📈 Plus: +' : '📉 Minus: ') : (netFlow >= 0 ? '+' : '')}${formatCompactEUR(netFlow)}/M.</span>` : ''}
           </div>
         </div>
       </div>
@@ -1264,11 +1292,15 @@ function renderTopGameBar(g, m) {
       <nav class="topbar-segments" aria-label="Hauptbereiche">
         ${hasBigCo ? `<button type="button" class="seg-btn ${inCompany ? 'active' : ''}" data-action="open-view" data-view="tower">🏢 Firma</button>` : ''}
         <button type="button" class="seg-btn ${inLife ? 'active' : ''}" data-action="open-view" data-view="${isLc ? 'life-hub' : 'privatelife'}">🌱 Leben</button>
-        <button type="button" class="seg-btn ${ui.modal === 'strategy' ? 'active' : ''}" data-action="open-modal" data-modal="strategy">🃏 Strategie${(g.engagement?.fame || 0) >= 25 && (g.engagement?.perks?.length || 0) < PERK_CATALOG.length ? ' <span class="tab-dot"></span>' : ''}</button>
-        <button type="button" class="seg-btn ${ui.modal === 'dynasty' ? 'active' : ''}" data-action="open-modal" data-modal="dynasty">🏛️ Dynastie</button>
+        ${hasBigCo ? `<button type="button" class="seg-btn ${ui.modal === 'rivals' ? 'active' : ''}" data-action="open-modal" data-modal="rivals">⚔️ Rivalen</button>` : ''}
+        ${!beginner ? `<button type="button" class="seg-btn ${ui.modal === 'strategy' ? 'active' : ''}" data-action="open-modal" data-modal="strategy">🃏 Strategie${(g.engagement?.fame || 0) >= 25 && (g.engagement?.perks?.length || 0) < PERK_CATALOG.length ? ' <span class="tab-dot"></span>' : ''}</button>` : ''}
+        ${!beginner ? `<button type="button" class="seg-btn ${ui.modal === 'dynasty' ? 'active' : ''}" data-action="open-modal" data-modal="dynasty">🏛️ Dynastie</button>` : ''}
       </nav>
 
       <div class="topbar-utils">
+        <button type="button" class="util-btn ${beginner ? 'active' : ''}" style="width:auto;padding:0 9px;font-weight:800;font-size:0.74rem;gap:4px;" data-action="toggle-ui-mode" title="${beginner ? 'Einsteiger-Modus aktiv (aufgeräumt) — Klick für Profi-Ansicht' : 'Profi-Modus aktiv — Klick für aufgeräumten Einsteiger-Modus'}">${beginner ? '🌱 Einsteiger' : '⚡ Profi'}</button>
+        <button type="button" class="util-btn" style="width:auto;padding:0 8px;font-weight:700;font-size:0.74rem;" data-action="open-modal" data-modal="glossary" title="Finanz-Wörterbuch in Klartext & Nora-Steuer-Autopilot">📖 Klartext</button>
+        <button type="button" class="util-btn" data-action="start-tutorial" title="Optionales 60-Sekunden-Tutorial mit Nora starten">🎓</button>
         <button type="button" class="util-btn ${ui.mp.user ? 'active' : ''}" data-action="open-modal" data-modal="multiplayer" title="${ui.mp.user ? `Multiplayer (${ui.mp.user.displayName})` : 'Multiplayer & Konto'}">🌐</button>
         <button type="button" class="util-btn" style="width:auto;padding:0 9px;font-weight:800;font-size:0.76rem;gap:4px;" data-action="open-leaderboard" title="Bestenliste — Dein Platz: #${liveLb.myRank || '-'} von ${liveLb.totalPlayers}">🏆 #${liveLb.myRank || '-'}</button>
         <button type="button" class="util-btn" data-action="open-modal" data-modal="feedback" title="Feedback, Anregungen & Erweiterungs-Vorschläge">💬</button>
@@ -1282,27 +1314,43 @@ function renderTopGameBar(g, m) {
       </div>
     </header>
     ${subLinks.length > 1 ? `<div class="sub-nav-bar">${subLinks.join('')}</div>` : ''}
-    ${renderEngagementStrip(g)}
+    ${renderEngagementStrip(g, m)}
   `;
 }
 
-function renderEngagementStrip(g) {
+function renderEngagementStrip(g, m) {
   const e = g.engagement;
-  if (!e) return '';
+  const v22 = ensureV22State(g);
+  const beginner = isBeginnerMode(g);
   const welcomeHtml = ui.welcomeBack
     ? `<div class="welcome-banner"><span><strong>${esc(ui.welcomeBack.title)}</strong> ${esc(ui.welcomeBack.detail)}</span><button type="button" class="btn-soft" style="padding:2px 8px;font-size:0.75rem;" data-action="dismiss-welcome">OK</button></div>`
     : '';
 
-  // Genau 1 klares Hauptziel (Progressive Disclosure: erst Onboarding, dann aktuelles Ziel)
+  // Optionales Tutorial-Angebot im 1. Monat (1 Klick zum Starten oder Überspringen)
+  const tutOfferHtml = (g.month <= 2 && !v22.tutorial.dismissed && !v22.tutorial.completed && ui.modal !== 'tutorial')
+    ? `<div class="welcome-banner" style="background:linear-gradient(135deg,#eef2ff,#f0fdf4);border-color:#6366f1;">
+        <span>👩‍💼 <strong>Nora:</strong> Neu bei GründerWerk? Ich zeige dir in 60 Sekunden alles ganz entspannt ohne Finanzchinesisch!</span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn-primary" style="padding:3px 10px;font-size:0.76rem;" data-action="start-tutorial">🎓 Kurze Führung starten</button>
+          <button type="button" class="btn-soft" style="padding:3px 9px;font-size:0.75rem;" data-action="dismiss-tutorial-offer">🚀 Direkt loslegen</button>
+        </span>
+      </div>`
+    : '';
+
+  // ROTER FADEN: 10-Kapitel-Begleitung von Nora (klar, motivierend, 1 Ziel + Belohnung)
+  const story = getCurrentStoryChapter(g, m || computeMetrics(g));
   let focusHtml = '';
-  const nextStep = ONBOARDING_STEPS.find((step) => !e.onboardingDone.includes(step.id));
-  if (nextStep) {
-    const doneCnt = e.onboardingDone.length;
-    focusHtml = `<div class="focus-goal">
-      <span class="focus-badge">START ${doneCnt}/${ONBOARDING_STEPS.length}</span>
-      <span>${nextStep.icon} <strong>${esc(nextStep.label)}</strong> <em>(+${nextStep.reward} €)</em></span>
+  if (!story.doneAll && story.chapter) {
+    const ch = story.chapter;
+    focusHtml = `<div class="focus-goal" style="flex-wrap:wrap;gap:8px;">
+      <span class="focus-badge" style="background:${story.ready ? '#16a34a' : '#4f46e5'};color:#fff;">🧭 KAPITEL ${ch.chapter}/${story.total}</span>
+      <span>${ch.icon} <strong>${esc(ch.title)}</strong> · <span style="color:var(--text-muted);">${esc(ch.noraTip)}</span></span>
+      <span style="font-size:0.76rem;font-weight:800;color:${story.ready ? '#15803d' : '#4338ca'};">(${esc(story.progressText)})</span>
+      ${story.ready
+        ? `<button type="button" class="btn-primary" style="padding:3px 10px;font-size:0.76rem;background:#16a34a;" data-action="claim-story-chapter" data-chapter="${ch.id}">🎁 +${ch.reward.cash.toLocaleString('de-DE')} € &amp; +${ch.reward.rep} Ruf abholen!</button>`
+        : `<button type="button" class="btn-soft" style="padding:2px 9px;font-size:0.74rem;" data-action="story-jump" data-chapter="${ch.id}">👉 Hinbringen</button>`}
     </div>`;
-  } else if (e.goals?.[0]) {
+  } else if (e?.goals?.[0]) {
     const goal = e.goals[0];
     const prog = goalProgress(g, goal);
     const pct = Math.min(100, Math.round((prog / Math.max(1, goal.target)) * 100));
@@ -1315,40 +1363,51 @@ function renderEngagementStrip(g) {
     </div>`;
   }
 
-  const rv = e.lastReview;
-  const reviewHtml = rv
-    ? `<details class="eng-review"><summary>📊 ${rv.cashDelta >= 0 ? '+' : ''}${formatCompactEUR(rv.cashDelta)}</summary>
-        <div class="review-pop">
-          <div><strong>Monat ${rv.month}</strong> · Einnahmen ${formatEUR(rv.income)} · Ausgaben ${formatEUR(rv.outflow)}</div>
-          <ul>${rv.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
-        </div>
-      </details>`
-    : '';
+  // Im Einsteiger-Modus nur ruhige Kern-Anzeige (keine 6 blinkenden Profi-Badges!)
+  let statusPills = '';
+  if (!beginner && e) {
+    const rv = e.lastReview;
+    const reviewHtml = rv
+      ? `<details class="eng-review"><summary>📊 ${rv.cashDelta >= 0 ? '+' : ''}${formatCompactEUR(rv.cashDelta)}</summary>
+          <div class="review-pop">
+            <div><strong>Monat ${rv.month}</strong> · Einnahmen ${formatEUR(rv.income)} · Ausgaben ${formatEUR(rv.outflow)}</div>
+            <ul>${rv.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+          </div>
+        </details>`
+      : '';
 
-  const phase = COMPANY_PHASES[e.phaseIdx || 0] || COMPANY_PHASES[0];
-  const synCount = getActiveSynergies(g).length;
-  const vic = evaluateVictoryGoal(g);
-  const vicPill = vic.def.id !== 'sandbox'
-    ? `<span class="mini-stat ${e.victoryAchieved ? 'streak' : 'strat'}" title="${esc(vic.def.name)}: ${esc(vic.statusText)}">${vic.def.icon} ${e.victoryAchieved ? 'Geschafft!' : `${vic.pct}%`}</span>`
-    : '';
-  const cyc = getMarketCycle(g);
-  const flowMult = getFlowMultiplier(g);
-  const fd = e.flashDeal;
-  const flashHtml = fd
-    ? `<button type="button" class="mini-stat flash-deal-btn" data-action="claim-flash-deal" title="${esc(fd.desc)}">${fd.icon} Flash-Deal (-${formatCompactEUR(fd.cost)})</button>`
-    : '';
-  const statusPills = [
-    flashHtml,
-    `<span class="mini-stat" title="Konjunktur: ${esc(cyc.desc)}">${cyc.icon} ${cyc.name}</span>`,
-    vicPill,
-    e.streak >= 2 ? `<span class="mini-stat streak" title="Plus-Serie · Flow-Multiplikator ${flowMult.toFixed(2)}x auf Prämien">🔥 ${e.streak}${flowMult > 1 ? ` · ×${flowMult}` : ''}</span>` : '',
-    g.month >= 3 ? `<button type="button" class="mini-stat strat" data-action="open-modal" data-modal="strategy" title="Phase, Mentor & Synergien">${phase.icon} ${phase.name}${synCount ? ` · ⚡${synCount}` : ''}</button>` : '',
-    `<span class="mini-stat fame" title="Ruhmpunkte für Perks">🏆 ${e.fame}</span>`,
-    reviewHtml
-  ].filter(Boolean).join('');
+    const phase = COMPANY_PHASES[e.phaseIdx || 0] || COMPANY_PHASES[0];
+    const synCount = getActiveSynergies(g).length;
+    const vic = evaluateVictoryGoal(g);
+    const vicPill = vic.def.id !== 'sandbox'
+      ? `<span class="mini-stat ${e.victoryAchieved ? 'streak' : 'strat'}" title="${esc(vic.def.name)}: ${esc(vic.statusText)}">${vic.def.icon} ${e.victoryAchieved ? 'Geschafft!' : `${vic.pct}%`}</span>`
+      : '';
+    const cyc = getMarketCycle(g);
+    const flowMult = getFlowMultiplier(g);
+    const fd = e.flashDeal;
+    const flashHtml = fd
+      ? `<button type="button" class="mini-stat flash-deal-btn" data-action="claim-flash-deal" title="${esc(fd.desc)}">${fd.icon} Flash-Deal (-${formatCompactEUR(fd.cost)})</button>`
+      : '';
+    statusPills = [
+      flashHtml,
+      `<span class="mini-stat" title="Konjunktur: ${esc(cyc.desc)}">${cyc.icon} ${cyc.name}</span>`,
+      vicPill,
+      e.streak >= 2 ? `<span class="mini-stat streak" title="Plus-Serie · Flow-Multiplikator ${flowMult.toFixed(2)}x auf Prämien">🔥 ${e.streak}${flowMult > 1 ? ` · ×${flowMult}` : ''}</span>` : '',
+      g.month >= 3 ? `<button type="button" class="mini-stat strat" data-action="open-modal" data-modal="strategy" title="Phase, Mentor & Synergien">${phase.icon} ${phase.name}${synCount ? ` · ⚡${synCount}` : ''}</button>` : '',
+      `<span class="mini-stat fame" title="Ruhmpunkte für Perks">🏆 ${e.fame}</span>`,
+      reviewHtml
+    ].filter(Boolean).join('');
+  } else {
+    const gb = getGuildBonuses(g);
+    const pills = [
+      v22.noraTaxAutopilot ? `<button type="button" class="mini-stat" data-action="open-modal" data-modal="glossary" title="Nora kümmert sich automatisch um Steuer-Kleinigkeiten">🤖 Nora-Autopilot</button>` : '',
+      gb.def ? `<button type="button" class="mini-stat strat" data-action="open-modal" data-modal="rivals" title="Deine aktive Gilde">${gb.def.icon} ${esc(gb.def.name)} Lv.${gb.level}</button>` : ''
+    ].filter(Boolean).join('');
+    statusPills = pills;
+  }
 
-  if (!welcomeHtml && !focusHtml && !statusPills) return '';
-  return `<div class="focus-strip">${welcomeHtml}<div class="focus-row">${focusHtml}<div class="focus-right">${statusPills}</div></div></div>`;
+  if (!welcomeHtml && !tutOfferHtml && !focusHtml && !statusPills) return '';
+  return `<div class="focus-strip">${welcomeHtml}${tutOfferHtml}<div class="focus-row">${focusHtml}<div class="focus-right">${statusPills}</div></div></div>`;
 }
 
 function spawnFloatText(text, kind = 'gain') {
@@ -4708,6 +4767,143 @@ function renderOverlays() {
   if (ui.modal === 'milestones' && g) {
     return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:640px;"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">🎯 Deine Aufbau-Etappen</h2><button type="button" class="btn-soft" data-action="close-modal">✕</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">${MILESTONES.map((ms) => { const done = g.completedMilestones.includes(ms.id); return `<div style="padding:9px 13px;border-radius:12px;background:${done ? '#ecfdf5' : 'var(--surface-soft)'};"><strong>${done ? '✅' : '🎯'} ${esc(ms.title)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">Prämie: ${esc(ms.rewardText)}</div></div>`; }).join('')}</div></div></div>`;
   }
+  if (ui.modal === 'tutorial' && g) {
+    const v22 = ensureV22State(g);
+    const stepIdx = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, v22.tutorial.step || 0));
+    const step = TUTORIAL_STEPS[stepIdx];
+    const isLast = stepIdx === TUTORIAL_STEPS.length - 1;
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:560px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span class="rank-badge">🎓 Optionales Kurz-Tutorial</span>
+        <button type="button" class="btn-soft" data-action="tutorial-finish">Überspringen ✕</button>
+      </div>
+      <div style="text-align:center;margin:16px 0 12px;">
+        <div style="font-size:2.6rem;margin-bottom:6px;">${step.icon}</div>
+        <h2 style="margin:0 0 8px;">${esc(step.title)}</h2>
+        <p style="font-size:0.94rem;line-height:1.55;color:var(--text-body);margin:0;">${esc(step.text)}</p>
+      </div>
+      <div style="display:flex;gap:5px;justify-content:center;margin:12px 0 16px;">
+        ${TUTORIAL_STEPS.map((_, idx) => `<span style="width:28px;height:6px;border-radius:99px;background:${idx <= stepIdx ? '#4f46e5' : 'var(--border-light)'};"></span>`).join('')}
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <button type="button" class="btn-soft" data-action="tutorial-prev" ${stepIdx === 0 ? 'disabled' : ''}>← Zurück</button>
+        ${isLast
+          ? `<button type="button" class="btn-primary" style="background:#16a34a;" data-action="tutorial-finish">🚀 Alles klar, los geht's!</button>`
+          : `<button type="button" class="btn-primary" data-action="tutorial-next">Weiter →</button>`}
+      </div>
+    </div></div>`;
+  }
+  if (ui.modal === 'glossary' && g) {
+    const v22 = ensureV22State(g);
+    const beginner = isBeginnerMode(g);
+    const plain = isPlainMode(g);
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:720px;max-height:88vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <span class="rank-badge">📖 Ohne Finanzchinesisch</span>
+          <h2 style="margin:4px 0 0;">Klartext-Hilfe, Fokus-Modus &amp; Nora-Autopilot</h2>
+        </div>
+        <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:12px 0 14px;">
+        <div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <div style="font-weight:800;font-size:0.82rem;">${beginner ? '🌱 Einsteiger-Modus' : '⚡ Profi-Modus'}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin:3px 0 8px;">${beginner ? 'Aufgeräumte Oberfläche gegen Reizüberflutung.' : 'Alle Experten-Menüs (Börse, Weltkarte, Steuern) aktiv.'}</div>
+          <button type="button" class="btn-soft" style="font-size:0.76rem;width:100%;" data-action="toggle-ui-mode">${beginner ? 'Auf ⚡ Profi umschalten' : 'Auf 🌱 Einsteiger umschalten'}</button>
+        </div>
+        <div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <div style="font-weight:800;font-size:0.82rem;">📖 Klartext-Sprache: ${plain ? 'AN' : 'AUS'}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin:3px 0 8px;">Ersetzt BWL-Begriffe (z. B. Cashflow → Monats-Plus).</div>
+          <button type="button" class="btn-soft" style="font-size:0.76rem;width:100%;" data-action="toggle-plain-mode">${plain ? 'BWL-Fachbegriffe zeigen' : 'Klartext einschalten'}</button>
+        </div>
+        <div style="padding:10px 12px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <div style="font-weight:800;font-size:0.82rem;">🤖 Nora-Steuer-Autopilot: ${v22.noraTaxAutopilot ? 'AN' : 'AUS'}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin:3px 0 8px;">Nora erledigt Steuer-Kleinigkeiten automatisch (+3% Spar-Bonus).</div>
+          <button type="button" class="btn-soft" style="font-size:0.76rem;width:100%;" data-action="toggle-nora-autopilot">${v22.noraTaxAutopilot ? 'Autopilot ausschalten' : 'Autopilot einschalten'}</button>
+        </div>
+      </div>
+
+      <h3 style="margin:6px 0 8px;font-size:0.9rem;">📚 12 Begriffe in einem Satz erklärt</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:8px;">
+        ${FINANCE_GLOSSARY.map((item) => `<div style="padding:9px 11px;border-radius:10px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <div style="font-size:0.82rem;font-weight:800;">${esc(item.term)} <span style="color:#4f46e5;">= ${esc(item.plain)}</span></div>
+          <div style="font-size:0.76rem;color:var(--text-body);margin-top:3px;line-height:1.4;">${esc(item.desc)}</div>
+        </div>`).join('')}
+      </div>
+    </div></div>`;
+  }
+  if (ui.modal === 'rivals' && g) {
+    const v22 = ensureV22State(g);
+    const rv = v22.rivals;
+    const gb = getGuildBonuses(g);
+    const guildCost = 3500 + (v22.guild.level || 1) * 2000;
+    return `<div class="overlay-backdrop" role="dialog" aria-modal="true"><div class="modal-box" style="max-width:780px;max-height:88vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <span class="rank-badge">⚔️ Attack &amp; Defend · Gilden</span>
+          <h2 style="margin:4px 0 0;">Rivalen-Arena &amp; Wirtschafts-Allianz</h2>
+        </div>
+        <button type="button" class="btn-soft" data-action="close-modal">✕</button>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px;">
+        <span class="mini-stat">⚡ AP: <strong>${g.actionsLeft || 0}</strong></span>
+        <span class="mini-stat">💶 Konto: <strong>${formatCompactEUR(g.cash)}</strong></span>
+        <span class="mini-stat ${rv.defenseMonths > 0 ? 'streak' : ''}">🛡️ Schild: <strong>${rv.defenseMonths > 0 ? `+${rv.defenseShield}% (${rv.defenseMonths} Mon.)` : 'Kein Schild aktiv'}</strong></span>
+        <span class="mini-stat">🏆 Bilanz: <strong>${rv.wins || 0} Siege / ${rv.losses || 0} abgewehrt</strong></span>
+        <span class="mini-stat strat">${gb.def ? `${gb.def.icon} ${esc(gb.def.name)} Lv.${gb.level}` : '🏰 Noch keine Gilde'}</span>
+      </div>
+
+      <h3 style="margin:4px 0 8px;font-size:0.92rem;">⚔️ 1. Rivalen angreifen (Kunden &amp; Beute erobern)</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:14px;">
+        ${rv.list.map((r) => `<div style="padding:11px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong>${r.icon} ${esc(r.name)}</strong>
+            <span class="rank-badge" style="font-size:0.68rem;">${esc(r.tier)}</span>
+          </div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin:4px 0 8px;">Stärke: <strong>${r.power}/100</strong> · Marktanteil: <strong>${r.marketShare}%</strong></div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${RIVAL_ATTACKS.map((a) => `<button type="button" class="btn-soft" style="font-size:0.74rem;text-align:left;justify-content:space-between;display:flex;" data-action="rival-attack" data-rival="${r.id}" data-attack="${a.id}" title="${esc(a.desc)}">
+              <span>${a.icon} ${esc(a.name)}</span>
+              <strong>${a.cost.toLocaleString('de-DE')} € · ${a.ap} AP</strong>
+            </button>`).join('')}
+          </div>
+        </div>`).join('')}
+      </div>
+
+      <h3 style="margin:4px 0 8px;font-size:0.92rem;">🛡️ 2. Verteidigung aufbauen (schützt vor Rivalen-Gegenangriffen)</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-bottom:14px;">
+        ${RIVAL_DEFENSES.map((d) => `<div style="padding:10px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border-light);">
+          <div style="font-weight:800;font-size:0.82rem;">${d.icon} ${esc(d.name)}</div>
+          <div style="font-size:0.74rem;color:var(--text-muted);margin:3px 0 8px;">${esc(d.desc)}</div>
+          <button type="button" class="btn-primary" style="width:100%;font-size:0.76rem;padding:5px 8px;" data-action="rival-defend" data-defense="${d.id}">Aktivieren (${d.cost.toLocaleString('de-DE')} €)</button>
+        </div>`).join('')}
+      </div>
+
+      <h3 style="margin:4px 0 8px;font-size:0.92rem;">🏰 3. Wirtschafts-Allianz (Gilde mit Dauer-Boni)</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-bottom:12px;">
+        ${GUILD_CATALOG.map((guild) => {
+          const isMine = v22.guild.id === guild.id;
+          return `<div style="padding:10px;border-radius:12px;background:${isMine ? 'linear-gradient(135deg,#eef2ff,#ecfdf5)' : 'var(--surface-soft)'};border:1.5px solid ${isMine ? '#4f46e5' : 'var(--border-light)'};">
+            <div style="font-weight:800;font-size:0.84rem;">${guild.icon} ${esc(guild.name)} ${isMine ? `· Lv.${gb.level}` : ''}</div>
+            <div style="font-size:0.73rem;color:var(--text-muted);margin:2px 0 5px;">${esc(guild.tagline)}</div>
+            <div style="font-size:0.74rem;font-weight:700;color:#4338ca;margin-bottom:8px;">${esc(guild.perkLabel)}</div>
+            ${isMine
+              ? `<button type="button" class="btn-primary" style="width:100%;font-size:0.75rem;padding:5px 8px;background:#16a34a;" data-action="guild-contribute">🏗️ Gilden-Projekt fördern (${guildCost.toLocaleString('de-DE')} € · XP ${v22.guild.xp || 0}/${(v22.guild.level || 1) * 100})</button>`
+              : `<button type="button" class="btn-soft" style="width:100%;font-size:0.75rem;" data-action="guild-join" data-guild="${guild.id}">Beitreten (kostenlos)</button>`}
+          </div>`;
+        }).join('')}
+      </div>
+
+      ${rv.log.length > 0 ? `<div style="border-top:1px solid var(--border-light);padding-top:8px;">
+        <div style="font-size:0.78rem;font-weight:800;margin-bottom:5px;">📜 Kampf- &amp; Abwehr-Protokoll</div>
+        <div style="display:flex;flex-direction:column;gap:4px;max-height:130px;overflow-y:auto;">
+          ${rv.log.slice(0, 6).map((item) => `<div style="font-size:0.74rem;padding:5px 8px;border-radius:8px;background:var(--surface-soft);"><strong>Mon. ${item.month}:</strong> ${esc(item.text)}</div>`).join('')}
+        </div>
+      </div>` : ''}
+    </div></div>`;
+  }
   if (ui.modal === 'feedback') {
     const draft = ui.feedbackDraft || { category: 'extension', rating: 5, author: '', text: '' };
     const defaultAuthor = draft.author || ui.mp.user?.displayName || g?.founderName || '';
@@ -6995,6 +7191,174 @@ document.addEventListener('click', async (e) => {
       a.click();
       playTone('action');
       showToast('💾 Spielstand & Dynastie als JSON-Backup gespeichert!');
+      break;
+    }
+    case 'toggle-ui-mode': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.uiMode = v22.uiMode === 'pro' ? 'beginner' : 'pro';
+      saveGame();
+      playTone('click');
+      showToast(v22.uiMode === 'pro' ? '⚡ Profi-Ansicht aktiv — alle Experten-Menüs sind sichtbar!' : '🌱 Einsteiger-Modus aktiv — übersichtlich & ohne Reizüberflutung!');
+      render();
+      break;
+    }
+    case 'toggle-plain-mode': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.plainLanguage = !v22.plainLanguage;
+      saveGame();
+      playTone('click');
+      showToast(v22.plainLanguage ? '📖 Klartext-Sprache AN (ohne Finanzchinesisch)!' : '📊 BWL-Fachbegriffe aktiviert.');
+      render();
+      break;
+    }
+    case 'toggle-nora-autopilot': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.noraTaxAutopilot = !v22.noraTaxAutopilot;
+      saveGame();
+      playTone('click');
+      showToast(v22.noraTaxAutopilot ? '🤖 Nora-Steuer-Autopilot AN — Nora optimiert automatisch für dich!' : '🤖 Nora-Steuer-Autopilot AUS.');
+      render();
+      break;
+    }
+    case 'start-tutorial': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.tutorial.step = 0;
+      v22.tutorial.active = true;
+      ui.modal = 'tutorial';
+      playTone('click');
+      render();
+      break;
+    }
+    case 'dismiss-tutorial-offer': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.tutorial.dismissed = true;
+      saveGame();
+      playTone('click');
+      showToast('🚀 Direkt los! Du kannst das Tutorial jederzeit oben über 🎓 starten.');
+      render();
+      break;
+    }
+    case 'tutorial-next': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.tutorial.step = Math.min(TUTORIAL_STEPS.length - 1, (v22.tutorial.step || 0) + 1);
+      playTone('click');
+      render();
+      break;
+    }
+    case 'tutorial-prev': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.tutorial.step = Math.max(0, (v22.tutorial.step || 0) - 1);
+      playTone('click');
+      render();
+      break;
+    }
+    case 'tutorial-finish': {
+      if (!ui.game) break;
+      const v22 = ensureV22State(ui.game);
+      v22.tutorial.active = false;
+      v22.tutorial.completed = true;
+      v22.tutorial.dismissed = true;
+      ui.modal = null;
+      saveGame();
+      playTone('win');
+      showToast('🎓 Tutorial abgeschlossen — dein Roter Faden begleitet dich oben weiter!');
+      render();
+      break;
+    }
+    case 'story-jump': {
+      if (!ui.game) break;
+      const ch = STORY_CHAPTERS.find((c) => c.id === el.dataset.chapter);
+      if (!ch) break;
+      if (ch.jump?.modal) {
+        ui.modal = ch.jump.modal;
+      } else if (ch.jump?.view) {
+        ui.modal = null;
+        ui.game.view = ch.jump.view;
+      }
+      playTone('click');
+      render();
+      break;
+    }
+    case 'claim-story-chapter': {
+      if (!ui.game) break;
+      const mNow = computeMetrics(ui.game);
+      const res = claimStoryChapter(ui.game, mNow, el.dataset.chapter);
+      if (res.ok) {
+        saveGame();
+        playTone('win');
+        spawnConfetti();
+        showToast(res.message);
+      } else {
+        playTone('warn');
+        showToast(res.message);
+      }
+      render();
+      break;
+    }
+    case 'rival-attack': {
+      if (!ui.game) break;
+      const res = runRivalAttack(ui.game, el.dataset.rival, el.dataset.attack);
+      if (res.ok) {
+        saveGame();
+        playTone(res.won ? 'win' : 'warn');
+        if (res.won) spawnConfetti();
+        showToast(res.message);
+      } else {
+        playTone('warn');
+        showToast(res.message);
+      }
+      render();
+      break;
+    }
+    case 'rival-defend': {
+      if (!ui.game) break;
+      const res = activateRivalDefense(ui.game, el.dataset.defense);
+      if (res.ok) {
+        saveGame();
+        playTone('win');
+        showToast(res.message);
+      } else {
+        playTone('warn');
+        showToast(res.message);
+      }
+      render();
+      break;
+    }
+    case 'guild-join': {
+      if (!ui.game) break;
+      const res = joinGuild(ui.game, el.dataset.guild);
+      if (res.ok) {
+        saveGame();
+        playTone('win');
+        spawnConfetti();
+        showToast(res.message);
+      } else {
+        playTone('warn');
+        showToast(res.message);
+      }
+      render();
+      break;
+    }
+    case 'guild-contribute': {
+      if (!ui.game) break;
+      const res = contributeGuildProject(ui.game);
+      if (res.ok) {
+        saveGame();
+        playTone('win');
+        if (res.leveledUp) spawnConfetti();
+        showToast(res.message);
+      } else {
+        playTone('warn');
+        showToast(res.message);
+      }
+      render();
       break;
     }
     case 'fb-cat': {
