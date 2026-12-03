@@ -20,11 +20,12 @@ Der offizielle Installer prüft und installiert **alles, was GründerWerk brauch
 | **🍎 macOS (Terminal)** | `curl -fsSL https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-unix.sh \| bash` |
 | **🐧 Linux (Terminal)** | `curl -fsSL https://raw.githubusercontent.com/nicolasb-wq/Gr-nderwerk/main/install-unix.sh \| bash` |
 
-**Was dabei automatisch passiert:**
-- 📦 **Voraussetzungen automatisch eingerichtet:** Installiert fehlendes **Node.js (LTS)** und **Git** automatisch mit (unter Windows via `winget`, unter macOS via `brew`, unter Linux via `apt`/`dnf`/`pacman`).
-- 🪟 **Windows:** Nutzt automatisch `npm.cmd` (keine PowerShell-ExecutionPolicy-Probleme), erstellt das **Desktop-App-Icon `GründerWerk`** und richtet den Befehl `gruenderwerk.cmd` im `PATH` ein.
-- 🍎 **macOS:** Erstellt die native Desktop-App **`GründerWerk.app`** (inkl. App-Icon) direkt auf dem Schreibtisch (und in `~/Applications`).
-- 🐧 **Linux:** Erstellt das **Desktop-App-Icon `GründerWerk`** (unterstützt `~/Desktop` & `~/Schreibtisch`) sowie einen Eintrag im Anwendungsmenü.
+**Was dabei automatisch passiert (alle Betriebssysteme):**
+- 📦 **Node.js (18+ LTS) & Git automatisch mitinstalliert:**
+  - **🪟 Windows (x64 & ARM64):** Installiert fehlendes/veraltetes Node.js LTS & Git automatisch über `winget` → Fallback `choco` → Fallback **direkter offizieller MSI-/EXE-Download** (funktioniert auch ohne `winget`!). Nutzt `npm.cmd` (keine PowerShell-ExecutionPolicy-Sperren) und erstellt das Desktop-Icon **`GründerWerk`**.
+  - **🍎 macOS (Apple Silicon & Intel):** Installiert Node.js LTS & Git über `brew` oder **direkt ohne Homebrew/Root** nach `~/.local/nodejs` + Xcode Command Line Tools, richtet einen EACCES-freien `npm`-Pfad ein und erstellt die native **`GründerWerk.app`** auf dem Schreibtisch.
+  - **🐧 Linux (Ubuntu/Debian/Fedora/Arch/openSUSE/Alpine):** Installiert aktuelles Node.js LTS (inkl. `npm`) direkt nach `~/.local/nodejs` (vermeidet veraltete `apt`-Versionen & `EACCES`-Fehler) sowie Git via Paketmanager und erstellt Desktop- & App-Menü-Icon (`~/Desktop` & `~/Schreibtisch`).
+- 📂 **Bei ZIP-Download:** Einfach **`start-app.bat`** (Windows) bzw. **`start-app.sh`** (macOS/Linux) starten — falls Node.js & Git fehlen, werden sie automatisch nachinstalliert!
 
 Danach einfach **Doppelklick auf das Desktop-App-Icon** oder im Terminal **`gruenderwerk`** (Windows PowerShell: **`gruenderwerk.cmd`**) eingeben!
 

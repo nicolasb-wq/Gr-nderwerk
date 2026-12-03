@@ -31,9 +31,9 @@ function setupWindows() {
     "  $Shortcut.Save()",
     "  Write-Host ('✅ Desktop-App-Icon erstellt: ' + $ShortcutPath)",
     "}",
-    // Globalen npm-Ordner bei Bedarf automatisch im Windows-Benutzer-PATH ergänzen
-    "if (Get-Command npm -ErrorAction SilentlyContinue) {",
-    "  $npmPrefix = (npm prefix -g 2>$null).Trim()",
+    // Globalen npm-Ordner bei Bedarf automatisch im Windows-Benutzer-PATH ergänzen (mit npm.cmd statt npm.ps1!)
+    "if (Get-Command npm.cmd -ErrorAction SilentlyContinue) {",
+    "  $npmPrefix = (npm.cmd prefix -g 2>$null).Trim()",
     "  if ($npmPrefix -and (Test-Path $npmPrefix)) {",
     "    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')",
     "    if (-not $userPath) { $userPath = '' }",
@@ -90,7 +90,7 @@ function createMacAppBundle(appPath) {
   // Start-Skript, das Node.js auch aus Finder/Desktop zuverlässig findet (Homebrew, nvm, System)
   const safeLauncher = launcherMjs.replace(/"/g, '\\"');
   const launchScript = `#!/usr/bin/env bash
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$HOME/.asdf/shims:$PATH"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/nodejs/bin:$HOME/.npm-global/bin:$HOME/.volta/bin:$HOME/.asdf/shims:$PATH"
 if ! command -v node >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then
   LATEST_NVM="$(ls -1 "$HOME/.nvm/versions/node" | sort -V | tail -n 1)"
   export PATH="$HOME/.nvm/versions/node/$LATEST_NVM/bin:$PATH"
